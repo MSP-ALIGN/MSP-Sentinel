@@ -4,13 +4,62 @@
  * Expects: $itflow (enabled, url, has_key, tested_at, test_result, last_sync, last_result, last_ok, linked, tickets,
  *          tickets_last_run, tickets_last_result, tickets_last_ok, tickets_total), $inventoryTypes (IntegrationsController::inventoryCards: one per registered inventory source), $align (enabled, url, has_key,
  *          tested_at, test_result, linked), $breach (enabled, has_key, last_run, last_result, last_ok, unmatched, addresses: 1.33).
+ * 1.67: $show is null for the overview (one card per integration with its status, each linking to its settings page)
+ * or the key of the one integration whose settings are shown (itflow, mspalign, breach, sso, or an RMM's name).
  * Every value is escaped. The client secret is never sent back to the browser.
  */
 use Sentinel\Core\Csrf;
 
+$show = $show ?? null;
 ?>
+<?php if ($show === null): ?>
 <p class="text-body-secondary"><?= e(__('Systems Sentinel works with. Sentinel only reads from them, except ITFlow tickets: when ticketing is turned on, Sentinel opens, updates and closes tickets for findings. It never changes anything else.')) ?></p>
-<?php $it = $itflow; ?>
+<?php
+// One card per integration: [key, name, icon, what it does, status (on|attention|off|setup), status word, one fact].
+$cards = [];
+$it0 = $itflow;
+$cards[] = ['itflow', __('ITFlow'), 'bi-ticket-detailed', __('Client list and tickets for findings.'),
+    // Client sync and tickets are switched on separately: either one counts as on, and only a part that is on can need attention.
+    $it0['url'] === '' || !$it0['has_key'] ? 'setup' : (!$it0['enabled'] && !$it0['tickets'] ? 'off'
+        : ((!$it0['enabled'] || $it0['last_ok']) && (!$it0['tickets'] || $it0['tickets_last_ok']) ? 'on' : 'attention')),
+    null, __('{n} client(s) from ITFlow', ['n' => $it0['linked']]) . ($it0['tickets'] ? ' · ' . __('tickets on') : '') . ($it0['last_sync'] !== '' ? ' · ' . __('synced {t}', ['t' => when($it0['last_sync'])]) : '')];
+foreach ($inventoryTypes as $src0) {
+    $cards[] = [$src0['name'], $src0['label'], 'bi-pc-display', __('Devices, antivirus, encryption, updates and software from your RMM.'),
+        !$src0['ready'] ? 'setup' : (!$src0['enabled'] ? 'off' : 'on'), null, __('{n} client(s) linked', ['n' => $src0['linked']])];
+}
+$cards[] = ['mspalign', __('MSP Align'), 'bi-clipboard-check', __('Compliance status for each client (read-only).'),
+    $align['url'] === '' || !$align['has_key'] ? 'setup' : ($align['enabled'] ? 'on' : 'off'), null, __('{n} client(s) linked', ['n' => $align['linked']])];
+$cards[] = ['breach', __('Breach monitoring'), 'bi-shield-exclamation', __('Email addresses of your clients\' domains found in data breaches.'),
+    !$breach['has_key'] ? 'setup' : (!$breach['enabled'] ? 'off' : ($breach['last_ok'] ? 'on' : 'attention')),
+    null, __('{n} exposed address(es)', ['n' => $breach['addresses']]) . ($breach['last_run'] !== '' ? ' · ' . __('checked {t}', ['t' => when($breach['last_run'])]) : '')];
+$cards[] = ['sso', __('Sign in with Microsoft'), 'bi-microsoft', __('Your team signs in with their Microsoft 365 account.'),
+    $sso['tenant'] === '' || !$sso['has_secret'] ? 'setup' : (!$sso['enabled'] ? 'off' : (($sso['secret_days'] ?? 999) <= 30 ? 'attention' : 'on')),
+    null, __('{n} user(s) linked', ['n' => $sso['linked']])];
+$words = ['on' => [__('On'), 'text-bg-success', 'bi-check-circle'], 'attention' => [__('Needs attention'), 'text-bg-warning', 'bi-exclamation-triangle'],
+          'off' => [__('Off'), 'text-bg-secondary', 'bi-pause-circle'], 'setup' => [__('Not set up'), 'text-bg-secondary', 'bi-plus-circle']];
+?>
+<div class="row g-3 integration-grid">
+    <?php foreach ($cards as [$key, $label, $icon, $what, $state, , $fact]): [$word, $badge, $bicon] = $words[$state]; ?>
+    <div class="col-sm-6 col-xl-4">
+        <a class="card h-100 integration-card" href="<?= e(url('/admin/integrations/' . $key)) ?>">
+            <div class="card-body d-flex flex-column gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="integration-icon" aria-hidden="true"><i class="bi <?= e($icon) ?>"></i></span>
+                    <h2 class="h6 mb-0 me-auto"><?= e($label) ?></h2>
+                    <span class="badge <?= e($badge) ?>"><i class="bi <?= e($bicon) ?> me-1" aria-hidden="true"></i><?= e($word) ?></span>
+                </div>
+                <p class="small text-body-secondary mb-0"><?= e($what) ?></p>
+                <p class="small mb-0 mt-auto"><?= e($fact) ?></p>
+            </div>
+            <div class="card-footer small"><?= e($state === 'setup' ? __('Set up') : __('Settings')) ?> <i class="bi bi-arrow-right" aria-hidden="true"></i></div>
+        </a>
+    </div>
+    <?php endforeach; ?>
+</div>
+<?php else: ?>
+<p class="mb-3"><a href="<?= e(url('/admin/integrations')) ?>"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i><?= e(__('All integrations')) ?></a></p>
+<?php endif; ?>
+<?php if ($show === 'itflow'): $it = $itflow; ?>
 <div class="card mb-3" id="itflow">
     <div class="card-header d-flex align-items-center gap-2">
         <h2 class="card-title h5 mb-0"><?= e(__('ITFlow')) ?></h2>
@@ -111,8 +160,9 @@ use Sentinel\Core\Csrf;
         <?php if ($it['tickets_last_run'] !== ''): ?><p class="small mb-0 mt-1<?= $it['tickets_last_ok'] ? '' : ' text-danger' ?>"><?= e(__('Tickets {t}: {r} ({n} opened so far)', ['t' => when($it['tickets_last_run']), 'r' => $it['tickets_last_result'], 'n' => $it['tickets_total']])) ?></p><?php endif; ?>
     </div>
 </div>
+<?php endif; ?>
 <?php // Inventory sources (1.52): one card per registered RMM, drawn from its SourceType (fields, steps, intro). ?>
-<?php foreach ($inventoryTypes as $src): $sn = $src['name']; ?>
+<?php foreach ($inventoryTypes as $src): $sn = $src['name']; if ($show !== $sn) { continue; } ?>
 <div class="card mb-3" id="<?= e($sn) ?>">
     <div class="card-header d-flex align-items-center gap-2">
         <h2 class="card-title h5 mb-0"><?= e($src['label']) ?></h2>
@@ -167,7 +217,7 @@ use Sentinel\Core\Csrf;
     </div>
 </div>
 <?php endforeach; ?>
-<?php $a = $align; ?>
+<?php if ($show === 'mspalign'): $a = $align; ?>
 <div class="card mb-3" id="mspalign">
     <div class="card-header d-flex align-items-center gap-2">
         <h2 class="card-title h5 mb-0"><?= e(__('MSP Align')) ?></h2>
@@ -217,7 +267,8 @@ use Sentinel\Core\Csrf;
         </form>
     </div>
 </div>
-<?php $br = $breach; ?>
+<?php endif; ?>
+<?php if ($show === 'breach'): $br = $breach; ?>
 <div class="card mb-3" id="breach">
     <div class="card-header d-flex align-items-center gap-2">
         <h2 class="card-title h5 mb-0"><?= e(__('Breach monitoring (XposedOrNot)')) ?></h2>
@@ -268,7 +319,8 @@ use Sentinel\Core\Csrf;
     </div>
 </div>
 
-<?php $so = $sso; ?>
+<?php endif; ?>
+<?php if ($show === 'sso'): $so = $sso; ?>
 <div class="card mb-3" id="sso">
     <div class="card-header d-flex align-items-center gap-2">
         <h2 class="card-title h5 mb-0"><?= e(__('Sign in with Microsoft (Entra ID)')) ?></h2>
@@ -354,3 +406,4 @@ use Sentinel\Core\Csrf;
         </form>
     </div>
 </div>
+<?php endif; ?>

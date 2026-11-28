@@ -69,6 +69,7 @@ $router->add('POST', '/profile/sso-unlink', [\Sentinel\Controllers\SsoController
 $router->add('POST', '/profile/alerts', [AlertController::class, 'preference']);
 $router->add('POST', '/profile/theme', [AlertController::class, 'theme']);
 $router->add('POST', '/profile/timezone', [AlertController::class, 'timezone']);
+$router->add('POST', '/profile/preferences', [AlertController::class, 'preferences']); // 1.67: all three in one save
 $router->add('GET', '/notifications', [AlertController::class, 'notifications']);
 $router->add('POST', '/notifications/read', [AlertController::class, 'markRead']);
 
@@ -137,6 +138,9 @@ $router->add('POST', '/clients/{id}/sites/{site}/directory/remove', [\Sentinel\C
 // Internal devices (inventory sources): everyone views; technicians ask for a sync; admins link and unlink.
 $router->add('GET', '/clients/{id}/devices/{device}', [InventoryController::class, 'device']);
 $router->add('POST', '/clients/{id}/devices/{device}/merge', [InventoryController::class, 'merge'], ['perm' => 'devices.merge']);
+// 1.66: computers not in the RMM by design (one from its page, several from the Devices page), and undoing it.
+$router->add('POST', '/clients/{id}/devices/rmm-exempt', [InventoryController::class, 'rmmExempt'], ['perm' => 'findings.triage']);
+$router->add('POST', '/clients/{id}/devices/rmm-exempt/undo', [InventoryController::class, 'rmmExemptUndo'], ['perm' => 'findings.triage']);
 $router->add('GET', '/clients/{id}/inventory/link', [InventoryController::class, 'linkForm'], ['perm' => 'integrations.link']);
 $router->add('POST', '/clients/{id}/inventory/link', [InventoryController::class, 'link'], ['perm' => 'integrations.link']);
 $router->add('POST', '/clients/{id}/inventory/unlink', [InventoryController::class, 'unlink'], ['perm' => 'integrations.link']);
@@ -189,6 +193,10 @@ $router->add('POST', '/admin/roles/{id}/delete', [\Sentinel\Controllers\RoleCont
 $router->add('GET', '/admin', [AdminController::class, 'index'], $anyAdmin);
 $router->add('GET', '/admin/audit', [AdminController::class, 'auditLog'], ['perm' => 'audit.view', 'all_clients' => true]);
 $router->add('GET', '/admin/integrations', [IntegrationsController::class, 'index'], ['perm' => 'integrations.manage', 'all_clients' => true]);
+// 1.67: each integration has its own settings page, opened from its card on the overview.
+foreach (array_merge(['itflow', 'mspalign', 'breach', 'sso'], array_keys(\Sentinel\Inventory\Sources::types())) as $integration) {
+    $router->add('GET', '/admin/integrations/' . $integration, [IntegrationsController::class, 'show'], ['perm' => 'integrations.manage', 'all_clients' => true]);
+}
 // Inventory sources (1.52): one save and test route per registered source, e.g. /admin/integrations/ninjaone.
 foreach (array_keys(\Sentinel\Inventory\Sources::types()) as $sourceName) {
     $router->add('POST', '/admin/integrations/' . $sourceName, [IntegrationsController::class, 'saveInventory'], ['perm' => 'integrations.manage', 'all_clients' => true]);

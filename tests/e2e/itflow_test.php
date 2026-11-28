@@ -31,27 +31,27 @@ return [
         $tech = $ctx->login('ittech', 'Ittech-Pass-001!');
         Assert::status(403, $tech->post('/admin/integrations/itflow/sync', ['_csrf' => $tech->get('/')->csrf()]), 'technicians cannot sync');
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
-        Assert::contains('id="itflow"', $admin->get('/admin/integrations')->body);
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', ['url' => 'ftp://itflow.example', 'api_key' => $key, 'enabled' => '1']);
-        Assert::contains('must be an https:// address', $admin->get('/admin/integrations')->body);
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', ['url' => $base($ctx) . '/api/v1', 'api_key' => $key, 'enabled' => '0']);
+        Assert::contains('id="itflow"', $admin->get('/admin/integrations/itflow')->body);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', ['url' => 'ftp://itflow.example', 'api_key' => $key, 'enabled' => '1']);
+        Assert::contains('must be an https:// address', $admin->get('/admin/integrations/itflow')->body);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', ['url' => $base($ctx) . '/api/v1', 'api_key' => $key, 'enabled' => '0']);
         Assert::same($base($ctx), App::settings()->fresh('itflow_url'), 'a pasted API address becomes ITFlow\'s address');
         $raw = (string) $ctx->db->query("SELECT value FROM settings WHERE name = 'itflow_api_key'")->fetchColumn();
         Assert::true($raw !== '' && !str_contains($raw, $key), 'key stored encrypted');
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow/test', []);
-        $page = $admin->get('/admin/integrations')->body;
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow/test', []);
+        $page = $admin->get('/admin/integrations/itflow')->body;
         Assert::contains('Connected: the key can see 3 client(s) in ITFlow (2 active)', $page);
         Assert::notContains($key, $page, 'key never shown');
         Assert::notContains($key, implode("\n", $ctx->db->query('SELECT details FROM audit_log')->fetchAll(PDO::FETCH_COLUMN)), 'key never audited');
         // Off: Sync now refuses, and the worker doesn't sync.
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow/sync', []);
-        Assert::contains('Turn on the ITFlow client sync', $admin->get('/admin/integrations')->body);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow/sync', []);
+        Assert::contains('Turn on the ITFlow client sync', $admin->get('/admin/integrations/itflow')->body);
         Assert::same(null, App::itflowSync()->syncIfDue(), 'off: no sync');
         // A wrong key: the test says so.
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => 'wrong-key-0123456789abcdef', 'enabled' => '0']);
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow/test', []);
-        Assert::contains('ITFlow refused the API key', $admin->get('/admin/integrations')->body);
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '1']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => 'wrong-key-0123456789abcdef', 'enabled' => '0']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow/test', []);
+        Assert::contains('ITFlow refused the API key', $admin->get('/admin/integrations/itflow')->body);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '1']);
     },
     'ITFlow sync: new clients are added (never scanned without authorization), same names linked, archives followed' => function (TestContext $ctx) use ($setItflow, $alignBase): void {
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
@@ -64,10 +64,10 @@ return [
         (new \Sentinel\Psa\ClientLinks($ctx->db))->set($dock, 'itflow', '899'); // already linked to another ITFlow client
         $setItflow($ctx, [[801, 'Lighthouse Example'], [802, 'Pier Example Co'], [803, 'Gone Example', '2026-01-01 00:00:00'], [804, 'Dock Example'], [805, "Bad\u{202E}Name\x07 Example"]]);
         // MSP Align connected too: ITFlow client 802 is MSP Align client 502 (psa_id 802).
-        $admin->submit('/admin/integrations', '/admin/integrations/mspalign', ['url' => $alignBase($ctx), 'api_key' => 'msa_TESTKEY1_' . str_repeat('a', 32), 'enabled' => '1']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/mspalign', ['url' => $alignBase($ctx), 'api_key' => 'msa_TESTKEY1_' . str_repeat('a', 32), 'enabled' => '1']);
 
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow/sync', []);
-        $flash = $admin->get('/admin/integrations')->body;
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow/sync', []);
+        $flash = $admin->get('/admin/integrations/itflow')->body;
         Assert::contains('ITFlow sync: 3 new, 1 linked by name', $flash);
         Assert::contains('1 linked to MSP Align by ITFlow ID', $flash);
         $c = static fn (int $itflowId): array => $ctx->db->query("SELECT * FROM clients WHERE itflow_client_id = {$itflowId}")->fetch() ?: [];
@@ -117,14 +117,14 @@ return [
         Assert::same('0', App::settings()->fresh('itflow_last_ok'));
         // Off again for later tests.
         App::settings()->set('itflow_enabled', '0');
-        $admin->submit('/admin/integrations', '/admin/integrations/mspalign', ['url' => '', 'clear_key' => '1', 'enabled' => '0']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/mspalign', ['url' => '', 'clear_key' => '1', 'enabled' => '0']);
     },
     'ITFlow tickets: each Fail its own ticket with how to fix it, never twice; Warnings weekly; known-exploited notes' => function (TestContext $ctx) use ($base, $setItflow, $key): void {
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
         $setItflow($ctx, [[810, 'Ticket Example Ltd']]);
         @unlink(dirname($ctx->feedsLog) . '/itflow-tickets.json');
         // An old Fail from before tickets are turned on.
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '1']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '1']);
         App::itflowSync()->sync();
         $cid = (int) $ctx->db->query('SELECT id FROM clients WHERE itflow_client_id = 810')->fetchColumn();
         Assert::true($cid > 0, 'client synced');
@@ -136,12 +136,12 @@ return [
             return (int) $ctx->db->lastInsertId();
         };
         $old = $finding('port:203.0.113.90:23', 'fail', 'Telnet open to the internet', '203.0.113.90:23', 3);
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '1', 'tickets' => '1']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '1', 'tickets' => '1']);
         $rdp = $finding('port:203.0.113.90:3389', 'fail', 'Remote Desktop open <img src=x onerror=alert(1)>', '203.0.113.90:3389');
         $w1 = $finding('email:ticket.example:dmarc_missing', 'warn', 'No DMARC record for this domain', 'ticket.example');
 
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow/tickets', []);
-        Assert::contains('ITFlow tickets: 1 finding ticket(s), 1 weekly Warnings ticket(s)', $admin->get('/admin/integrations')->body);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow/tickets', []);
+        Assert::contains('ITFlow tickets: 1 finding ticket(s), 1 weekly Warnings ticket(s)', $admin->get('/admin/integrations/itflow')->body);
         $sent = static fn (): array => json_decode((string) @file_get_contents(dirname($ctx->feedsLog) . '/itflow-tickets.json'), true) ?: ['tickets' => [], 'replies' => []];
         $t = $sent()['tickets'];
         Assert::same(2, count($t));
@@ -177,7 +177,7 @@ return [
         Assert::same(['Internal', 5001], [$r[0]['ticket_reply_type'], (int) $r[0]['ticket_id']]);
         Assert::contains('known to be exploited', $r[0]['ticket_reply']);
         // Existing Fails on request.
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow/tickets', ['existing' => '1']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow/tickets', ['existing' => '1']);
         Assert::contains('Telnet open', end($sent()['tickets'])['ticket_subject']);
         // Weekly again after a week, only with new Warnings.
         $ctx->db->exec("UPDATE itflow_tickets SET created_at = UTC_TIMESTAMP() - INTERVAL 8 DAY WHERE kind = 'weekly'");
@@ -206,9 +206,9 @@ return [
         @unlink($dir . '/itflow-tickets.json');
         @unlink($dir . '/itflow-fail.json');
         @unlink($dir . '/nmap-closed.json');
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '1']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '1']);
         App::itflowSync()->sync();
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '1', 'tickets' => '1']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '1', 'tickets' => '1']);
         $cid = (int) $ctx->db->query('SELECT id FROM clients WHERE itflow_client_id = 820')->fetchColumn();
         $cid2 = (int) $ctx->db->query('SELECT id FROM clients WHERE itflow_client_id = 821')->fetchColumn();
         $admin->submit('/clients/' . $cid . '/authorisations/new', '/clients/' . $cid . '/authorisations', [
@@ -424,9 +424,9 @@ return [
         $setItflow($ctx, [[830, 'Grouped Ticket Example Ltd']]);
         @unlink($dir . '/itflow-tickets.json');
         @unlink($dir . '/itflow-fail.json');
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '1']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '1']);
         App::itflowSync()->sync();
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '1', 'tickets' => '1']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '1', 'tickets' => '1']);
         $cid = (int) $ctx->db->query('SELECT id FROM clients WHERE itflow_client_id = 830')->fetchColumn();
         $finding = static function (string $key, string $type, string $title, string $target, ?string $cve) use ($ctx, $cid): int {
             $ctx->db->prepare("INSERT INTO findings (client_id, finding_key, finding_type, severity, title, detail, target, evidence, cve_id, status, first_seen, last_seen, opened_at)
@@ -529,15 +529,15 @@ return [
     },
     'ITFlow: a saved key never follows a new address' => function (TestContext $ctx) use ($base, $key): void {
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '0']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '0']);
         Assert::true(App::settings()->getSecret('itflow_api_key') !== '', 'saved');
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', ['url' => 'https://itflow-elsewhere.example', 'api_key' => '', 'enabled' => '0']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', ['url' => 'https://itflow-elsewhere.example', 'api_key' => '', 'enabled' => '0']);
         Assert::same('', App::settings()->getSecret('itflow_api_key'), 'a changed address drops the saved key');
-        Assert::contains('saved API key was removed', $admin->get('/admin/integrations')->body);
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '0']);
+        Assert::contains('saved API key was removed', $admin->get('/admin/integrations/itflow')->body);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '0']);
         Assert::true(App::settings()->getSecret('itflow_api_key') !== '', 'entered again with the new address: kept');
         // A new address with an invalid key changes nothing at all (the old key never pairs with the new address).
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', ['url' => 'https://itflow-elsewhere.example', 'api_key' => 'x', 'enabled' => '0']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', ['url' => 'https://itflow-elsewhere.example', 'api_key' => 'x', 'enabled' => '0']);
         Assert::same($base($ctx), App::settings()->get('itflow_url'), 'address unchanged after an invalid key');
         Assert::true(App::settings()->getSecret('itflow_api_key') !== '', 'key unchanged');
     },
@@ -550,7 +550,7 @@ return [
         @unlink($store);
         @unlink($failFile);
         $form = ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '1', 'tickets' => '1'];
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', $form);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', $form);
         App::itflowSync()->sync();
         $cid = (int) $ctx->db->query('SELECT id FROM clients WHERE itflow_client_id = 820')->fetchColumn();
         $n = 0;
@@ -563,33 +563,33 @@ return [
         $sent = static fn (): array => json_decode((string) @file_get_contents($store), true) ?: ['tickets' => [], 'moves' => []];
         // The page never asks ITFlow itself: the boards are listed after Test connection (or a sync or ticket run).
         App::settings()->set('itflow_boards_cache', '');
-        Assert::contains('listed after Test connection', $admin->get('/admin/integrations')->body);
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow/test', []);
+        Assert::contains('listed after Test connection', $admin->get('/admin/integrations/itflow')->body);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow/test', []);
         // The drop-down lists the boards, Alerts first by default.
-        $page = $admin->get('/admin/integrations')->body;
+        $page = $admin->get('/admin/integrations/itflow')->body;
         Assert::contains('Board for new tickets', $page);
         Assert::contains('Alerts (the board named &quot;Alerts&quot;)', $page);
         Assert::contains('Projects', $page);
         // A chosen board.
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', $form + ['board' => '5']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', $form + ['board' => '5']);
         Assert::same('5', App::settings()->fresh('itflow_board'));
         $fail();
         App::itflowTickets()->run();
         Assert::same(5, (int) (end($sent()['moves'])['board_id'] ?? 0), 'moved to the chosen board');
         // An invalid choice keeps the saved one; a board that disappeared is reported.
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', $form + ['board' => '-1']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', $form + ['board' => '-1']);
         Assert::same('5', App::settings()->fresh('itflow_board'), 'invalid input ignored');
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', $form + ['board' => '99']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', $form + ['board' => '99']);
         $fail();
         Assert::contains('the chosen board no longer exists', App::itflowTickets()->run());
         // Leave on ITFlow's default board: no move.
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', $form + ['board' => '0']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', $form + ['board' => '0']);
         $moves = count($sent()['moves'] ?? []);
         $fail();
         App::itflowTickets()->run();
         Assert::same($moves, count($sent()['moves'] ?? []), 'no move when left on the default board');
         // Stock ITFlow (no boards): the ticket is opened as before, nothing else.
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', $form + ['board' => '']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', $form + ['board' => '']);
         file_put_contents($failFile, json_encode(['no_boards' => true]));
         $tickets = count($sent()['tickets']);
         $fail();
@@ -597,7 +597,7 @@ return [
         Assert::same($tickets + 1, count($sent()['tickets']), 'ticket opened on stock ITFlow');
         Assert::same($moves, count($sent()['moves'] ?? []), 'no move without boards');
         Assert::notContains('Board:', $summary, 'nothing to report without boards');
-        Assert::contains('This ITFlow lists no boards', $admin->get('/admin/integrations')->body);
+        Assert::contains('This ITFlow lists no boards', $admin->get('/admin/integrations/itflow')->body);
         // A refused move: the ticket stays (on the default board) and the run says so.
         file_put_contents($failFile, json_encode(['move_refused' => true]));
         $fail();
@@ -624,13 +624,13 @@ return [
         // First without the filter: all three are added.
         $setItflow($ctx, [[860, 'Tagged Example One'], [861, 'Untagged Example Two'], [862, 'Left Out Example Three']]);
         $setTags([860]);
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', $form);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', $form);
         $r = App::itflowSync()->sync();
         Assert::contains('3 new', $r, $r);
         // A bad tag name is refused and nothing is saved.
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', $form + ['tag_filter' => '1', 'tag_name' => "Sen\ntinel"]);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', $form + ['tag_filter' => '1', 'tag_name' => "Sen\ntinel"]);
         Assert::same('0', App::settings()->fresh('itflow_tag_filter'), 'refused: not turned on');
-        Assert::contains('at most 100 characters', $admin->get('/admin/integrations')->body);
+        Assert::contains('at most 100 characters', $admin->get('/admin/integrations/itflow')->body);
         // Client 862 is set to "Don't sync with ITFlow" on its Edit page.
         $left = (int) $c(862)['id'];
         Assert::contains('name="itflow_sync_off"', $admin->get('/clients/' . $left . '/edit')->body);
@@ -639,7 +639,7 @@ return [
         Assert::same(1, (int) $c(862)['itflow_sync_off'], 'switch saved');
         Assert::contains('Not synced', $admin->get('/clients/' . $left)->body);
         // Filter on, tag name in another case: the untagged linked client is archived; the left-out one is untouched.
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', $form + ['tag_filter' => '1', 'tag_name' => 'sentinel']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', $form + ['tag_filter' => '1', 'tag_name' => 'sentinel']);
         Assert::same(['1', 'sentinel'], [App::settings()->fresh('itflow_tag_filter'), App::settings()->fresh('itflow_tag_name')]);
         $setItflow($ctx, [[860, 'Tagged Example One'], [861, 'Untagged Example Two'], [862, 'Renamed In ITFlow Three'], [863, 'New Untagged Example'], [864, 'New Tagged Example']]);
         $setTags([860, 864]);
@@ -702,7 +702,7 @@ return [
         $setTags([860, 861, 864]);
         // Tickets: none for the left-out client, as before for the others.
         $setTags([860, 861, 864]);
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', $form + ['tag_filter' => '1', 'tag_name' => 'Sentinel', 'tickets' => '1']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', $form + ['tag_filter' => '1', 'tag_name' => 'Sentinel', 'tickets' => '1']);
         foreach ([$left, (int) $c(860)['id']] as $i => $cid) {
             $ctx->db->prepare("INSERT INTO findings (client_id, finding_key, finding_type, severity, title, detail, target, evidence, status, first_seen, last_seen, opened_at, due_at)
                                VALUES (:c, :k, 'port', 'fail', 'Open RDP', 'Open.', '192.0.2.50:3389', 'x', 'open', UTC_TIMESTAMP() + INTERVAL 1 SECOND, UTC_TIMESTAMP(), UTC_TIMESTAMP() + INTERVAL 1 SECOND, UTC_TIMESTAMP() + INTERVAL 14 DAY)")
@@ -728,7 +728,7 @@ return [
         Assert::same(1, count($mine), 'one ticket: the new finding only, not the one from while it was left out');
         Assert::contains('Open SMB', json_encode($mine));
         // Off again for later tests.
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '0', 'tag_name' => 'Sentinel']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '0', 'tag_name' => 'Sentinel']);
         @unlink($tagsFile);
     },
 
@@ -739,7 +739,7 @@ return [
         @unlink($dir . '/itflow-fail.json');
         $setItflow($ctx, [[870, 'Honest Example Ltd']]);
         $form = ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '1', 'tickets' => '1', 'board' => '0'];
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', $form);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', $form);
         App::itflowSync()->sync();
         $cid = (int) $ctx->db->query('SELECT id FROM clients WHERE itflow_client_id = 870')->fetchColumn();
         $sent = static fn (): array => json_decode((string) @file_get_contents($dir . '/itflow-tickets.json'), true) ?: ['tickets' => [], 'replies' => []];
@@ -809,7 +809,7 @@ return [
         Assert::true($newT > $at, 'restored with the problem still open: a new ticket');
         Assert::same(1, (int) $ctx->db->query("SELECT COUNT(*) FROM itflow_tickets WHERE history_finding_id = {$arch} AND itflow_ticket_id = {$at}")->fetchColumn(), 'the old ticket kept in the history');
         // Off again for later tests.
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '0']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '0']);
     },
     'ITFlow (1.56): one priority for every ticket and a ticket template for the category; checked before saving' => function (TestContext $ctx) use ($base, $setItflow, $key): void {
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
@@ -818,12 +818,12 @@ return [
         $setItflow($ctx, [[885, 'Template Example Co']]);
         $form = ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '1', 'tickets' => '1', 'board' => '0'];
         // Bad values are refused and nothing is saved.
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', $form + ['ticket_priority' => 'Critical', 'ticket_template' => '']);
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', $form + ['ticket_priority' => '', 'ticket_template' => 'abc']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', $form + ['ticket_priority' => 'Critical', 'ticket_template' => '']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', $form + ['ticket_priority' => '', 'ticket_template' => 'abc']);
         Assert::same(['', ''], [App::settings()->fresh('tickets_priority'), App::settings()->fresh('itflow_ticket_template')], 'refused');
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', $form + ['ticket_priority' => 'Low', 'ticket_template' => '12']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', $form + ['ticket_priority' => 'Low', 'ticket_template' => '12']);
         Assert::same(['Low', '12'], [App::settings()->fresh('tickets_priority'), App::settings()->fresh('itflow_ticket_template')]);
-        $page = $admin->get('/admin/integrations')->body;
+        $page = $admin->get('/admin/integrations/itflow')->body;
         Assert::contains('<option value="Low" selected>', $page);
         Assert::contains('value="12"', $page);
         App::itflowSync()->sync();
@@ -838,7 +838,7 @@ return [
         Assert::same(1, count($mine), 'one ticket: ' . App::settings()->fresh('tickets_last_result'));
         Assert::same(['Low', '12'], [$mine[0]['ticket_priority'] ?? null, (string) ($mine[0]['ticket_template_id'] ?? '')], 'the chosen priority (not High) and the template');
         // A template ITFlow doesn't know: refused, retried later, the reason on the finding's ticket row.
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', $form + ['ticket_priority' => '', 'ticket_template' => '999']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', $form + ['ticket_priority' => '', 'ticket_template' => '999']);
         $ctx->db->prepare("INSERT INTO findings (client_id, finding_key, finding_type, severity, title, detail, target, evidence, status, first_seen, last_seen, opened_at, due_at)
                            VALUES (:c, 'port:203.0.113.100:21', 'port', 'fail', 'FTP open', 'Port 21 open.', '203.0.113.100:21', 'x', 'open', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP() + INTERVAL 1 SECOND, UTC_TIMESTAMP() + INTERVAL 14 DAY)")
             ->execute(['c' => $cid]);
@@ -847,11 +847,11 @@ return [
         Assert::contains('Ticket template not found', (string) $ctx->db->query("SELECT last_error FROM itflow_tickets WHERE finding_id = {$g}")->fetchColumn());
         // Fixing the template retries it on the next run (1.56.1), not up to a day later.
         $ctx->db->exec("UPDATE itflow_tickets SET retry_at = UTC_TIMESTAMP() + INTERVAL 1 DAY WHERE finding_id = {$g}");
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', $form + ['ticket_priority' => '', 'ticket_template' => '12']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', $form + ['ticket_priority' => '', 'ticket_template' => '12']);
         App::itflowTickets()->run();
         Assert::true((int) $ctx->db->query("SELECT itflow_ticket_id FROM itflow_tickets WHERE finding_id = {$g}")->fetchColumn() > 0, 'opened once the template is fixed');
         // Back to automatic and no template for later tests.
-        $admin->submit('/admin/integrations', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '0', 'ticket_priority' => '', 'ticket_template' => '']);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '0', 'ticket_priority' => '', 'ticket_template' => '']);
         Assert::true($f > 0, 'fixture made');
     },
 ];

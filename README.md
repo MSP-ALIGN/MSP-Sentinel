@@ -7,7 +7,7 @@
 **Self-hosted security monitoring for MSPs.** Find what attackers can see and reach, across every client,
 inside and outside the network, and get it fixed on time.
 
-![Version 1.64.0](https://img.shields.io/badge/version-1.64.0-ff5a1f?style=flat-square)
+![Version 1.67.0](https://img.shields.io/badge/version-1.67.0-ff5a1f?style=flat-square)
 ![License AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue?style=flat-square)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777bb4?style=flat-square&logo=php&logoColor=white)
 ![MariaDB](https://img.shields.io/badge/MariaDB-10.6%2B-003545?style=flat-square&logo=mariadb&logoColor=white)
@@ -119,45 +119,52 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
-### 1.64.0 (2026-11-27): Microsoft sign-in without Sentinel's code
+### 1.67.0 (2026-11-28): A tidier My profile and Integrations page
 
-- **New switch: "Microsoft sign-in replaces Sentinel's 2FA code"** (Administration → Integrations → Sign in with
-  Microsoft). When it's on, a Microsoft sign-in goes straight in, with no 6-digit code from Sentinel, and the audit
-  log records it as trusted. Turn it on only if Entra requires MFA for this app (Conditional Access or Security
-  defaults): Sentinel can't see how someone signed in at Microsoft.
-- **Off by default.** Only an Admin who sees every client can change it, with their password, and the change is
-  audited. While it's off, Sentinel still skips its code when Microsoft's token proves a recent MFA, which Microsoft
-  often doesn't include.
-- Password sign-ins always need Sentinel's code. Unlinked Microsoft accounts still can't sign in.
-- Fixes from review: the login entry says when the code was skipped by this setting (`sso_trusted`); more tests.
+- **My profile is organized.** A header shows your initials, name, role, clients, two-factor status and Microsoft
+  link. Side tabs split the rest:
+  - **Account**: who you are.
+  - **Sign-in & security**: password, two-factor and recovery codes, Microsoft account.
+  - **Preferences**: email alerts, appearance, time zone.
+- **One Save for preferences.** Change any of them and click **Save changes** once. The confirmation lists what
+  changed, and nothing is saved if one value is wrong.
+- The tabs follow the address (`/profile#security`), and the page works on phones.
+- With JavaScript off, every tab's settings show one after another, on My profile and on Settings.
+- **Integrations as cards.** Administration → Integrations shows one card per integration: ITFlow, NinjaOne, MSP
+  Align, Breach monitoring and Sign in with Microsoft. Each card shows a status (On, Off, Needs attention or Not set
+  up) and a key fact, such as the clients synced, the users linked or the last check.
+- **A settings page per integration.** Click a card to open that integration's own page
+  (`/admin/integrations/itflow`, ...), with a link back to all integrations.
 
-### 1.63.1 (2026-11-27): Linking a Microsoft account works
+### 1.66.0 (2026-11-28): Not in RMM by design
 
-- **"Link my Microsoft account" no longer spins forever.** Sentinel's security policy only let forms lead back to
-  Sentinel itself. The link button is a form (it asks for your password) that ends in a redirect to Microsoft, and
-  browsers blocked that redirect. Microsoft's sign-in address is now allowed for forms, and nothing else is.
-- **Link and test before switching it on.** Linking now works as soon as the app is set up, even while "Show Sign in
-  with Microsoft" is off, as the setup steps say. Signing in with Microsoft still needs the switch on.
-- Fixes from review: after linking, the message says whether Sign in with Microsoft is on yet, and password
-  sign-in can't be turned off for a user while Sign in with Microsoft is off (they couldn't sign in at all).
-
-### 1.63.0 (2026-11-26): Connect to Microsoft 365
-
-- **Sign in with Microsoft sets itself up from the browser.** Under Administration → Integrations, click **Connect to
-  Microsoft 365**. Open microsoft.com/devicelogin, enter the code Sentinel shows and sign in as an Entra admin.
-  Sentinel then creates the app registration itself: sign-in permissions only, consent for your organization and a
-  24-month client secret. The page checks by itself and shows the result. Nothing to copy, install or run.
-- **Renewing** the secret is the same button. Sentinel finds its app, adds a new secret and removes the old one.
-- **The PowerShell setup script is gone**, together with its one-time codes and the endpoint it called. Apps it
-  created are found and reused. Setting the app up by hand still works, for tenants that block sign-in with a code.
-- Sentinel's server must be able to reach login.microsoftonline.com and graph.microsoft.com. Sign-in with Microsoft
-  stays off until you turn it on.
+- **For computers that can't be in NinjaOne**, such as a lab machine without internet, a kiosk or a vendor-managed
+  PC. Mark one from its device page, or tick several under **Unmanaged computers** on the Devices page, and say why
+  (a note is required).
+- **What marking does.** Marked computers are no longer reported as unmanaged. Their finding closes as exempt, and
+  reports don't count that as a fix. They're listed under **Not in RMM by design** with the note and who marked
+  them.
+- **Undo** with **Check it again**. Anyone who may triage findings can mark or undo, and every change is audited.
 - Fixes from review:
-  - Canceling or starting again can't be undone by a check that is still running.
-  - A setup that takes longer than the browser waits still reports success.
-  - Permissions added by hand to an existing app are kept.
-  - An address ending in `:443` finds the app the old script made.
-  - A second open tab no longer logs false failures.
+  - ITFlow tickets for marked computers get an honest "not a fix" note.
+  - Undoing a mark doesn't show the finding as reappeared.
+  - Marking and undoing send the usual alerts and events.
+
+### 1.65.0 (2026-11-28): Unmanaged computers
+
+- **Find computers your RMM doesn't manage.** When a client has both an on-premises agent and a NinjaOne link, a
+  computer the agent finds on the network that isn't in NinjaOne becomes a **Warning**: "Computer not managed by
+  NinjaOne". It counts after 3 days on the network, so visitors and new PCs aren't flagged.
+- **Windows computers only:** the ones the agent identified by their version. From the network, Linux and BSD
+  machines can't be told apart from NAS boxes, phone systems and firewalls, a bare "Windows" guess can be a NAS or
+  a printer, and Macs aren't recognized, so these are left out.
+- **Never a false flood.** Nothing is flagged unless the last NinjaOne sync succeeded in full within two days.
+  While a sync is failing, existing findings are held, not closed as fixed, and the Overview says the RMM data
+  isn't current.
+- **Decisions stick.** An accepted risk or false positive survives a new IP address or a few days away.
+- **Where it shows:** an **Unmanaged** badge and an **Unmanaged computers** filter on each client's Devices page, a
+  count on the client Overview, and a table in the technical report.
+- Managed under another name? Merge it with its NinjaOne device. Unmanaged on purpose? Accept the risk with a note.
 
 Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).
 

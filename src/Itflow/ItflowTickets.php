@@ -879,13 +879,13 @@ final class ItflowTickets
 
     /**
      * Resolved for a reason that is not a fix (1.49): its device is no longer reported by its source, or the client was
-     * unlinked from the source. Such tickets get an honest note and are left open for a technician to decide.
+     * unlinked from the source, or (1.66) the computer was marked as not in the RMM by design. Such tickets get an honest note and are left open for a technician to decide.
      *
      * @param array<string,mixed> $r
      */
     private static function notFixed(array $r): bool
     {
-        return (string) ($r['f_status'] ?? '') === 'resolved' && in_array((string) ($r['f_reason'] ?? ''), ['gone', 'unlinked', 'merged'], true);
+        return (string) ($r['f_status'] ?? '') === 'resolved' && in_array((string) ($r['f_reason'] ?? ''), ['gone', 'unlinked', 'merged', 'exempt'], true);
     }
 
     /** True when any target of a ticket closed without a fix. @param list<array<string,mixed>> $group */
@@ -899,6 +899,8 @@ final class ItflowTickets
     {
         return match ((string) ($r['f_reason'] ?? '')) {
             'unlinked' => 'The client was unlinked from its inventory source in Sentinel, so Sentinel no longer sees this device. Check it by hand, then resolve this ticket.',
+            // 1.66: someone marked the computer as not in the RMM by design (with a note in Sentinel).
+            'exempt' => 'This computer was marked in Sentinel as not in the RMM by design, so it is no longer reported as unmanaged. Nothing was fixed: confirm that decision, then resolve this ticket.',
             // 1.50.1: an upgrade combined two findings for one certificate; the other one carries on.
             'merged' => 'Sentinel combined this finding with another finding for the same certificate, which it follows from now on. Nothing was confirmed fixed: check the certificate, then resolve this ticket.',
             default => 'The device is no longer reported by its inventory source (removed, retired or moved), so Sentinel can\'t check it any more. Check it by hand, then resolve this ticket.',

@@ -2,6 +2,53 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.67.0 (2026-11-28): A tidier My profile and Integrations page
+
+- **My profile is organized.** A header shows your initials, name, role, clients, two-factor status and Microsoft
+  link. Side tabs split the rest:
+  - **Account**: who you are.
+  - **Sign-in & security**: password, two-factor and recovery codes, Microsoft account.
+  - **Preferences**: email alerts, appearance, time zone.
+- **One Save for preferences.** Change any of them and click **Save changes** once. The confirmation lists what
+  changed, and nothing is saved if one value is wrong.
+- The tabs follow the address (`/profile#security`), and the page works on phones.
+- With JavaScript off, every tab's settings show one after another, on My profile and on Settings.
+- **Integrations as cards.** Administration → Integrations shows one card per integration: ITFlow, NinjaOne, MSP
+  Align, Breach monitoring and Sign in with Microsoft. Each card shows a status (On, Off, Needs attention or Not set
+  up) and a key fact, such as the clients synced, the users linked or the last check.
+- **A settings page per integration.** Click a card to open that integration's own page
+  (`/admin/integrations/itflow`, ...), with a link back to all integrations.
+
+### 1.66.0 (2026-11-28): Not in RMM by design
+
+- **For computers that can't be in NinjaOne**, such as a lab machine without internet, a kiosk or a vendor-managed
+  PC. Mark one from its device page, or tick several under **Unmanaged computers** on the Devices page, and say why
+  (a note is required).
+- **What marking does.** Marked computers are no longer reported as unmanaged. Their finding closes as exempt, and
+  reports don't count that as a fix. They're listed under **Not in RMM by design** with the note and who marked
+  them.
+- **Undo** with **Check it again**. Anyone who may triage findings can mark or undo, and every change is audited.
+- Fixes from review:
+  - ITFlow tickets for marked computers get an honest "not a fix" note.
+  - Undoing a mark doesn't show the finding as reappeared.
+  - Marking and undoing send the usual alerts and events.
+
+### 1.65.0 (2026-11-28): Unmanaged computers
+
+- **Find computers your RMM doesn't manage.** When a client has both an on-premises agent and a NinjaOne link, a
+  computer the agent finds on the network that isn't in NinjaOne becomes a **Warning**: "Computer not managed by
+  NinjaOne". It counts after 3 days on the network, so visitors and new PCs aren't flagged.
+- **Windows computers only:** the ones the agent identified by their version. From the network, Linux and BSD
+  machines can't be told apart from NAS boxes, phone systems and firewalls, a bare "Windows" guess can be a NAS or
+  a printer, and Macs aren't recognized, so these are left out.
+- **Never a false flood.** Nothing is flagged unless the last NinjaOne sync succeeded in full within two days.
+  While a sync is failing, existing findings are held, not closed as fixed, and the Overview says the RMM data
+  isn't current.
+- **Decisions stick.** An accepted risk or false positive survives a new IP address or a few days away.
+- **Where it shows:** an **Unmanaged** badge and an **Unmanaged computers** filter on each client's Devices page, a
+  count on the client Overview, and a table in the technical report.
+- Managed under another name? Merge it with its NinjaOne device. Unmanaged on purpose? Accept the risk with a note.
+
 ### 1.64.0 (2026-11-27): Microsoft sign-in without Sentinel's code
 
 - **New switch: "Microsoft sign-in replaces Sentinel's 2FA code"** (Administration → Integrations → Sign in with

@@ -179,8 +179,8 @@ final class AlertService
         $date = substr($settings->get('sso_entra_secret_expires'), 0, 10);
         $title = $days < 0 ? __('Sign in with Microsoft stopped working: its client secret expired') : __('Sign in with Microsoft: the client secret expires on {date}', ['date' => $date]);
         $body = __('Renew it under Administration → Integrations → Sign in with Microsoft: click "Connect to Microsoft 365" and sign in again. It adds a new secret and removes the old one. Password sign-in keeps working meanwhile.');
-        $this->notifyUsers('sso_secret', 'warn', $title, $body, '/admin/integrations#sso', 'integrations.manage');
-        $this->queueEmail($this->teamAddresses(), '[Sentinel] ' . $title, $title . "\n\n" . $body . "\n\n" . $this->absolute('/admin/integrations#sso'));
+        $this->notifyUsers('sso_secret', 'warn', $title, $body, '/admin/integrations/sso', 'integrations.manage');
+        $this->queueEmail($this->teamAddresses(), '[Sentinel] ' . $title, $title . "\n\n" . $body . "\n\n" . $this->absolute('/admin/integrations/sso'));
     }
 
     /** A threat feed refresh failed: tell admins in-app (at most once a day per feed). */

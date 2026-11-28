@@ -40,7 +40,7 @@ final class Permissions
         'scans.run' => ['scanning', 'Run scans and discovery', 'Scan now, run discovery, dismiss or restore suggestions, cancel scans, sync inventory and refresh compliance.'],
         'scans.outside_window' => ['scanning', 'Scan outside the scan window', 'Start scans and fix checks at any time, not only in the client\'s scan window.'],
 
-        'findings.triage' => ['findings', 'Triage findings', 'Accept a risk, mark a false positive or reopen (also for a group or picked findings). Can be given findings to fix.'],
+        'findings.triage' => ['findings', 'Triage findings', 'Accept a risk, mark a false positive or reopen (also for a group or picked findings), and mark computers as not in the RMM by design. Can be given findings to fix.'],
         'findings.assign' => ['findings', 'Assign findings', 'Give findings an owner.'],
         'findings.verify' => ['findings', 'Verify fixes', 'Check again whether a finding is fixed.'],
         'findings.due' => ['findings', 'Set due dates', 'Change a finding\'s fix-by date.'],

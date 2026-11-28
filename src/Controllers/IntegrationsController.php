@@ -28,11 +28,38 @@ use Sentinel\Inventory\Sources;
  */
 final class IntegrationsController extends Controller
 {
-    /** GET /admin/integrations */
+    /** GET /admin/integrations (1.67): one card per integration with its status; each opens its own settings page. */
     public function index(Request $request): Response
     {
+        return $this->page('admin/integrations', __('Integrations'), self::data() + ['show' => null]);
+    }
+
+    /**
+     * GET /admin/integrations/{itflow|mspalign|breach|sso|<RMM>} (1.67): one integration's settings. The route list
+     * names every valid key; anything else never reaches here. Same permission as the overview.
+     */
+    public function show(Request $request): Response
+    {
+        $key = substr($request->path, (int) strrpos($request->path, '/') + 1);
+        $labels = ['itflow' => __('ITFlow'), 'mspalign' => __('MSP Align'), 'breach' => __('Breach monitoring'), 'sso' => __('Sign in with Microsoft')];
+        foreach (Sources::types() as $name => $type) {
+            $labels[$name] = $type->label();
+        }
+        if (!isset($labels[$key])) {
+            throw new HttpException(404);
+        }
+        return $this->page('admin/integrations', __('Integrations') . ' · ' . $labels[$key], self::data() + ['show' => $key]);
+    }
+
+    /**
+     * Everything the overview cards and the settings pages show.
+     *
+     * @return array<string,mixed>
+     */
+    private static function data(): array
+    {
         $s = App::settings();
-        return $this->page('admin/integrations', __('Integrations'), [
+        return [
             'inventoryTypes' => self::inventoryCards(),
             'itflow' => [
                 'enabled' => $s->get('itflow_enabled') === '1',
@@ -93,7 +120,7 @@ final class IntegrationsController extends Controller
                 'test_result' => $s->get('mspalign_test_result'),
                 'linked' => (int) App::db()->query('SELECT COUNT(*) FROM clients WHERE align_client_id IS NOT NULL')->fetchColumn(),
             ],
-        ]);
+        ];
     }
 
     /**
@@ -140,7 +167,7 @@ final class IntegrationsController extends Controller
     {
         $type = self::typeFromPath($request);
         $name = $type->name();
-        $back = Response::redirect('/admin/integrations#' . $name);
+        $back = Response::redirect('/admin/integrations/' . $name);
         $s = App::settings();
         $plain = ['enabled' => $request->input('enabled') === '1' ? '1' : '0'];
         $secrets = [];
@@ -214,7 +241,7 @@ final class IntegrationsController extends Controller
     {
         $type = self::typeFromPath($request);
         $name = $type->name();
-        $back = Response::redirect('/admin/integrations#' . $name);
+        $back = Response::redirect('/admin/integrations/' . $name);
         $source = App::inventorySource($name);
         if ($source === null) {
             Session::flash('warning', __('Fill in {fields} first.', ['fields' => self::fieldList($type)]));
@@ -245,7 +272,7 @@ final class IntegrationsController extends Controller
      */
     public function saveSso(Request $request): Response
     {
-        $back = Response::redirect('/admin/integrations#sso');
+        $back = Response::redirect('/admin/integrations/sso');
         // Whoever controls sign-in could sign in as anyone linked to it: only someone who holds every permission and
         // sees every client sets it, with their own password (1.43.1).
         if (!\Sentinel\Auth\Permissions::isComplete((array) ($this->user()['permissions'] ?? [])) || ($this->user()['client_ids'] ?? null) !== null) {
@@ -327,7 +354,7 @@ final class IntegrationsController extends Controller
      */
     public function ssoConnect(Request $request): Response
     {
-        $back = Response::redirect('/admin/integrations#sso');
+        $back = Response::redirect('/admin/integrations/sso');
         $this->requireSsoAdmin();
         if (App::ssoRedirectUri() === '') {
             Session::flash('warning', __('Set Sentinel\'s public address first (app.public_url in the config file): the Entra app is registered for it.'));
@@ -366,7 +393,7 @@ final class IntegrationsController extends Controller
             // nothing to record
         } elseif ($r['status'] === 'done') {
             $this->audit($request, 'settings.sso_connect_done', null, null, ['changed' => $r['changed'] ?? []]);
-            App::db()->prepare("INSERT INTO notifications (user_id, kind, severity, title, body, link, created_at) VALUES (:u, 'security', 'info', :t, :b, '/admin/integrations#sso', UTC_TIMESTAMP())")
+            App::db()->prepare("INSERT INTO notifications (user_id, kind, severity, title, body, link, created_at) VALUES (:u, 'security', 'info', :t, :b, '/admin/integrations/sso', UTC_TIMESTAMP())")
                 ->execute(['u' => (int) $this->user()['id'], 't' => mb_substr(__('Sign in with Microsoft: the Entra app is set up'), 0, 300),
                            'b' => mb_substr(__('Sentinel created the app registration and saved its client secret. If you didn\'t do this, check the audit log.'), 0, 2000)]);
         } elseif ($r['status'] === 'failed') {
@@ -380,7 +407,7 @@ final class IntegrationsController extends Controller
         if ($json) {
             return \Sentinel\Api\ApiKernel::json(['status' => $r['status'], 'message' => $r['message']]);
         }
-        return Response::redirect('/admin/integrations#sso');
+        return Response::redirect('/admin/integrations/sso');
     }
 
     /** POST /admin/integrations/sso/connect/cancel (1.63): forget a sign-in in progress. */
@@ -389,17 +416,17 @@ final class IntegrationsController extends Controller
         $this->requireSsoAdmin();
         if (!\Sentinel\Auth\EntraAppSetup::cancel()) {
             Session::flash('warning', __('The connection is being finished right now. Wait a moment and reload the page.'));
-            return Response::redirect('/admin/integrations#sso');
+            return Response::redirect('/admin/integrations/sso');
         }
         $this->audit($request, 'settings.sso_connect_canceled', null, null, []);
         Session::flash('info', __('The Microsoft 365 connection was canceled. Nothing was changed.'));
-        return Response::redirect('/admin/integrations#sso');
+        return Response::redirect('/admin/integrations/sso');
     }
 
     /** POST /admin/integrations/breach: save the XposedOrNot API key and on/off (breach monitoring, 1.33). */
     public function saveBreach(Request $request): Response
     {
-        $back = Response::redirect('/admin/integrations#breach');
+        $back = Response::redirect('/admin/integrations/breach');
         $s = App::settings();
         $enabled = $request->input('enabled') === '1';
         $changed = [];
@@ -431,7 +458,7 @@ final class IntegrationsController extends Controller
     /** POST /admin/integrations/breach/check: check now (at most once an hour: the provider allows few calls a day). */
     public function checkBreach(Request $request): Response
     {
-        $back = Response::redirect('/admin/integrations#breach');
+        $back = Response::redirect('/admin/integrations/breach');
         $s = App::settings();
         if ($s->getSecret('xon_api_key') === '') {
             Session::flash('warning', __('Save an XposedOrNot API key first.'));
@@ -451,7 +478,7 @@ final class IntegrationsController extends Controller
     /** POST /admin/integrations/mspalign: save the MSP Align address, API key and on/off. */
     public function saveAlign(Request $request): Response
     {
-        $back = Response::redirect('/admin/integrations#mspalign');
+        $back = Response::redirect('/admin/integrations/mspalign');
         $s = App::settings();
         $url = rtrim(trim($request->input('url')), '/');
         $url = (string) preg_replace('#/api/v1$#', '', $url); // a pasted API address becomes the app address
@@ -501,7 +528,7 @@ final class IntegrationsController extends Controller
     /** POST /admin/integrations/mspalign/test: read the key's description and check its permissions. */
     public function testAlign(Request $request): Response
     {
-        $back = Response::redirect('/admin/integrations#mspalign');
+        $back = Response::redirect('/admin/integrations/mspalign');
         $align = App::align(true);
         if ($align === null) {
             Session::flash('warning', __('Fill in the MSP Align address and API key first.'));
@@ -532,7 +559,7 @@ final class IntegrationsController extends Controller
     /** POST /admin/integrations/itflow: save the ITFlow address, API key and on/off. */
     public function saveItflow(Request $request): Response
     {
-        $back = Response::redirect('/admin/integrations#itflow');
+        $back = Response::redirect('/admin/integrations/itflow');
         $s = App::settings();
         $url = rtrim(trim($request->input('url')), '/');
         $url = (string) preg_replace('#/api(/v1)?$#', '', $url); // a pasted API address becomes ITFlow's address
@@ -622,7 +649,7 @@ final class IntegrationsController extends Controller
     /** POST /admin/integrations/itflow/test: read ITFlow's clients (nothing is changed). */
     public function testItflow(Request $request): Response
     {
-        $back = Response::redirect('/admin/integrations#itflow');
+        $back = Response::redirect('/admin/integrations/itflow');
         $itflow = App::itflow();
         if ($itflow === null) {
             Session::flash('warning', __('Fill in the ITFlow address and API key first.'));
@@ -656,7 +683,7 @@ final class IntegrationsController extends Controller
     /** POST /admin/integrations/itflow/sync: sync clients now. */
     public function syncItflow(Request $request): Response
     {
-        $back = Response::redirect('/admin/integrations#itflow');
+        $back = Response::redirect('/admin/integrations/itflow');
         if (App::itflow() === null || App::settings()->get('itflow_enabled') !== '1') {
             Session::flash('warning', __('Turn on the ITFlow client sync and save first.'));
             return $back;
@@ -675,7 +702,7 @@ final class IntegrationsController extends Controller
      */
     public function ticketsItflow(Request $request): Response
     {
-        $back = Response::redirect('/admin/integrations#itflow');
+        $back = Response::redirect('/admin/integrations/itflow');
         if (App::itflow() === null || App::settings()->get('tickets_enabled') !== '1') {
             Session::flash('warning', __('Turn on ITFlow tickets and save first.'));
             return $back;

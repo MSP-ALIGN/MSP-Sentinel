@@ -26,7 +26,7 @@ $ssoForm = static fn (string $tenant = SSO_TENANT): array => ['tenant_id' => $te
 /** Turn SSO on (as the admin, through the Integrations form) and make the made-up technician. */
 $setup = static function (TestContext $ctx) use ($ssoForm): void {
     if (App::settings()->fresh('sso_entra_enabled') !== '1') {
-        $ctx->login('admin', 'Admin-Pass-0001!')->submit('/admin/integrations', '/admin/integrations/sso', $ssoForm());
+        $ctx->login('admin', 'Admin-Pass-0001!')->submit('/admin/integrations/sso', '/admin/integrations/sso', $ssoForm());
     }
     if ((int) $ctx->db->query("SELECT COUNT(*) FROM users WHERE username = 'ssouser'")->fetchColumn() === 0) {
         $uid = $ctx->createUser('ssouser', 'technician', 'Ssouser-Pass-0001!');
@@ -70,16 +70,16 @@ $lastFailure = static fn (TestContext $ctx): string => (string) $ctx->db->query(
 return [
     'sso: only an Admin with every client sets it up, with their password; the request to Microsoft is well formed' => function (TestContext $ctx) use ($setup, $ssoForm): void {
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
-        $admin->submit('/admin/integrations', '/admin/integrations/sso', ['tenant_id' => 'not-a-guid'] + $ssoForm());
+        $admin->submit('/admin/integrations/sso', '/admin/integrations/sso', ['tenant_id' => 'not-a-guid'] + $ssoForm());
         Assert::same('0', App::settings()->fresh('sso_entra_enabled'), 'a bad tenant ID is refused');
-        $admin->submit('/admin/integrations', '/admin/integrations/sso', ['my_password' => 'Wrong-Pass-0001!'] + $ssoForm());
+        $admin->submit('/admin/integrations/sso', '/admin/integrations/sso', ['my_password' => 'Wrong-Pass-0001!'] + $ssoForm());
         Assert::same('0', App::settings()->fresh('sso_entra_enabled'), 'needs the right password');
         $ctx->clearThrottle();
         // Someone who may manage integrations, but isn't an Admin, can't change sign-in.
         $admin->submit('/admin/roles/new', '/admin/roles', ['name' => 'Integrations keeper', 'my_password' => 'Admin-Pass-0001!', 'permissions[0]' => 'integrations.manage']);
         $ctx->createUser('intkeeper', 'Integrations keeper', 'Intkeeper-Pass-0001!');
         $k = $ctx->login('intkeeper', 'Intkeeper-Pass-0001!');
-        Assert::status(403, $k->post('/admin/integrations/sso', ['_csrf' => $k->get('/admin/integrations')->csrf(), 'my_password' => 'Intkeeper-Pass-0001!'] + $ssoForm()));
+        Assert::status(403, $k->post('/admin/integrations/sso', ['_csrf' => $k->get('/admin/integrations/sso')->csrf(), 'my_password' => 'Intkeeper-Pass-0001!'] + $ssoForm()));
         Assert::notContains('Sign in with Microsoft', $ctx->client()->get('/login')->body, 'no button while off');
         $setup($ctx);
         Assert::same('1', App::settings()->fresh('sso_entra_enabled'));
@@ -107,10 +107,10 @@ return [
         Assert::same(null, $subject($ctx), 'nothing linked');
         // Linking needs your password now, even in a signed-in session (1.43.2).
         $u = $ctx->login('ssouser', 'Ssouser-Pass-0001!');
-        Assert::redirect('/profile', $u->post('/profile/sso-link', ['_csrf' => $u->get('/profile')->csrf(), 'my_password' => 'Wrong-Pass-0001!']));
+        Assert::redirect('/profile#security', $u->post('/profile/sso-link', ['_csrf' => $u->get('/profile')->csrf(), 'my_password' => 'Wrong-Pass-0001!']));
         Assert::same(null, $subject($ctx), 'a wrong password links nothing');
         // Linking: signed in with password and code, then proven at Microsoft.
-        Assert::redirect('/profile', $link($ctx));
+        Assert::redirect('/profile#security', $link($ctx));
         Assert::same(SSO_TENANT . ':0d1e2f3a-4b5c-4d6e-8f70-819203a4b5c6', $subject($ctx), 'linked to tenant and account');
         Assert::true((int) $ctx->db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'user.sso_linked'")->fetchColumn() >= 1, 'link audited');
         Assert::contains('Example User', $ctx->login('ssouser', 'Ssouser-Pass-0001!')->get('/profile')->body, 'the linked account is named on My profile');
@@ -119,7 +119,7 @@ return [
         $ctx->clearThrottle();
         $u = $ctx->login('ssouser', 'Ssouser-Pass-0001!');
         $res = $u->post('/profile/sso-link', ['_csrf' => $u->get('/profile')->csrf(), 'my_password' => 'Ssouser-Pass-0001!']);
-        Assert::redirect('/profile', $res, 'no second link while one exists');
+        Assert::redirect('/profile#security', $res, 'no second link while one exists');
         // Now Microsoft sign-in works: straight in with a recent MFA, Sentinel's code otherwise.
         $c = $ctx->client();
         Assert::redirect('/', $signIn($c), 'straight in with MFA');
@@ -168,7 +168,7 @@ return [
         if ((int) $ctx->db->query("SELECT COUNT(*) FROM users WHERE username = 'othertech'")->fetchColumn() === 0) {
             $ctx->createUser('othertech', 'technician', 'Othertech-Pass-0001!');
         }
-        Assert::redirect('/profile', $link($ctx, 'othertech', 'Othertech-Pass-0001!'));
+        Assert::redirect('/profile#security', $link($ctx, 'othertech', 'Othertech-Pass-0001!'));
         Assert::same(null, $subject($ctx, 'othertech'), 'not linked twice');
         Assert::contains('link_taken', $lastFailure($ctx));
         $ctx->clearThrottle();
@@ -198,18 +198,18 @@ return [
         $admin->post('/users/' . $uid . '/sso-unlink', ['_csrf' => $admin->get('/users/' . $uid)->csrf()]);
         Assert::same(null, $subject($ctx), 'unlinked');
         $ctx->db->exec("UPDATE users SET password_login = 1 WHERE id = {$uid}");
-        Assert::redirect('/profile', $link($ctx));
+        Assert::redirect('/profile#security', $link($ctx));
         Assert::true($subject($ctx) !== null, 'linked again');
         // An admin password reset (or 2FA reset) clears the link: the account may be compromised.
         $admin->post('/users/' . $uid . '/password', ['_csrf' => $admin->get('/users/' . $uid)->csrf(), 'password' => 'Ssouser-Pass-0001!', 'my_password' => 'Admin-Pass-0001!']);
         Assert::same(null, $subject($ctx), 'a password reset clears the link');
         $ctx->db->exec("UPDATE users SET must_change_password = 0 WHERE id = {$uid}");
-        Assert::redirect('/profile', $link($ctx));
+        Assert::redirect('/profile#security', $link($ctx));
         Assert::true($subject($ctx) !== null, 'linked again');
         // A new tenant: every link is cleared.
-        $admin->submit('/admin/integrations', '/admin/integrations/sso', $ssoForm('cccccccc-cccc-4ccc-8ccc-cccccccccccc'));
+        $admin->submit('/admin/integrations/sso', '/admin/integrations/sso', $ssoForm('cccccccc-cccc-4ccc-8ccc-cccccccccccc'));
         Assert::same(null, $subject($ctx), 'links cleared with the tenant');
-        $admin->submit('/admin/integrations', '/admin/integrations/sso', $ssoForm());
+        $admin->submit('/admin/integrations/sso', '/admin/integrations/sso', $ssoForm());
     },
     'sso (1.63.1): forms may lead to Microsoft sign-in; linking works before the sign-in button is switched on' => function (TestContext $ctx) use ($setup, $follow, $subject): void {
         $setup($ctx);
@@ -271,14 +271,14 @@ return [
         Assert::true(in_array($signIn($ctx->client())->location(), ['/2fa/setup', '/login/2fa'], true), 'code asked while off');
         // Only through the Admin's form, with their password.
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
-        $page = $admin->get('/admin/integrations')->body;
+        $page = $admin->get('/admin/integrations/sso')->body;
         Assert::contains('Microsoft sign-in replaces Sentinel', $page);
         Assert::contains('Conditional Access', $page, 'the admin is told what it relies on');
-        $admin->submit('/admin/integrations', '/admin/integrations/sso', ['trust_mfa' => '1', 'my_password' => 'Wrong-Pass-0001!'] + $ssoForm());
+        $admin->submit('/admin/integrations/sso', '/admin/integrations/sso', ['trust_mfa' => '1', 'my_password' => 'Wrong-Pass-0001!'] + $ssoForm());
         Assert::same('0', App::settings()->fresh('sso_trust_mfa'), 'needs the right password');
         $ctx->clearThrottle();
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
-        $admin->submit('/admin/integrations', '/admin/integrations/sso', ['trust_mfa' => '1'] + $ssoForm());
+        $admin->submit('/admin/integrations/sso', '/admin/integrations/sso', ['trust_mfa' => '1'] + $ssoForm());
         Assert::same('1', App::settings()->fresh('sso_trust_mfa'));
         Assert::contains('sso_trust_mfa', (string) $ctx->db->query("SELECT details FROM audit_log WHERE action = 'settings.sso_updated' ORDER BY id DESC LIMIT 1")->fetchColumn(), 'audited');
         // On: straight in after Microsoft, recorded as trusted.
@@ -294,7 +294,7 @@ return [
         // Someone who may manage integrations but isn't a full Admin can't turn it on.
         if ((int) $ctx->db->query("SELECT COUNT(*) FROM users WHERE username = 'intkeeper'")->fetchColumn() > 0) {
             $k = $ctx->login('intkeeper', 'Intkeeper-Pass-0001!');
-            Assert::status(403, $k->post('/admin/integrations/sso', ['_csrf' => $k->get('/admin/integrations')->csrf(), 'trust_mfa' => '1', 'my_password' => 'Intkeeper-Pass-0001!'] + $ssoForm()));
+            Assert::status(403, $k->post('/admin/integrations/sso', ['_csrf' => $k->get('/admin/integrations/sso')->csrf(), 'trust_mfa' => '1', 'my_password' => 'Intkeeper-Pass-0001!'] + $ssoForm()));
         }
         // Never for an unlinked Microsoft account, and password sign-ins still need the code.
         $scenario($ctx, ['oid' => '9a9a9a9a-9a9a-4a9a-8a9a-9a9a9a9a9a9a', 'amr' => ['pwd']]);
@@ -304,7 +304,7 @@ return [
         Assert::true(in_array($res->location(), ['/2fa/setup', '/login/2fa'], true), 'password sign-in still asks the code');
         // Off again.
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
-        $admin->submit('/admin/integrations', '/admin/integrations/sso', $ssoForm());
+        $admin->submit('/admin/integrations/sso', '/admin/integrations/sso', $ssoForm());
         Assert::same('0', App::settings()->fresh('sso_trust_mfa'), 'unticking turns it off');
         $scenario($ctx);
     },

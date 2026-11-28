@@ -30,12 +30,12 @@ $mock = static function (TestContext $ctx, array $device = [], array $graph = []
 /** Start a connection as the admin (with their password); returns the signed-in client. */
 $start = static function (TestContext $ctx, array $extra = []) {
     $admin = $ctx->login('admin', 'Admin-Pass-0001!');
-    $admin->submit('/admin/integrations', '/admin/integrations/sso/connect', ['my_password' => 'Admin-Pass-0001!'] + $extra);
+    $admin->submit('/admin/integrations/sso', '/admin/integrations/sso/connect', ['my_password' => 'Admin-Pass-0001!'] + $extra);
     return $admin;
 };
 /** One check as the page's script does it (JSON). */
 $check = static function ($client): array {
-    $res = $client->post('/admin/integrations/sso/connect/check', ['_csrf' => $client->get('/admin/integrations')->csrf()], ['Accept' => 'application/json']);
+    $res = $client->post('/admin/integrations/sso/connect/check', ['_csrf' => $client->get('/admin/integrations/sso')->csrf()], ['Accept' => 'application/json']);
     return (array) json_decode($res->body, true);
 };
 /** Forget the saved app (tenant, client, secret) so a test starts clean. */
@@ -61,8 +61,8 @@ return [
         Assert::status(403, $tech->post('/admin/integrations/sso/connect/check', ['_csrf' => $tech->get('/')->csrf()]));
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
         Assert::status(400, $admin->post('/admin/integrations/sso/connect', ['my_password' => 'Admin-Pass-0001!']), 'CSRF checked');
-        $admin->submit('/admin/integrations', '/admin/integrations/sso/connect', ['my_password' => 'wrong-password-123']);
-        Assert::notContains('data-testid="sso-user-code"', $admin->get('/admin/integrations')->body, 'nothing without the right password');
+        $admin->submit('/admin/integrations/sso', '/admin/integrations/sso/connect', ['my_password' => 'wrong-password-123']);
+        Assert::notContains('data-testid="sso-user-code"', $admin->get('/admin/integrations/sso')->body, 'nothing without the right password');
         Assert::same('', App::settings()->getSecret('sso_connect'));
         $ctx->clearThrottle();
         // An Admin limited to some clients can't.
@@ -74,7 +74,7 @@ return [
         Assert::status(403, $limited->post('/admin/integrations/sso/connect', ['_csrf' => $limited->get('/')->csrf(), 'my_password' => 'Setupadmin-Pass-01!']));
 
         $admin = $start($ctx);
-        $page = $admin->get('/admin/integrations')->body;
+        $page = $admin->get('/admin/integrations/sso')->body;
         Assert::contains('data-testid="sso-user-code">MOCK1234<', $page);
         Assert::contains('href="https://microsoft.com/devicelogin"', $page);
         Assert::contains('data-sso-poll', $page);
@@ -87,9 +87,9 @@ return [
         Assert::true($stored !== '' && !str_contains($stored, 'mock-device-'), 'the device code is stored encrypted');
         Assert::true((int) $ctx->db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'settings.sso_connect_started' AND username = 'admin'")->fetchColumn() >= 1, 'audited');
         // Another admin sees that one is in progress, not its code.
-        Assert::status(303, $admin->post('/admin/integrations/sso/connect/cancel', ['_csrf' => $admin->get('/admin/integrations')->csrf()]));
+        Assert::status(303, $admin->post('/admin/integrations/sso/connect/cancel', ['_csrf' => $admin->get('/admin/integrations/sso')->csrf()]));
         Assert::same('', App::settings()->getSecret('sso_connect'), 'canceled');
-        Assert::notContains('data-testid="sso-user-code"', $admin->get('/admin/integrations')->body);
+        Assert::notContains('data-testid="sso-user-code"', $admin->get('/admin/integrations/sso')->body);
     },
     'connect (1.63): waits while pending, then creates the app, consent and a 24-month secret; never turns sign-in on' => function (TestContext $ctx) use ($mock, $start, $check, $reset): void {
         $reset();
@@ -127,7 +127,7 @@ return [
         $audit = (string) $ctx->db->query("SELECT details FROM audit_log WHERE action = 'settings.sso_connect_done' ORDER BY id DESC LIMIT 1")->fetchColumn();
         Assert::true($audit !== '' && !str_contains($audit, 'Mock~Secret'), 'audited without the secret');
         Assert::contains('the Entra app is set up', (string) $ctx->db->query("SELECT title FROM notifications ORDER BY id DESC LIMIT 1")->fetchColumn());
-        Assert::contains('Connected to Example MSP Tenant', $admin->get('/admin/integrations')->body, 'the result is shown after the reload');
+        Assert::contains('Connected to Example MSP Tenant', $admin->get('/admin/integrations/sso')->body, 'the result is shown after the reload');
 
         // Renewing: the same app is updated (found by its tag), a new secret is saved and the older one removed.
         $client = $s->fresh('sso_entra_client');
@@ -225,8 +225,8 @@ return [
         }
         $other = $ctx->login('setupadmin3', 'Setupadmin3-Pass-1!');
         Assert::same('failed', $check($other)['status'] ?? '', 'another admin cannot finish it');
-        Assert::notContains('data-testid="sso-user-code"', $other->get('/admin/integrations')->body, 'nor see its code');
-        Assert::contains('Another admin has a connection in progress', $other->get('/admin/integrations')->body);
+        Assert::notContains('data-testid="sso-user-code"', $other->get('/admin/integrations/sso')->body, 'nor see its code');
+        Assert::contains('Another admin has a connection in progress', $other->get('/admin/integrations/sso')->body);
         $reset();
     },
     'connect (1.63): the old setup-script endpoint is gone' => function (TestContext $ctx): void {
@@ -253,7 +253,7 @@ return [
         App::alerts()->ssoSecretExpiring($s);
         Assert::same($first, $count(), 'once per stage');
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
-        Assert::contains('Renew it: click &quot;Connect to Microsoft 365&quot; below', $admin->get('/admin/integrations')->body);
+        Assert::contains('Renew it: click &quot;Connect to Microsoft 365&quot; below', $admin->get('/admin/integrations/sso')->body);
         $s->set('sso_entra_secret_expires', gmdate('Y-m-d H:i:s', time() + 3 * 86400));
         App::alerts()->ssoSecretExpiring($s);
         Assert::true($count() > $first, 'reminded again at 7 days');

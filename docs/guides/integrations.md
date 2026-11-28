@@ -105,6 +105,20 @@ unknown and is never a finding.
   reported only on devices running them.
 - **MAC addresses** of each device's network cards come over too, so an agent's device is matched to the right
   NinjaOne device even when addresses are reused (see Agents).
+- **Unmanaged computers** (1.65). With an on-premises agent too, a computer the agent finds on the network that
+  NinjaOne doesn't manage becomes a Warning: "Computer not managed by NinjaOne". It counts after it has been on the
+  network for 3 days, so visitors and new PCs waiting for their install aren't flagged. Only Windows computers the
+  agent identified by their version count: from the network, Linux and BSD machines can't be told apart from NAS
+  boxes, phone systems and firewalls, a bare "Windows" guess can be a NAS or printer, and Macs aren't recognized.
+  Only while the last NinjaOne sync succeeded in full within two days: while it is failing, existing findings are
+  held (not closed as fixed), and the Overview says the RMM data isn't current.
+  Each client's **Devices** page has an **Unmanaged computers** filter, the Overview shows the count, and the
+  technical report lists them. Already managed under another name? Merge the two on the device's page.
+- **Not in RMM by design** (1.66). For computers that can't be in NinjaOne (a lab machine without internet, a kiosk,
+  a vendor-managed PC), mark them on the device's page, or tick several under **Unmanaged computers** on the Devices
+  page, and say why. They're no longer checked, their finding closes as exempt (not as fixed, so reports don't count
+  it as a fix), and they're listed under **Not in RMM by design** with the note and who marked them. **Check it
+  again** undoes it. Anyone who may triage findings can do this; every change is in the audit log.
 - **One RMM per client.** A client is linked to one RMM at a time, so the same machines never come in twice with
   duplicate findings. To move a client to another RMM, unlink it first.
 - **Linking another organization** to a client unlinks the old one first: its devices leave the client and their

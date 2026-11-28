@@ -242,7 +242,69 @@ final class InventoryRepository
              FROM devices d WHERE d.client_id = :c AND d.removed_at IS NULL AND " . self::notMerged('d') . " ORDER BY d.name, d.id" . ($limit !== null ? ' LIMIT ' . max(1, $limit) : '')
         );
         $stmt->execute(['c' => $clientId]);
-        return $stmt->fetchAll();
+        $rows = $stmt->fetchAll();
+        // 1.65: mark unmanaged computers (the RMM's name), so DeviceRules turns them into findings and badges.
+        $unmanaged = [];
+        foreach ($this->unmanaged($clientId) as $u) {
+            $unmanaged[(int) $u['id']] = $u['unmanaged'];
+        }
+        foreach ($rows as &$r) {
+            $r['unmanaged'] = $unmanaged[(int) $r['id']] ?? '';
+        }
+        unset($r);
+        return $rows;
+    }
+
+    /**
+     * Whether unmanaged computers can be judged for a client (1.65): the RMM's name when its link's last sync succeeded
+     * in full within two days; '' when the client has an RMM link whose data isn't current (a failed, partial or old
+     * sync: existing unmanaged findings are then held, not closed); null when it has no RMM link at all.
+     */
+    public function unmanagedRmm(int $clientId): ?string
+    {
+        $links = $this->linksFor($clientId);
+        foreach ($links as $source => $link) {
+            $type = Sources::type((string) $source);
+            if ($type !== null && (string) ($link['last_sync_status'] ?? '') === 'ok' && $link['last_sync_at'] !== null
+                && strtotime($link['last_sync_at'] . ' UTC') > time() - 2 * 86400) {
+                return $type->label();
+            }
+        }
+        return $links === [] ? null : '';
+    }
+
+    /**
+     * Computers the agent found that the client's RMM doesn't manage (1.65): agent devices still on the network, not
+     * matched (merged) to an RMM device, first seen at least DeviceRules::UNMANAGED_GRACE_DAYS ago and seen within that
+     * time, whose OS is a computer (DeviceRules::isComputer). Only while the client has a link to a registered RMM whose
+     * last sync succeeded in full within two days: without one (no RMM, a failed or partial sync), every device would
+     * look unmanaged, so none is reported. Each row gets 'unmanaged' set to the RMM's name.
+     *
+     * Security assumptions: the client ID is an integer checked by the caller; the queries use bound values only.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function unmanaged(int $clientId): array
+    {
+        $rmm = (string) $this->unmanagedRmm($clientId);
+        if ($rmm === '') {
+            return [];
+        }
+        $grace = DeviceRules::UNMANAGED_GRACE_DAYS;
+        $stmt = $this->db->prepare("SELECT d.id, d.name, d.source_id, d.os_name, d.ip_addresses, d.first_seen, d.last_seen, d.site_id FROM devices d
+            WHERE d.client_id = :c AND d.source = 'agent' AND d.removed_at IS NULL AND " . self::notMerged('d') . "
+              AND d.rmm_exempt_at IS NULL
+              AND d.first_seen <= UTC_TIMESTAMP() - INTERVAL {$grace} DAY AND d.last_seen >= UTC_TIMESTAMP() - INTERVAL {$grace} DAY
+            ORDER BY d.name, d.id");
+        $stmt->execute(['c' => $clientId]);
+        $out = [];
+        foreach ($stmt->fetchAll() as $d) {
+            if (DeviceRules::isComputer((string) $d['os_name'])) {
+                $d['unmanaged'] = $rmm;
+                $out[] = $d;
+            }
+        }
+        return $out;
     }
 
     /**
@@ -393,6 +455,39 @@ final class InventoryRepository
         return $changed + $released->rowCount();
     }
 
+    /**
+     * Mark agent-found computers of a client as "Not in RMM by design" with a note, or clear the mark ($note null)
+     * (1.66). Marked computers aren't checked for being unmanaged. Only the client's own agent devices change; returns
+     * the IDs that changed.
+     *
+     * Untrusted: the device IDs and the note (the controller checks the note's length and characters). Only integer IDs
+     * reach the query, always together with the client ID.
+     *
+     * @param list<int> $deviceIds
+     * @return list<int>
+     */
+    public function setRmmExempt(int $clientId, array $deviceIds, ?string $note, int $userId): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $deviceIds), static fn (int $id): bool => $id > 0)));
+        if ($ids === []) {
+            return [];
+        }
+        $in = implode(',', $ids); // integers only
+        // Current, unmerged agent devices only (a merged one is its RMM device's; a removed one is gone).
+        $find = $this->db->prepare("SELECT d.id FROM devices d WHERE d.client_id = :c AND d.source = 'agent' AND d.removed_at IS NULL AND " . self::notMerged('d') . " AND d.id IN ({$in})"
+            . ($note === null ? ' AND d.rmm_exempt_at IS NOT NULL' : ' AND d.rmm_exempt_at IS NULL'));
+        $find->execute(['c' => $clientId]);
+        $changed = array_map('intval', $find->fetchAll(PDO::FETCH_COLUMN));
+        if ($changed === []) {
+            return [];
+        }
+        $set = $note === null
+            ? $this->db->prepare('UPDATE devices SET rmm_exempt_at = NULL, rmm_exempt_by = NULL, rmm_exempt_note = NULL WHERE client_id = :c AND id IN (' . implode(',', $changed) . ')')
+            : $this->db->prepare('UPDATE devices SET rmm_exempt_at = UTC_TIMESTAMP(), rmm_exempt_by = :u, rmm_exempt_note = :n WHERE client_id = :c AND id IN (' . implode(',', $changed) . ')');
+        $set->execute($note === null ? ['c' => $clientId] : ['c' => $clientId, 'u' => $userId, 'n' => $note]);
+        return $changed;
+    }
+
     /** An admin's merge (into an inventory device of the same client) or split (1.38). Returns whether it applied. */
     public function setMerge(int $clientId, int $agentDeviceId, ?int $targetId): bool
     {
@@ -441,6 +536,22 @@ final class InventoryRepository
         $p = $this->db->prepare('SELECT * FROM device_patches WHERE device_id = :d ORDER BY status = \'failed\' DESC, detected_at, name');
         $p->execute(['d' => $deviceId]);
         $d['patches'] = $p->fetchAll();
+        // 1.66: who marked it "Not in RMM by design".
+        $d['rmm_exempt_by_name'] = '';
+        if ($d['rmm_exempt_by'] !== null) {
+            $u = $this->db->prepare('SELECT display_name FROM users WHERE id = :id');
+            $u->execute(['id' => (int) $d['rmm_exempt_by']]);
+            $d['rmm_exempt_by_name'] = (string) ($u->fetchColumn() ?: '');
+        }
+        // 1.65: the same "unmanaged" mark as in the list, so the device page shows it too.
+        $d['unmanaged'] = '';
+        if ((string) $d['source'] === 'agent') {
+            foreach ($this->unmanaged($clientId) as $u) {
+                if ((int) $u['id'] === $deviceId) {
+                    $d['unmanaged'] = $u['unmanaged'];
+                }
+            }
+        }
         return $d;
     }
 

@@ -158,7 +158,8 @@ final class FindingsEngine
                     'a' => $issue['asset_id'], 'cve' => $issue['cve_id'], 'dev' => $issue['device_id'], 'st' => $newStatus, 'resolved' => 0, 'resolved2' => 0,
                     'chg' => ($row['severity'] !== $issue['severity'] || $row['title'] !== $issue['title'] || $row['detail'] !== $issue['detail']
                         || $row['target'] !== $issue['target'] || !$sameEvidence || $newStatus !== $status) ? 1 : 0,
-                    'reap' => $status === 'resolved' ? 1 : 0, 'inc' => $status === 'resolved' || $newStatus !== $status ? 1 : 0, 'id' => $id,
+                    // Reopened after a "not in RMM by design" mark was undone (1.66): not a reappearance after a fix.
+                    'reap' => $status === 'resolved' && (string) ($row['resolved_reason'] ?? '') !== 'exempt' ? 1 : 0, 'inc' => $status === 'resolved' || $newStatus !== $status ? 1 : 0, 'id' => $id,
                     // Seen again after being resolved, or a false positive whose evidence changed: a new problem, so a new
                     // fix deadline starts now (and an admin-set date no longer applies; the history says so below).
                     // A Warning that became a Fail starts the Fail's deadline now too (1.50.1), and so counts as new for
@@ -171,8 +172,18 @@ final class FindingsEngine
             $goneStmt = $this->db->prepare('SELECT id FROM devices WHERE client_id = :c AND removed_at IS NOT NULL');
             $goneStmt->execute(['c' => $clientId]);
             $goneDevices = array_fill_keys(array_map('intval', $goneStmt->fetchAll(PDO::FETCH_COLUMN)), true);
+            // 1.65: while the client's RMM data isn't current, unmanaged computers can't be judged: hold their findings
+            // (closing them would show as fixed, then reopen them all with alerts when the sync recovers).
+            $rmmUnknown = $this->inventory !== null && $this->inventory->unmanagedRmm($clientId) === '';
+            // 1.66: computers marked "Not in RMM by design": their unmanaged finding closes as exempt, not as fixed.
+            $exStmt = $this->db->prepare("SELECT id, rmm_exempt_note FROM devices WHERE client_id = :c AND rmm_exempt_at IS NOT NULL");
+            $exStmt->execute(['c' => $clientId]);
+            $exempt = $exStmt->fetchAll(PDO::FETCH_KEY_PAIR);
             foreach ($existing as $key => $row) {
                 if (isset($current[$key]) || $row['status'] === 'resolved') {
+                    continue;
+                }
+                if ($rmmUnknown && str_ends_with((string) $row['finding_key'], ':unmanaged')) {
                     continue;
                 }
                 if ($row['finding_type'] === 'vuln' && isset($awaiting[$row['target']])) {
@@ -183,8 +194,10 @@ final class FindingsEngine
                     continue; // installed software was updated and its new version has no data yet
                 }
                 $gone = $row['device_id'] !== null && isset($goneDevices[(int) $row['device_id']]);
-                $resolve->execute(['id' => $row['id'], 'why' => $gone ? 'gone' : '']);
-                $this->event((int) $row['id'], 'resolved', null, $gone ? __('Closed because the device is no longer reported by its source (not a confirmed fix).') : __('No longer seen by the latest checks.'));
+                $isExempt = !$gone && $row['device_id'] !== null && array_key_exists((int) $row['device_id'], $exempt) && str_ends_with((string) $row['finding_key'], ':unmanaged');
+                $resolve->execute(['id' => $row['id'], 'why' => $gone ? 'gone' : ($isExempt ? 'exempt' : '')]);
+                $this->event((int) $row['id'], 'resolved', null, $gone ? __('Closed because the device is no longer reported by its source (not a confirmed fix).')
+                    : ($isExempt ? __('Closed: marked as not in the RMM by design ({note}).', ['note' => mb_substr((string) $exempt[(int) $row['device_id']], 0, 300)]) : __('No longer seen by the latest checks.')));
                 $stats['resolved']++;
                 $stats['resolved_ids'][] = (int) $row['id'];
             }
@@ -424,7 +437,8 @@ final class FindingsEngine
                         'type' => \Sentinel\Inventory\DeviceRules::type($issue['code']), 'severity' => $issue['severity'], 'title' => $issue['text'],
                         'detail' => $issue['detail'], 'target' => (string) ($d['name'] !== '' ? $d['name'] : $d['source_id']),
                         // Evidence: the code plus what makes it this problem (OS build, patch list), so a false positive reopens when it changes.
-                        'evidence' => $issue['code'] . '|' . $d['os_build'] . '|' . mb_substr($issue['detail'], 0, 200),
+                        // Unmanaged (1.65): only the RMM's name, so a decision survives a new address or an absence.
+                        'evidence' => $issue['code'] === 'unmanaged' ? 'unmanaged|' . (string) $d['unmanaged'] : $issue['code'] . '|' . $d['os_build'] . '|' . mb_substr($issue['detail'], 0, 200),
                         'source' => (string) $d['source'], 'device_id' => (int) $d['id'],
                     ]);
                 }

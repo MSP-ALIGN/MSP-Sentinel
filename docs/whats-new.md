@@ -2,6 +2,46 @@
 
 Earlier releases of MSP Sentinel, newest first. The latest ones are under [What's new](../README.md#whats-new) in the README, and every change is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.64.0 (2026-11-27): Microsoft sign-in without Sentinel's code
+
+- **New switch: "Microsoft sign-in replaces Sentinel's 2FA code"** (Administration → Integrations → Sign in with
+  Microsoft). When it's on, a Microsoft sign-in goes straight in, with no 6-digit code from Sentinel, and the audit
+  log records it as trusted. Turn it on only if Entra requires MFA for this app (Conditional Access or Security
+  defaults): Sentinel can't see how someone signed in at Microsoft.
+- **Off by default.** Only an Admin who sees every client can change it, with their password, and the change is
+  audited. While it's off, Sentinel still skips its code when Microsoft's token proves a recent MFA, which Microsoft
+  often doesn't include.
+- Password sign-ins always need Sentinel's code. Unlinked Microsoft accounts still can't sign in.
+- Fixes from review: the login entry says when the code was skipped by this setting (`sso_trusted`); more tests.
+
+### 1.63.1 (2026-11-27): Linking a Microsoft account works
+
+- **"Link my Microsoft account" no longer spins forever.** Sentinel's security policy only let forms lead back to
+  Sentinel itself. The link button is a form (it asks for your password) that ends in a redirect to Microsoft, and
+  browsers blocked that redirect. Microsoft's sign-in address is now allowed for forms, and nothing else is.
+- **Link and test before switching it on.** Linking now works as soon as the app is set up, even while "Show Sign in
+  with Microsoft" is off, as the setup steps say. Signing in with Microsoft still needs the switch on.
+- Fixes from review: after linking, the message says whether Sign in with Microsoft is on yet, and password
+  sign-in can't be turned off for a user while Sign in with Microsoft is off (they couldn't sign in at all).
+
+### 1.63.0 (2026-11-26): Connect to Microsoft 365
+
+- **Sign in with Microsoft sets itself up from the browser.** Under Administration → Integrations, click **Connect to
+  Microsoft 365**. Open microsoft.com/devicelogin, enter the code Sentinel shows and sign in as an Entra admin.
+  Sentinel then creates the app registration itself: sign-in permissions only, consent for your organization and a
+  24-month client secret. The page checks by itself and shows the result. Nothing to copy, install or run.
+- **Renewing** the secret is the same button. Sentinel finds its app, adds a new secret and removes the old one.
+- **The PowerShell setup script is gone**, together with its one-time codes and the endpoint it called. Apps it
+  created are found and reused. Setting the app up by hand still works, for tenants that block sign-in with a code.
+- Sentinel's server must be able to reach login.microsoftonline.com and graph.microsoft.com. Sign-in with Microsoft
+  stays off until you turn it on.
+- Fixes from review:
+  - Canceling or starting again can't be undone by a check that is still running.
+  - A setup that takes longer than the browser waits still reports success.
+  - Permissions added by hand to an existing app are kept.
+  - An address ending in `:443` finds the app the old script made.
+  - A second open tab no longer logs false failures.
+
 ### 1.62.0 (2026-11-26): Risk score history
 
 - **Score over time on every client.** The client's Overview has a **Risk score history** chart: the score as a

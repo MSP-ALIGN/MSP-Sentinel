@@ -292,6 +292,10 @@ Turn off NetBIOS over TCP/IP (network adapter settings, or the DHCP option 001),
                 'meaning' => __('This computer runs a Windows version that no longer gets security fixes. New flaws found in it stay open for good.'),
                 'fix' => __('Upgrade to a supported Windows version, or replace the computer. If it is enrolled in Extended Security Updates, record that and accept the risk until the end of ESU.'),
             ],
+            'unmanaged' => [
+                'meaning' => __('This computer is on your network but not looked after by your management tool, so its updates, antivirus and backups are not checked. Unmanaged machines are a common way in for attackers.'),
+                'fix' => __('Install the management agent on it, or retire it. If it is managed under another name, link the two in Sentinel; if it is unmanaged on purpose (a lab or kiosk machine), record that as an accepted risk.'),
+            ],
             'av_missing', 'av_off' => [
                 'meaning' => __('The computer has no working antivirus or EDR, so malware and ransomware can run without being stopped or noticed.'),
                 'fix' => __('Install or turn on the company\'s antivirus/EDR and find out why it was missing or switched off.'),

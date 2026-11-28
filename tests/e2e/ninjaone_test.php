@@ -93,41 +93,41 @@ return [
         if ((int) $ctx->db->query("SELECT COUNT(*) FROM users WHERE username = 'intech'")->fetchColumn() === 0) {
             $ctx->createUser('intech', 'technician', 'Intech-Pass-001!');
         }
-        Assert::status(403, $ctx->login('intech', 'Intech-Pass-001!')->get('/admin/integrations'), 'technicians cannot open it');
+        Assert::status(403, $ctx->login('intech', 'Intech-Pass-001!')->get('/admin/integrations/ninjaone'), 'technicians cannot open it');
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
-        $page = $admin->get('/admin/integrations');
+        $page = $admin->get('/admin/integrations/ninjaone');
         Assert::status(200, $page);
         Assert::contains('API Services (machine-to-machine)', $page->body, 'set-up steps shown');
         Assert::contains('href="/admin/integrations"', $admin->get('/admin')->body, 'in the Administration menu');
 
-        $admin->submit('/admin/integrations', '/admin/integrations/ninjaone', ['host' => 'evil.example', 'client_id' => 'test-client', 'client_secret' => 'test-secret-value', 'enabled' => '1']);
-        Assert::contains('must be the address you sign in at', $admin->get('/admin/integrations')->body);
+        $admin->submit('/admin/integrations/ninjaone', '/admin/integrations/ninjaone', ['host' => 'evil.example', 'client_id' => 'test-client', 'client_secret' => 'test-secret-value', 'enabled' => '1']);
+        Assert::contains('must be the address you sign in at', $admin->get('/admin/integrations/ninjaone')->body);
         Assert::same('', App::settings()->fresh('ninjaone_host'), 'nothing saved');
 
-        $admin->submit('/admin/integrations', '/admin/integrations/ninjaone', ['host' => 'https://app.ninjarmm.com/apidocs', 'client_id' => 'test-client', 'client_secret' => 'test-secret-value', 'enabled' => '1']);
+        $admin->submit('/admin/integrations/ninjaone', '/admin/integrations/ninjaone', ['host' => 'https://app.ninjarmm.com/apidocs', 'client_id' => 'test-client', 'client_secret' => 'test-secret-value', 'enabled' => '1']);
         Assert::same('app.ninjarmm.com', App::settings()->fresh('ninjaone_host'), 'a pasted URL becomes the host');
         $raw = (string) $ctx->db->query("SELECT value FROM settings WHERE name = 'ninjaone_client_secret'")->fetchColumn();
         Assert::true($raw !== '' && !str_contains($raw, 'test-secret-value'), 'secret stored encrypted');
-        $page = $admin->get('/admin/integrations')->body;
+        $page = $admin->get('/admin/integrations/ninjaone')->body;
         Assert::notContains('test-secret-value', $page, 'secret never shown');
         Assert::contains('Saved (leave empty to keep)', $page);
         $audit = implode("\n", $ctx->db->query("SELECT details FROM audit_log WHERE action LIKE 'settings.ninjaone%'")->fetchAll(PDO::FETCH_COLUMN));
         Assert::contains('"ninjaone_client_secret":"changed"', $audit);
         Assert::notContains('test-secret-value', $audit, 'secret never audited');
 
-        $admin->submit('/admin/integrations', '/admin/integrations/ninjaone/test', []);
-        Assert::contains('Connected: the API app can see 3 organization(s)', $admin->get('/admin/integrations')->body);
+        $admin->submit('/admin/integrations/ninjaone', '/admin/integrations/ninjaone/test', []);
+        Assert::contains('Connected: the API app can see 3 organization(s)', $admin->get('/admin/integrations/ninjaone')->body);
         // Saving again with the secret field empty keeps the saved secret.
-        $admin->submit('/admin/integrations', '/admin/integrations/ninjaone', ['host' => 'app.ninjarmm.com', 'client_id' => 'test-client', 'client_secret' => '', 'enabled' => '1']);
+        $admin->submit('/admin/integrations/ninjaone', '/admin/integrations/ninjaone', ['host' => 'app.ninjarmm.com', 'client_id' => 'test-client', 'client_secret' => '', 'enabled' => '1']);
         Assert::same('test-secret-value', App::settings()->getSecret('ninjaone_client_secret'));
         // A wrong secret: the test says why.
-        $admin->submit('/admin/integrations', '/admin/integrations/ninjaone', ['host' => 'app.ninjarmm.com', 'client_id' => 'test-client', 'client_secret' => 'wrong-secret-xyz', 'enabled' => '1']);
-        $admin->submit('/admin/integrations', '/admin/integrations/ninjaone/test', []);
-        $page = $admin->get('/admin/integrations')->body;
+        $admin->submit('/admin/integrations/ninjaone', '/admin/integrations/ninjaone', ['host' => 'app.ninjarmm.com', 'client_id' => 'test-client', 'client_secret' => 'wrong-secret-xyz', 'enabled' => '1']);
+        $admin->submit('/admin/integrations/ninjaone', '/admin/integrations/ninjaone/test', []);
+        $page = $admin->get('/admin/integrations/ninjaone')->body;
         Assert::contains('NinjaOne sign-in failed', $page);
         Assert::notContains('wrong-secret-xyz', $page);
         // Clear it again so later tests keep using the fixture source.
-        $admin->submit('/admin/integrations', '/admin/integrations/ninjaone', ['host' => '', 'client_id' => '', 'clear_secret' => '1', 'enabled' => '0']);
+        $admin->submit('/admin/integrations/ninjaone', '/admin/integrations/ninjaone', ['host' => '', 'client_id' => '', 'clear_secret' => '1', 'enabled' => '0']);
         Assert::same('', App::settings()->getSecret('ninjaone_client_secret'), 'secret removed');
     },
     'NinjaOne sync: a linked client gets its devices, software vulnerabilities and device findings' => function (TestContext $ctx) use ($base): void {
@@ -170,17 +170,17 @@ return [
         Assert::same(['ninjaone'], array_keys(\Sentinel\Inventory\Sources::types()), 'NinjaOne is registered');
         Assert::same(null, \Sentinel\Inventory\Sources::type('nonsense'), 'unknown names are not');
         // The generic card, save and test (same URL, settings and audit entry as before 1.52).
-        $page = $admin->get('/admin/integrations')->body;
+        $page = $admin->get('/admin/integrations/ninjaone')->body;
         foreach (['id="ninjaone"', 'id="ninjaone-host"', 'name="client_secret"', 'list="ninjaone-host-list"', 'A client can be linked to one RMM at a time.'] as $text) {
             Assert::contains($text, $page);
         }
-        $admin->submit('/admin/integrations', '/admin/integrations/ninjaone', ['host' => 'app.ninjarmm.com', 'client_id' => 'test-client', 'client_secret' => 'test-secret-value', 'enabled' => '1']);
+        $admin->submit('/admin/integrations/ninjaone', '/admin/integrations/ninjaone', ['host' => 'app.ninjarmm.com', 'client_id' => 'test-client', 'client_secret' => 'test-secret-value', 'enabled' => '1']);
         Assert::same(['app.ninjarmm.com', 'test-client', '1'], [App::settings()->fresh('ninjaone_host'), App::settings()->fresh('ninjaone_client_id'), App::settings()->fresh('ninjaone_enabled')], 'saved');
         Assert::true((int) $ctx->db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'settings.ninjaone_updated'")->fetchColumn() > 0, 'audited as before');
-        $admin->submit('/admin/integrations', '/admin/integrations/ninjaone/test', []);
+        $admin->submit('/admin/integrations/ninjaone', '/admin/integrations/ninjaone/test', []);
         Assert::contains('Connected', App::settings()->fresh('ninjaone_test_result'));
         Assert::contains('NinjaOne on', $admin->get('/admin')->body, 'admin overview names the connected RMM');
-        Assert::status(404, $admin->post('/admin/integrations/otherrmm', ['_csrf' => $admin->get('/admin/integrations')->csrf()]), 'no route for a source that is not registered');
+        Assert::status(404, $admin->post('/admin/integrations/otherrmm', ['_csrf' => $admin->get('/admin/integrations/ninjaone')->csrf()]), 'no route for a source that is not registered');
         // One RMM per client (checked under a lock in setLink, 1.52.1): a client linked to NinjaOne can't be linked to another RMM.
         $res = $admin->submit('/clients/new', '/clients', ['name' => 'One RMM Example', 'itflow_client_id' => '', 'timezone' => 'UTC', 'scan_window_start' => '00:00', 'scan_window_end' => '23:59', 'notes' => '', 'ports_extra' => '', 'ports_excluded' => '']);
         $cid = (int) basename((string) $res->location());
@@ -198,7 +198,7 @@ return [
         Assert::same(['ninjaone'], array_keys(App::inventory()->linksFor($cid)), 'unregistered links ignored');
         Assert::same(null, App::inventory()->otherLink($cid, 'ninjaone'));
         // Off again: the link stays visible with Unlink (1.52.1), and unlinking works although NinjaOne is off.
-        $admin->submit('/admin/integrations', '/admin/integrations/ninjaone', ['host' => '', 'client_id' => '', 'clear_client_secret' => '1', 'enabled' => '0']);
+        $admin->submit('/admin/integrations/ninjaone', '/admin/integrations/ninjaone', ['host' => '', 'client_id' => '', 'clear_client_secret' => '1', 'enabled' => '0']);
         Assert::same(['', '0'], [App::settings()->fresh('ninjaone_host'), App::settings()->fresh('ninjaone_enabled')], 'cleared');
         Assert::same('', (string) $ctx->db->query("SELECT value FROM settings WHERE name = 'ninjaone_client_secret'")->fetchColumn(), 'secret removed');
         $devices = $admin->get('/clients/' . $cid . '/devices')->body;

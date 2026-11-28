@@ -447,3 +447,28 @@ a.kpi:hover { background: rgba(var(--st-ember-rgb), .07); }
 .sonar .sn-d22 { animation-delay: 5.50s; }
 .sonar .sn-d23 { animation-delay: 5.75s; }
 @media (prefers-reduced-motion: reduce) { .sonar .sn-sweep, .sonar .sn-ping { animation: none; } }
+
+/* My profile (1.67): header with initials, side tabs, and setting rows (label, value, action). */
+.profile-avatar { display: inline-flex; align-items: center; justify-content: center; width: 3.25rem; height: 3.25rem; border-radius: 50%;
+  background: color-mix(in srgb, var(--bs-primary) 22%, transparent); color: var(--bs-emphasis-color); font-weight: 700; font-size: 1.15rem; letter-spacing: .02em; }
+.profile-tabs .nav-link { color: var(--bs-body-color); border-radius: .4rem; }
+.profile-tabs .nav-link.active { background: color-mix(in srgb, var(--bs-primary) 16%, transparent); color: var(--bs-emphasis-color); }
+.profile-rows .list-group-item { display: grid; grid-template-columns: 11rem 1fr auto; gap: .35rem 1rem; align-items: start; padding-top: .8rem; padding-bottom: .8rem; }
+.profile-rows .pr-label { font-weight: 600; padding-top: .2rem; }
+.profile-rows .pr-value { min-width: 0; overflow-wrap: anywhere; }
+.profile-rows .pr-action { justify-self: end; }
+.profile-rows .pr-detail { grid-column: 2 / -1; }
+.profile-rows details > summary { list-style: none; display: inline-block; }
+.profile-rows details > summary::-webkit-details-marker { display: none; }
+@media (max-width: 575.98px) {
+  .profile-rows .list-group-item { grid-template-columns: 1fr; }
+  .profile-rows .pr-action, .profile-rows .pr-detail { justify-self: start; grid-column: auto; }
+}
+
+/* Integrations overview (1.67): one clickable card per integration. */
+.integration-card { color: inherit; text-decoration: none; transition: border-color .15s ease, transform .15s ease; }
+.integration-card:hover, .integration-card:focus-visible { border-color: var(--bs-primary); transform: translateY(-1px); }
+.integration-card .card-footer { color: var(--bs-primary); }
+.integration-icon { display: inline-flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; border-radius: .5rem;
+  background: color-mix(in srgb, var(--bs-primary) 16%, transparent); color: var(--bs-primary); font-size: 1.1rem; }
+@media (prefers-reduced-motion: reduce) { .integration-card { transition: none; } .integration-card:hover { transform: none; } }
