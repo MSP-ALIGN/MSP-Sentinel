@@ -137,6 +137,9 @@ $router->add('POST', '/clients/{id}/sites/{site}/directory/remove', [\Sentinel\C
 // Internal devices (inventory sources): everyone views; technicians ask for a sync; admins link and unlink.
 $router->add('GET', '/clients/{id}/devices/{device}', [InventoryController::class, 'device']);
 $router->add('POST', '/clients/{id}/devices/{device}/merge', [InventoryController::class, 'merge'], ['perm' => 'devices.merge']);
+// 1.66: computers not in the RMM by design (one from its page, several from the Devices page), and undoing it.
+$router->add('POST', '/clients/{id}/devices/rmm-exempt', [InventoryController::class, 'rmmExempt'], ['perm' => 'findings.triage']);
+$router->add('POST', '/clients/{id}/devices/rmm-exempt/undo', [InventoryController::class, 'rmmExemptUndo'], ['perm' => 'findings.triage']);
 $router->add('GET', '/clients/{id}/inventory/link', [InventoryController::class, 'linkForm'], ['perm' => 'integrations.link']);
 $router->add('POST', '/clients/{id}/inventory/link', [InventoryController::class, 'link'], ['perm' => 'integrations.link']);
 $router->add('POST', '/clients/{id}/inventory/unlink', [InventoryController::class, 'unlink'], ['perm' => 'integrations.link']);

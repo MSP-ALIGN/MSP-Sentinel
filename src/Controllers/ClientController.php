@@ -131,12 +131,13 @@ final class ClientController extends Controller
                           'inventoryLinks' => fn () => array_map(fn (\Sentinel\Inventory\InventorySource $s): ?array => App::inventory()->link($cid, $s->name()), App::inventorySources()),
                           'clientLinks' => fn () => App::inventory()->linksFor($cid),
                           // All devices when only unmanaged ones are listed (1.65), so none past the first 500 is missed.
-                          'devices' => fn () => App::inventory()->devicesForClient($cid, $request->query('show') === 'unmanaged' ? null : 500),
+                          'devices' => fn () => App::inventory()->devicesForClient($cid, in_array($request->query('show'), ['unmanaged', 'exempt'], true) ? null : 500),
+                          'exemptCount' => fn () => (int) App::db()->query("SELECT COUNT(*) FROM devices WHERE client_id = {$cid} AND removed_at IS NULL AND rmm_exempt_at IS NOT NULL")->fetchColumn(),
                           'unmanagedCount' => fn () => count(App::inventory()->unmanaged($cid)),
                           'deviceTotal' => fn () => (int) App::db()->query('SELECT COUNT(*) FROM devices d WHERE d.removed_at IS NULL AND ' . \Sentinel\Inventory\InventoryRepository::notMerged('d') . ' AND d.client_id = ' . $cid)->fetchColumn(),
                           'devicePatches' => fn () => App::inventory()->patchesByDevice($cid),
                           // 1.65: ?show=unmanaged lists only computers the RMM doesn't manage. Untrusted: anything else is "all".
-                          'deviceShow' => fn () => $request->query('show') === 'unmanaged' ? 'unmanaged' : 'all'],
+                          'deviceShow' => fn () => in_array($request->query('show'), ['unmanaged', 'exempt'], true) ? $request->query('show') : 'all'],
             // Internal authorizations are listed here too (1.51), per site; they are recorded on Agents.
             'authorisations' => ['authorisations' => $authorisations, 'agentSites' => fn () => self::internalAuthorisations($client)],
             'engagements' => ['engagements' => fn () => App::engagements()->forClient($cid)],

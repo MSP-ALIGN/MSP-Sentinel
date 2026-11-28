@@ -239,6 +239,59 @@ final class InventoryController extends Controller
     }
 
     /**
+     * POST /clients/{id}/devices/rmm-exempt (1.66): mark one or more agent-found computers "Not in RMM by design", with a
+     * note saying why. They are no longer checked for being unmanaged; their findings close as exempt (not as fixed).
+     * Needs findings.triage (the route checks it, like accepting a risk); the client is checked by the router.
+     * Untrusted: device_ids[] (integers, only this client's agent devices change), the note (3-300 characters, no
+     * control characters) and back (only this client's Devices or device page).
+     */
+    public function rmmExempt(Request $request, array $params): Response
+    {
+        $client = $this->client($params);
+        $back = $this->exemptBack($request, (int) $client['id']);
+        $note = trim(str_replace(["\r\n", "\r", "\n"], ' ', $request->input('note')));
+        if (mb_strlen($note) < 3 || mb_strlen($note) > 300 || preg_match('/[\x00-\x1F\x7F]/u', $note) === 1) {
+            Session::flash('danger', __('Say why these computers are not in the RMM (3 to 300 characters).'));
+            return $back;
+        }
+        $ids = array_map('intval', array_filter($request->postList('device_ids'), 'ctype_digit'));
+        $changed = App::inventory()->setRmmExempt((int) $client['id'], $ids, $note, (int) $this->user()['id']);
+        if ($changed === []) {
+            Session::flash('warning', __('Nothing changed: pick computers found by the agent that are not marked yet.'));
+            return $back;
+        }
+        $this->audit($request, 'device.rmm_exempt', 'client', (int) $client['id'], ['devices' => $changed, 'note' => $note]);
+        App::findingsEngine()->refreshClient((int) $client['id']);
+        Session::flash('success', __('{n} computer(s) marked as not in the RMM by design. They are no longer reported as unmanaged.', ['n' => count($changed)]));
+        return $back;
+    }
+
+    /** POST /clients/{id}/devices/rmm-exempt/undo (1.66): clear the mark, so the computer is checked again. Same rules. */
+    public function rmmExemptUndo(Request $request, array $params): Response
+    {
+        $client = $this->client($params);
+        $back = $this->exemptBack($request, (int) $client['id']);
+        $ids = array_map('intval', array_filter($request->postList('device_ids'), 'ctype_digit'));
+        $changed = App::inventory()->setRmmExempt((int) $client['id'], $ids, null, (int) $this->user()['id']);
+        if ($changed !== []) {
+            $this->audit($request, 'device.rmm_exempt_cleared', 'client', (int) $client['id'], ['devices' => $changed]);
+            App::findingsEngine()->refreshClient((int) $client['id']);
+            Session::flash('success', __('Checked again: if it is still not in the RMM, it is reported as unmanaged.'));
+        }
+        return $back;
+    }
+
+    /** Where an exempt action returns: this client's device page or Devices page (untrusted "back" whitelisted). */
+    private function exemptBack(Request $request, int $clientId): Response
+    {
+        $b = $request->input('back');
+        if (preg_match('#^/clients/' . $clientId . '/devices(/[0-9]{1,10}|\?show=(unmanaged|exempt))?$#', $b) === 1) {
+            return Response::redirect($b);
+        }
+        return Response::redirect('/clients/' . $clientId . '/devices');
+    }
+
+    /**
      * The client from {id} (404 if missing).
      *
      * @return array<string,mixed>

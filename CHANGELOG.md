@@ -2,6 +2,16 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.66.0 (2026-11-28): Not in RMM by design
+
+- **For computers that can't be in NinjaOne**, such as a lab machine without internet, a kiosk or a vendor-managed
+  PC. Mark one from its device page, or tick several under **Unmanaged computers** on the Devices page, and say why
+  (a note is required).
+- **What marking does.** Marked computers are no longer reported as unmanaged. Their finding closes as exempt, and
+  reports don't count that as a fix. They're listed under **Not in RMM by design** with the note and who marked
+  them.
+- **Undo** with **Check it again**. Anyone who may triage findings can mark or undo, and every change is audited.
+
 ### 1.65.0 (2026-11-28): Unmanaged computers
 
 - **Find computers your RMM doesn't manage.** When a client has both an on-premises agent and a NinjaOne link, a

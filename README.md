@@ -7,7 +7,7 @@
 **Self-hosted security monitoring for MSPs.** Find what attackers can see and reach, across every client,
 inside and outside the network, and get it fixed on time.
 
-![Version 1.65.0](https://img.shields.io/badge/version-1.65.0-ff5a1f?style=flat-square)
+![Version 1.66.0](https://img.shields.io/badge/version-1.66.0-ff5a1f?style=flat-square)
 ![License AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue?style=flat-square)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777bb4?style=flat-square&logo=php&logoColor=white)
 ![MariaDB](https://img.shields.io/badge/MariaDB-10.6%2B-003545?style=flat-square&logo=mariadb&logoColor=white)
@@ -119,6 +119,16 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
+### 1.66.0 (2026-11-28): Not in RMM by design
+
+- **For computers that can't be in NinjaOne**, such as a lab machine without internet, a kiosk or a vendor-managed
+  PC. Mark one from its device page, or tick several under **Unmanaged computers** on the Devices page, and say why
+  (a note is required).
+- **What marking does.** Marked computers are no longer reported as unmanaged. Their finding closes as exempt, and
+  reports don't count that as a fix. They're listed under **Not in RMM by design** with the note and who marked
+  them.
+- **Undo** with **Check it again**. Anyone who may triage findings can mark or undo, and every change is audited.
+
 ### 1.65.0 (2026-11-28): Unmanaged computers
 
 - **Find computers your RMM doesn't manage.** When a client has both an on-premises agent and a NinjaOne link, a
@@ -146,16 +156,6 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
   often doesn't include.
 - Password sign-ins always need Sentinel's code. Unlinked Microsoft accounts still can't sign in.
 - Fixes from review: the login entry says when the code was skipped by this setting (`sso_trusted`); more tests.
-
-### 1.63.1 (2026-11-27): Linking a Microsoft account works
-
-- **"Link my Microsoft account" no longer spins forever.** Sentinel's security policy only let forms lead back to
-  Sentinel itself. The link button is a form (it asks for your password) that ends in a redirect to Microsoft, and
-  browsers blocked that redirect. Microsoft's sign-in address is now allowed for forms, and nothing else is.
-- **Link and test before switching it on.** Linking now works as soon as the app is set up, even while "Show Sign in
-  with Microsoft" is off, as the setup steps say. Signing in with Microsoft still needs the switch on.
-- Fixes from review: after linking, the message says whether Sign in with Microsoft is on yet, and password
-  sign-in can't be turned off for a user while Sign in with Microsoft is off (they couldn't sign in at all).
 
 Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).
 

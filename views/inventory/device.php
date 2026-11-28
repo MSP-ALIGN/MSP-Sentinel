@@ -44,6 +44,26 @@ $other = count($device['software']) - count($matched);
                     <button type="submit" class="btn btn-sm btn-outline-primary"><?= e(__('Merge')) ?></button>
                 </form>
                 <?php endif; ?>
+                <?php // 1.66: an agent-found computer can be marked "Not in RMM by design" (or the mark undone).
+                if ($device['source'] === 'agent' && ($device['rmm_exempt_at'] !== null || ($device['unmanaged'] ?? '') !== '')): ?>
+                <div class="border rounded p-2 mt-2">
+                    <?php if ($device['rmm_exempt_at'] !== null): ?>
+                    <p class="mb-1"><span class="badge text-bg-secondary"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i><?= e(__('Not in RMM by design')) ?></span>
+                        <?= e(__('Marked by {u} on {t}: {note}', ['u' => $device['rmm_exempt_by_name'] !== '' ? $device['rmm_exempt_by_name'] : __('a former user'), 't' => when($device['rmm_exempt_at']), 'note' => (string) $device['rmm_exempt_note']])) ?></p>
+                    <?php if (can('findings.triage')): ?>
+                    <form method="post" action="<?= e(url('/clients/' . (int) $client['id'] . '/devices/rmm-exempt/undo')) ?>" class="d-inline"><?= \Sentinel\Core\Csrf::field() ?>
+                        <input type="hidden" name="device_ids[]" value="<?= (int) $device['id'] ?>"><input type="hidden" name="back" value="<?= e('/clients/' . (int) $client['id'] . '/devices/' . (int) $device['id']) ?>">
+                        <button type="submit" class="btn btn-sm btn-outline-secondary"><?= e(__('Check it again')) ?></button></form>
+                    <?php endif; ?>
+                    <?php elseif (can('findings.triage')): ?>
+                    <form method="post" action="<?= e(url('/clients/' . (int) $client['id'] . '/devices/rmm-exempt')) ?>" class="d-flex flex-wrap gap-2 align-items-end"><?= \Sentinel\Core\Csrf::field() ?>
+                        <input type="hidden" name="device_ids[]" value="<?= (int) $device['id'] ?>"><input type="hidden" name="back" value="<?= e('/clients/' . (int) $client['id'] . '/devices/' . (int) $device['id']) ?>">
+                        <div class="flex-grow-1"><label class="form-label mb-0" for="exempt-note"><?= e(__('Can\'t be in {rmm}? Say why:', ['rmm' => $device['unmanaged']])) ?></label>
+                            <input class="form-control form-control-sm" id="exempt-note" name="note" maxlength="300" required placeholder="<?= e(__('For example: lab machine with no internet access')) ?>"></div>
+                        <button type="submit" class="btn btn-sm btn-outline-primary"><?= e(__('Mark as not in RMM by design')) ?></button></form>
+                    <?php endif; ?>
+                </div>
+                <?php endif; ?>
                 <?php if ($device['removed_at'] !== null): ?><div class="alert alert-secondary mt-2 mb-0 py-2"><?= e(__('No longer reported by the source since {t}.', ['t' => when($device['removed_at'])])) ?></div><?php endif; ?>
             </div>
         </div>

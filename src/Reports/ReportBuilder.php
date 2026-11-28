@@ -60,7 +60,8 @@ final class ReportBuilder
         $open = array_values(array_filter($all, static fn (array $f): bool => $f['status'] === 'open'));
         $decided = array_values(array_filter($all, static fn (array $f): bool => in_array($f['status'], ['accepted', 'false_positive'], true)));
         $fixed = array_values(array_filter($all, static fn (array $f): bool => $f['status'] === 'resolved' && $f['resolved_at'] !== null
-            && $f['resolved_at'] >= $start && $f['resolved_at'] <= $periodEnd));
+            && $f['resolved_at'] >= $start && $f['resolved_at'] <= $periodEnd
+            && (string) ($f['resolved_reason'] ?? '') !== 'exempt')); // 1.66: "not in RMM by design" is not a fix
         $new = array_filter($all, static fn (array $f): bool => $f['first_seen'] >= $start && $f['first_seen'] <= $periodEnd);
         $fails = array_values(array_filter($open, static fn (array $f): bool => $f['severity'] === 'fail'));
         $warns = array_values(array_filter($open, static fn (array $f): bool => $f['severity'] === 'warn'));
@@ -185,7 +186,7 @@ final class ReportBuilder
     {
         $stmt = $this->db->prepare(
             "SELECT f.id, f.finding_key, f.finding_type, f.severity, f.title, f.detail, f.target, f.evidence, f.cve_id, f.status,
-                    f.source, f.triage_note, f.triaged_at, u.display_name AS triaged_by_name, f.reappeared, f.first_seen, f.last_seen, f.resolved_at,
+                    f.source, f.triage_note, f.triaged_at, f.resolved_reason, u.display_name AS triaged_by_name, f.reappeared, f.first_seen, f.last_seen, f.resolved_at,
                     (k.cve_id IS NOT NULL) AS in_kev, k.required_action AS kev_action, k.due_date AS kev_due, ep.score AS epss, ep.percentile AS epss_percentile
              FROM findings f
              LEFT JOIN users u ON u.id = f.triaged_by

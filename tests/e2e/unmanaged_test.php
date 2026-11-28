@@ -111,4 +111,75 @@ return [
             $ctx->db->exec("DELETE FROM clients WHERE id = {$cid}");
         }
     },
+    'rmm exempt (1.66): computers marked not in the RMM by design are not reported, with a note; undo checks again' => function (TestContext $ctx): void {
+        $ctx->db->exec("INSERT INTO clients (name, timezone, created_at, updated_at) VALUES ('Exempt Example', 'UTC', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
+        $cid = (int) $ctx->db->lastInsertId();
+        $ctx->db->exec("INSERT INTO clients (name, timezone, created_at, updated_at) VALUES ('Exempt Other Example', 'UTC', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
+        $other = (int) $ctx->db->lastInsertId();
+        try {
+            $ctx->db->exec("INSERT INTO source_links (client_id, source, org_id, org_name, linked_at, last_sync_at, last_sync_status) VALUES ({$cid}, 'ninjaone', 'org-exempt-1', 'Exempt Example Org', UTC_TIMESTAMP(), UTC_TIMESTAMP(), 'ok')");
+            $add = static function (int $client, string $name) use ($ctx): int {
+                $ctx->db->prepare("INSERT INTO devices (client_id, source, source_id, name, os_name, ip_addresses, first_seen, last_seen)
+                                   VALUES (:c, 'agent', :sid, :n, 'Windows 10 22H2', '10.30.0.5', UTC_TIMESTAMP() - INTERVAL 6 DAY, UTC_TIMESTAMP())")
+                    ->execute(['c' => $client, 'sid' => 'agent-' . $name, 'n' => $name]);
+                return (int) $ctx->db->lastInsertId();
+            };
+            $lab = $add($cid, 'EX-LAB-01');
+            $kiosk = $add($cid, 'EX-KIOSK-02');
+            $foreign = $add($other, 'EX-OTHER-03');
+            App::findingsEngine()->refreshClient($cid);
+            $status = static fn (int $dev): string => (string) $ctx->db->query("SELECT CONCAT(status, '/', resolved_reason) FROM findings WHERE device_id = {$dev} AND finding_key LIKE '%:unmanaged'")->fetchColumn();
+            Assert::same('open/', $status($lab));
+
+            // A viewer can't; the note is required; another client's device never changes.
+            if ((int) $ctx->db->query("SELECT COUNT(*) FROM users WHERE username = 'exemptviewer'")->fetchColumn() === 0) {
+                $ctx->createUser('exemptviewer', 'viewer', 'Exemptviewer-Pass-01!');
+                $ctx->createUser('exempttech', 'technician', 'Exempttech-Pass-001!');
+            }
+            $viewer = $ctx->login('exemptviewer', 'Exemptviewer-Pass-01!');
+            Assert::status(403, $viewer->post('/clients/' . $cid . '/devices/rmm-exempt', ['_csrf' => $viewer->get('/')->csrf(), 'device_ids' => [(string) $lab], 'note' => 'Lab machine']));
+            $tech = $ctx->login('exempttech', 'Exempttech-Pass-001!');
+            Assert::contains('Mark as not in RMM by design', $tech->get('/clients/' . $cid . '/devices/' . $lab)->body);
+            $tech->post('/clients/' . $cid . '/devices/rmm-exempt', ['_csrf' => $tech->get('/')->csrf(), 'device_ids' => [(string) $lab], 'note' => 'x']);
+            Assert::same('open/', $status($lab), 'a note is required');
+            $tech->post('/clients/' . $cid . '/devices/rmm-exempt', ['_csrf' => $tech->get('/')->csrf(), 'device_ids' => [(string) $foreign], 'note' => 'Not mine to mark']);
+            Assert::same(null, $ctx->db->query("SELECT rmm_exempt_at FROM devices WHERE id = {$foreign}")->fetchColumn(), 'another client\'s device is untouched');
+
+            // Marked (bulk, from the Devices page): no longer unmanaged; the finding closes as exempt, not as fixed.
+            $res = $tech->post('/clients/' . $cid . '/devices/rmm-exempt', ['_csrf' => $tech->get('/clients/' . $cid . '/devices?show=unmanaged')->csrf(),
+                'device_ids' => [(string) $lab, (string) $kiosk], 'note' => 'Lab and kiosk machines <b>offline</b>', 'back' => '/clients/' . $cid . '/devices?show=unmanaged']);
+            Assert::redirect('/clients/' . $cid . '/devices?show=unmanaged', $res);
+            Assert::same([], array_column(App::inventory()->unmanaged($cid), 'name'));
+            Assert::same('resolved/exempt', $status($lab));
+            Assert::contains('marked as not in the RMM by design', (string) $ctx->db->query("SELECT e.note FROM finding_events e JOIN findings f ON f.id = e.finding_id WHERE f.device_id = {$lab} ORDER BY e.id DESC LIMIT 1")->fetchColumn());
+            Assert::true((int) $ctx->db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'device.rmm_exempt' AND username = 'exempttech'")->fetchColumn() >= 1, 'audited');
+            $page = $tech->get('/clients/' . $cid . '/devices/' . $lab)->body;
+            Assert::contains('Not in RMM by design', $page);
+            Assert::contains('Lab and kiosk machines &lt;b&gt;offline&lt;/b&gt;', $page, 'the note, escaped');
+            Assert::contains('Not in RMM by design (2)', $tech->get('/clients/' . $cid . '/devices')->body);
+            $ex = $tech->get('/clients/' . $cid . '/devices?show=exempt')->body;
+            Assert::true(str_contains($ex, 'EX-LAB-01') && str_contains($ex, 'EX-KIOSK-02'), 'listed under Not in RMM by design');
+            // Not a fix in reports.
+            $id = App::reportService()->generate(App::clients()->find($cid), 'technical', gmdate('Y-m-d', time() - 30 * 86400), gmdate('Y-m-d'), null, 'Test');
+            $snap = json_decode((string) $ctx->db->query("SELECT snapshot FROM reports WHERE id = {$id}")->fetchColumn(), true);
+            Assert::same([], $snap['fixed'], 'exempt computers are not shown as fixed');
+
+            // Undo: checked again, reported again.
+            $tech->post('/clients/' . $cid . '/devices/rmm-exempt/undo', ['_csrf' => $tech->get('/')->csrf(), 'device_ids' => [(string) $lab]]);
+            Assert::same(['EX-LAB-01'], array_column(App::inventory()->unmanaged($cid), 'name'));
+            Assert::true(str_starts_with($status($lab), 'open/'), 'reopened');
+            Assert::true((int) $ctx->db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'device.rmm_exempt_cleared'")->fetchColumn() >= 1, 'undo audited');
+            // A tampered "back" never leaves this client's pages.
+            Assert::redirect('/clients/' . $cid . '/devices', $tech->post('/clients/' . $cid . '/devices/rmm-exempt/undo', ['_csrf' => $tech->get('/')->csrf(), 'device_ids' => [(string) $kiosk], 'back' => 'https://evil.example/']));
+        } finally {
+            foreach ([$cid, $other] as $c) {
+                $ctx->db->exec("DELETE FROM reports WHERE client_id = {$c}");
+                $ctx->db->exec("DELETE fe FROM finding_events fe JOIN findings f ON f.id = fe.finding_id WHERE f.client_id = {$c}");
+                $ctx->db->exec("DELETE FROM findings WHERE client_id = {$c}");
+                $ctx->db->exec("DELETE FROM source_links WHERE client_id = {$c}");
+                $ctx->db->exec("DELETE FROM devices WHERE client_id = {$c}");
+                $ctx->db->exec("DELETE FROM clients WHERE id = {$c}");
+            }
+        }
+    },
 ];

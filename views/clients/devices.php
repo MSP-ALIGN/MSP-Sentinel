@@ -57,26 +57,52 @@ $chip = static function (string $sev, string $text): string {
         </div>
         <?php endforeach; ?>
         <?php if ($devices !== []): ?>
-        <?php // 1.65: unmanaged computers (found by the agent, not in the RMM) can be listed on their own.
+        <?php // 1.65: unmanaged computers (found by the agent, not in the RMM) can be listed on their own; 1.66: and those
+        // marked "Not in RMM by design", which are not checked. Marking needs findings.triage.
+        $show = $deviceShow ?? 'all';
         $unmanagedCount = (int) ($unmanagedCount ?? 0); // all of the client's, not only the first 500 listed
-        $shownDevices = ($deviceShow ?? 'all') === 'unmanaged' ? array_values(array_filter($devices, static fn (array $d): bool => ($d['unmanaged'] ?? '') !== '')) : $devices; ?>
-        <nav class="btn-group btn-group-sm mb-2" aria-label="<?= e(__('Which devices')) ?>">
-            <a class="btn btn-outline-secondary<?= ($deviceShow ?? 'all') === 'all' ? ' active' : '' ?>" href="<?= e(url('/clients/' . (int) $client['id'] . '/devices')) ?>"<?= ($deviceShow ?? 'all') === 'all' ? ' aria-current="true"' : '' ?>><?= e(__('All devices')) ?></a>
-            <a class="btn btn-outline-secondary<?= ($deviceShow ?? 'all') === 'unmanaged' ? ' active' : '' ?>" href="<?= e(url('/clients/' . (int) $client['id'] . '/devices?show=unmanaged')) ?>"<?= ($deviceShow ?? 'all') === 'unmanaged' ? ' aria-current="true"' : '' ?>><?= e(__('Unmanaged computers ({n})', ['n' => $unmanagedCount])) ?></a>
+        $shownDevices = match ($show) {
+            'unmanaged' => array_values(array_filter($devices, static fn (array $d): bool => ($d['unmanaged'] ?? '') !== '')),
+            'exempt' => array_values(array_filter($devices, static fn (array $d): bool => ($d['rmm_exempt_at'] ?? null) !== null)),
+            default => $devices,
+        };
+        $pick = in_array($show, ['unmanaged', 'exempt'], true) && can('findings.triage') && $shownDevices !== [];
+        $tab = static fn (string $key, string $label, string $href) => '<a class="btn btn-outline-secondary' . ($show === $key ? ' active' : '') . '" href="' . e(url($href)) . '"' . ($show === $key ? ' aria-current="true"' : '') . '>' . e($label) . '</a>'; ?>
+        <nav class="btn-group btn-group-sm mb-2 flex-wrap" aria-label="<?= e(__('Which devices')) ?>">
+            <?= $tab('all', __('All devices'), '/clients/' . (int) $client['id'] . '/devices') ?>
+            <?= $tab('unmanaged', __('Unmanaged computers ({n})', ['n' => $unmanagedCount]), '/clients/' . (int) $client['id'] . '/devices?show=unmanaged') ?>
+            <?= $tab('exempt', __('Not in RMM by design ({n})', ['n' => (int) ($exemptCount ?? 0)]), '/clients/' . (int) $client['id'] . '/devices?show=exempt') ?>
         </nav>
-        <?php if (($deviceShow ?? 'all') === 'unmanaged' && $shownDevices === []): ?><p class="small text-body-secondary"><?= e(__('No unmanaged computers: every computer the agent found on the network is in your RMM (or is too new to judge: computers count after {d} days).', ['d' => \Sentinel\Inventory\DeviceRules::UNMANAGED_GRACE_DAYS])) ?></p><?php endif; ?>
+        <?php if ($show === 'unmanaged' && $shownDevices === []): ?><p class="small text-body-secondary"><?= e(__('No unmanaged computers: every computer the agent found on the network is in your RMM (or is too new to judge: computers count after {d} days).', ['d' => \Sentinel\Inventory\DeviceRules::UNMANAGED_GRACE_DAYS])) ?></p><?php endif; ?>
+        <?php if ($show === 'exempt' && $shownDevices === []): ?><p class="small text-body-secondary"><?= e(__('No computers are marked as not in the RMM by design.')) ?></p><?php endif; ?>
+        <?php if ($pick): ?>
+        <form method="post" action="<?= e(url('/clients/' . (int) $client['id'] . '/devices/rmm-exempt' . ($show === 'exempt' ? '/undo' : ''))) ?>" id="exempt-form"><?= Csrf::field() ?>
+            <input type="hidden" name="back" value="<?= e('/clients/' . (int) $client['id'] . '/devices?show=' . $show) ?>">
+            <div class="d-flex flex-wrap align-items-end gap-2 mb-2">
+                <?php if ($show === 'unmanaged'): ?>
+                <div class="flex-grow-1"><label class="form-label small mb-0" for="exempt-note"><?= e(__('Why can\'t the ticked computers be in the RMM?')) ?></label>
+                    <input class="form-control form-control-sm" id="exempt-note" name="note" maxlength="300" required placeholder="<?= e(__('For example: lab machine with no internet access')) ?>"></div>
+                <button class="btn btn-sm btn-outline-primary" type="submit"><?= e(__('Mark ticked as not in RMM by design')) ?></button>
+                <?php else: ?>
+                <button class="btn btn-sm btn-outline-secondary" type="submit"><?= e(__('Check ticked computers again')) ?></button>
+                <?php endif; ?>
+            </div>
+        </form>
+        <?php endif; ?>
         <div class="table-responsive">
         <div class="d-flex align-items-center gap-2 mb-2"><label class="visually-hidden" for="devices-filter"><?= e(__('Filter this list')) ?></label><input class="form-control form-control-sm sn-w-20" type="search" id="devices-filter" maxlength="100" data-filter-list="#devices-table" data-filter-count="#devices-filter-count" placeholder="<?= e(__('Filter devices by name, address or finding…')) ?>"><span class="small text-body-secondary" id="devices-filter-count" aria-live="polite"></span></div>
         <table class="table table-sm align-middle small mb-0" id="devices-table">
-            <thead><tr><th><?= e(__('Device')) ?></th><th><?= e(__('Operating system')) ?></th><th><?= e(__('Problems')) ?></th><th class="text-end"><?= e(__('Vulnerabilities')) ?></th><th class="text-nowrap"><?= e(__('Last contact')) ?></th></tr></thead>
+            <thead><tr><?php if ($pick): ?><th scope="col"><span class="visually-hidden"><?= e(__('Pick')) ?></span></th><?php endif; ?><th><?= e(__('Device')) ?></th><th><?= e(__('Operating system')) ?></th><th><?= e(__('Problems')) ?></th><th class="text-end"><?= e(__('Vulnerabilities')) ?></th><th class="text-nowrap"><?= e(__('Last contact')) ?></th></tr></thead>
             <tbody>
             <?php foreach ($shownDevices as $d): $issues = DeviceRules::issues($d, $devicePatches[(int) $d['id']] ?? []); ?>
             <tr>
+                <?php if ($pick): ?><td><input class="form-check-input" type="checkbox" name="device_ids[]" value="<?= (int) $d['id'] ?>" form="exempt-form" id="pick-<?= (int) $d['id'] ?>" aria-label="<?= e(__('Pick {d}', ['d' => $d['name'] !== '' ? $d['name'] : $d['source_id']])) ?>"></td><?php endif; ?>
                 <td><a href="<?= e(url('/clients/' . (int) $client['id'] . '/devices/' . (int) $d['id'])) ?>"><?= e($d['name'] !== '' ? $d['name'] : $d['source_id']) ?></a>
                     <div class="text-body-secondary"><?= e(match ($d['device_class']) { 'server' => __('Server'), 'workstation' => __('Workstation'), default => __('Other') }) ?>
                         <?php if ($d['ip_addresses'] !== ''): ?> · <span class="font-monospace"><?= e(str_replace(',', ', ', mb_strimwidth((string) $d['ip_addresses'], 0, 60, '…'))) ?></span><?php endif; ?>
                         <?php if ($d['source'] === 'agent'): ?> · <?= e(__('found by agent')) ?><?php endif; ?>
                         <?php if (($d['unmanaged'] ?? '') !== ''): ?> · <span class="badge text-bg-warning"><i class="bi bi-question-diamond me-1" aria-hidden="true"></i><?= e(__('Unmanaged')) ?></span><?php endif; ?>
+                        <?php if (($d['rmm_exempt_at'] ?? null) !== null): ?> · <span class="badge text-bg-secondary" title="<?= e((string) $d['rmm_exempt_note']) ?>"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i><?= e(__('Not in RMM by design')) ?></span><?php if ($show === 'exempt'): ?><div class="small"><?= e((string) $d['rmm_exempt_note']) ?></div><?php endif; ?><?php endif; ?>
                         <?php if ((int) ($d['merged_count'] ?? 0) > 0): ?> · <span class="badge text-bg-secondary"><?= e(__('also found by agent')) ?></span><?php endif; ?></div></td>
                 <td><?= e($d['os_name'] ?: '?') ?><?php if ($d['os_build'] !== ''): ?> <span class="text-body-secondary font-monospace"><?= e($d['os_build']) ?></span><?php endif; ?></td>
                 <?php $open = (int) $d['open_fail'] + (int) $d['open_warn']; ?>

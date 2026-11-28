@@ -113,8 +113,12 @@ unknown and is never a finding.
   Only while the last NinjaOne sync succeeded in full within two days: while it is failing, existing findings are
   held (not closed as fixed), and the Overview says the RMM data isn't current.
   Each client's **Devices** page has an **Unmanaged computers** filter, the Overview shows the count, and the
-  technical report lists them. Already managed under another name? Merge the two on the device's page. Unmanaged
-  on purpose (a lab or kiosk machine)? Accept the risk with a note.
+  technical report lists them. Already managed under another name? Merge the two on the device's page.
+- **Not in RMM by design** (1.66). For computers that can't be in NinjaOne (a lab machine without internet, a kiosk,
+  a vendor-managed PC), mark them on the device's page, or tick several under **Unmanaged computers** on the Devices
+  page, and say why. They're no longer checked, their finding closes as exempt (not as fixed, so reports don't count
+  it as a fix), and they're listed under **Not in RMM by design** with the note and who marked them. **Check it
+  again** undoes it. Anyone who may triage findings can do this; every change is in the audit log.
 - **One RMM per client.** A client is linked to one RMM at a time, so the same machines never come in twice with
   duplicate findings. To move a client to another RMM, unlink it first.
 - **Linking another organization** to a client unlinks the old one first: its devices leave the client and their
