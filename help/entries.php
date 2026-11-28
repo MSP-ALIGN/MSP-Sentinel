@@ -125,7 +125,7 @@ return [
             'paragraphs' => [
                 'Sentinel tells you straight away when a Fail finding is new or comes back. After each scan it sends a summary of what changed, and admins are told when a scan or a threat feed fails. Accepted risks and false positives never cause alerts.',
                 'The bell in the top bar shows unread alerts. Open Notifications to read them, then click Mark all as read.',
-                'On My profile, choose which emails you get: immediate alerts, the scan summary, both, or none.',
+                'On My profile → Preferences, choose which emails you get: immediate alerts, the scan summary, both, or none, then Save changes.',
                 'Admins set up email and the webhook under Administration → Settings → Alerts. Email needs a mail server with STARTTLS or TLS (plain connections only to a relay on this server). Up to 5 team addresses get every immediate alert and summary. The webhook posts a short summary and a link to Teams, Slack or any tool that accepts JSON; it must be an https address on the public internet. Use the test buttons to check each one.',
                 'The SMTP password and the webhook address are stored encrypted and never shown again; leave the field empty to keep the saved value. Changing the mail server\'s address clears the saved password. Messages that fail are retried up to 3 times, and the last results are listed on the settings page.',
             ],
@@ -363,15 +363,22 @@ return [
             'title' => 'Signing in and two-factor authentication in detail',
             'old_anchors' => ['signing-in-and-2fa-details'],
             'paragraphs' => [
-                'Sign in with Microsoft: when an admin has set it up (Administration → Integrations), the sign-in page shows "Sign in with Microsoft" for your Microsoft 365 work account. Link your account once: sign in with your password and code, then My profile → enter your password → Link my Microsoft account (pick your own account: whoever owns it can sign in as you). Only linked accounts can use it (an email address alone is never enough; guests from other directories never can). Sentinel skips its own code only when Microsoft confirms MFA within the last hour. Your password keeps working too unless an admin turned password sign-in off for you.',
+                'Sign in with Microsoft: when an admin has set it up (Administration → Integrations), the sign-in page shows "Sign in with Microsoft" for your Microsoft 365 work account. Link your account once: sign in with your password and code, then My profile → Sign-in & security → enter your password → Link my Microsoft account (pick your own account: whoever owns it can sign in as you). Only linked accounts can use it (an email address alone is never enough; guests from other directories never can). Sentinel skips its own code when Microsoft confirms a recent MFA, or for every Microsoft sign-in if an admin trusts Microsoft for it. Your password keeps working too unless an admin turned password sign-in off for you.',
                 'Every account must use two-factor authentication (2FA). At first sign-in, scan the QR code with an authenticator app and enter the 6-digit code it shows.',
-                'You then get 10 recovery codes: keep them in your password manager. Each signs you in once if you lose your phone. My profile creates new codes, which makes the old ones stop working. If you lose both your phone and your codes, ask an admin to reset your 2FA.',
+                'You then get 10 recovery codes: keep them in your password manager. Each signs you in once if you lose your phone. My profile → Sign-in & security → New recovery codes creates new ones, which makes the old ones stop working. If you lose both your phone and your codes, ask an admin to reset your 2FA.',
                 'You are signed out after 30 minutes without activity, and after 12 hours in any case.',
                 'After 5 wrong passwords, sign-in for that account is paused for 15 minutes, even with the right password. If that happens unexpectedly, tell an admin: the audit log shows where the attempts came from.',
             ],
         ],
     ],
     'releases' => [
+        [
+            'version' => '1.67.0',
+            'date' => '2026-11-28',
+            'items' => [
+                'My profile has a header and three tabs (Account, Sign-in & security, Preferences); email alerts, appearance and time zone save together with one button.',
+            ],
+        ],
         [
             'version' => '1.66.0',
             'date' => '2026-11-28',

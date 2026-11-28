@@ -76,7 +76,7 @@ final class ProfileController extends Controller
         $id = (int) $user['id'];
         if (($error = $this->checkCurrentPassword($request, $user, $request->raw('current_password'))) !== null) {
             Session::flash('danger', $error);
-            return Response::redirect('/profile');
+            return Response::redirect('/profile#security');
         }
         $codes = App::recoveryCodes()->regenerate($id);
         $this->audit($request, 'user.recovery_codes_regenerated', 'user', $id);

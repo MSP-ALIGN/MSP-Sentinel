@@ -195,13 +195,62 @@ final class AlertController extends Controller
         $pref = $request->input('alert_email');
         if (!in_array($pref, ['none', 'immediate', 'digest', 'both'], true)) {
             Session::flash('danger', __('Choose which emails you want.'));
-            return Response::redirect('/profile');
+            return Response::redirect('/profile#preferences');
         }
         $uid = (int) $this->user()['id'];
         App::db()->prepare('UPDATE users SET alert_email = :p WHERE id = :id')->execute(['p' => $pref, 'id' => $uid]);
         $this->audit($request, 'user.alert_preference', 'user', $uid, ['alert_email' => $pref]);
         Session::flash('success', __('Email preference saved.'));
-        return Response::redirect('/profile');
+        return Response::redirect('/profile#preferences');
+    }
+
+    /**
+     * POST /profile/preferences (1.67): email alerts, appearance and time zone in one save, from the Preferences tab of
+     * My profile. Only what changed is written and audited (one entry listing the changes).
+     *
+     * Untrusted: all three values, each checked against its fixed list (time zones: valid_timezone, or '' for the
+     * organization's). Only the caller's own row is written; the kernel has already checked sign-in and CSRF. Nothing is
+     * saved unless all three are valid.
+     */
+    public function preferences(Request $request): Response
+    {
+        $back = Response::redirect('/profile#preferences');
+        $values = ['alert_email' => $request->input('alert_email'), 'ui_theme' => $request->input('ui_theme'), 'timezone' => $request->input('timezone')];
+        $errors = [];
+        if (!in_array($values['alert_email'], ['none', 'immediate', 'digest', 'both'], true)) {
+            $errors[] = __('Choose which emails you want.');
+        }
+        if (!in_array($values['ui_theme'], ['dark', 'light'], true)) {
+            $errors[] = __('Choose dark or light.');
+        }
+        if ($values['timezone'] !== '' && !valid_timezone($values['timezone'])) {
+            $errors[] = __('Choose a time zone from the list, or leave it empty.');
+        }
+        if ($errors !== []) {
+            foreach ($errors as $e) {
+                Session::flash('danger', $e);
+            }
+            return $back;
+        }
+        $me = $this->user();
+        $uid = (int) $me['id'];
+        $labels = ['alert_email' => __('Email alerts'), 'ui_theme' => __('Appearance'), 'timezone' => __('Time zone')];
+        $changed = [];
+        foreach ($values as $col => $value) {
+            $old = (string) ($me[$col] ?? ($col === 'alert_email' ? 'immediate' : ($col === 'ui_theme' ? 'dark' : '')));
+            if ($old !== $value) {
+                // Fixed column names from this code, never input.
+                App::db()->prepare("UPDATE users SET {$col} = :v WHERE id = :id")->execute(['v' => $value, 'id' => $uid]);
+                $changed[$col] = $value;
+            }
+        }
+        if ($changed === []) {
+            Session::flash('info', __('Nothing changed.'));
+            return $back;
+        }
+        $this->audit($request, 'user.preferences', 'user', $uid, ['changed' => $changed]);
+        Session::flash('success', __('Saved: {what}.', ['what' => implode(', ', array_map(static fn (string $c): string => $labels[$c], array_keys($changed)))]));
+        return $back;
     }
 
     /** POST /profile/timezone (1.48): the time zone times are shown in for you ('' = the organisation's). */
@@ -210,13 +259,13 @@ final class AlertController extends Controller
         $zone = $request->input('timezone');
         if ($zone !== '' && !valid_timezone($zone)) {
             Session::flash('danger', __('Choose a time zone from the list, or leave it empty.'));
-            return Response::redirect('/profile#timezone');
+            return Response::redirect('/profile#preferences');
         }
         $uid = (int) $this->user()['id'];
         App::db()->prepare('UPDATE users SET timezone = :t WHERE id = :id')->execute(['t' => $zone, 'id' => $uid]);
         $this->audit($request, 'user.timezone', 'user', $uid, ['timezone' => $zone]);
         Session::flash('success', __('Time zone saved.'));
-        return Response::redirect('/profile#timezone');
+        return Response::redirect('/profile#preferences');
     }
 
     /**
@@ -230,12 +279,12 @@ final class AlertController extends Controller
         $theme = $request->input('ui_theme');
         if (!in_array($theme, ['dark', 'light'], true)) {
             Session::flash('danger', __('Choose dark or light.'));
-            return Response::redirect('/profile#appearance');
+            return Response::redirect('/profile#preferences');
         }
         $uid = (int) $this->user()['id'];
         App::db()->prepare('UPDATE users SET ui_theme = :t WHERE id = :id')->execute(['t' => $theme, 'id' => $uid]);
         $this->audit($request, 'user.ui_theme', 'user', $uid, ['ui_theme' => $theme]);
         Session::flash('success', __('Appearance saved.'));
-        return Response::redirect('/profile#appearance');
+        return Response::redirect('/profile#preferences');
     }
 }

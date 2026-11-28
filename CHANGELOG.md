@@ -2,6 +2,17 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.67.0 (2026-11-28): A tidier My profile
+
+- **My profile is organized.** A header shows your initials, name, role, clients, two-factor status and Microsoft
+  link. Side tabs split the rest:
+  - **Account**: who you are.
+  - **Sign-in & security**: password, two-factor and recovery codes, Microsoft account.
+  - **Preferences**: email alerts, appearance, time zone.
+- **One Save for preferences.** Change any of them and click **Save changes** once. The confirmation lists what
+  changed, and nothing is saved if one value is wrong.
+- The tabs follow the address (`/profile#security`), and the page works on phones.
+
 ### 1.66.0 (2026-11-28): Not in RMM by design
 
 - **For computers that can't be in NinjaOne**, such as a lab machine without internet, a kiosk or a vendor-managed

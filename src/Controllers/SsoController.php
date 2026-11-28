@@ -54,11 +54,11 @@ final class SsoController extends Controller
         $me = $this->user();
         if (($me['sso_subject'] ?? null) !== null) {
             Session::flash('warning', __('A Microsoft account is already linked. Unlink it first.'));
-            return Response::redirect('/profile');
+            return Response::redirect('/profile#security');
         }
         if (($why = $this->confirmWithOwnPassword($request)) !== null) {
             Session::flash('danger', $why);
-            return Response::redirect('/profile');
+            return Response::redirect('/profile#security');
         }
         return $this->toMicrosoft('link', (int) $me['id'], '/profile');
     }
@@ -69,12 +69,12 @@ final class SsoController extends Controller
         $me = $this->user();
         if ((int) ($me['password_login'] ?? 1) === 0) {
             Session::flash('warning', __('Password sign-in is turned off for your account, so your Microsoft link must stay. Ask an admin.'));
-            return Response::redirect('/profile');
+            return Response::redirect('/profile#security');
         }
         App::db()->prepare("UPDATE users SET sso_subject = NULL, sso_name = '', updated_at = UTC_TIMESTAMP() WHERE id = :id")->execute(['id' => (int) $me['id']]);
         $this->audit($request, 'user.sso_unlinked', 'user', (int) $me['id']);
         Session::flash('success', __('Your Microsoft account is no longer linked.'));
-        return Response::redirect('/profile');
+        return Response::redirect('/profile#security');
     }
 
     /** GET /login/sso/callback: Microsoft sends the browser back here with a one-time code. */
@@ -83,7 +83,7 @@ final class SsoController extends Controller
         $flow = Session::get('sso_flow');
         Session::remove('sso_flow'); // one use, whatever happens next
         $mode = is_array($flow) && ($flow['mode'] ?? '') === 'link' ? 'link' : 'signin';
-        $back = $mode === 'link' ? '/profile' : '/login';
+        $back = $mode === 'link' ? '/profile#security' : '/login';
         $limiter = App::limiter();
         $bucket = 'sso-ip:' . \Sentinel\Auth\Auth::ipBucketKey($request->ip());
         $fail = function (string $reason, string $shown) use ($request, $limiter, $bucket, $back): Response {
@@ -150,7 +150,7 @@ final class SsoController extends Controller
             // 1.63.1: linking works before the sign-in button is on; say which it is.
             Session::flash('success', App::entraSso() !== null ? __('Your Microsoft account is linked. You can now use "Sign in with Microsoft".')
                 : __('Your Microsoft account is linked. "Sign in with Microsoft" works once an admin turns it on under Integrations; until then, sign in with your password.'));
-            return Response::redirect('/profile');
+            return Response::redirect('/profile#security');
         }
 
         if ($owner === false) {

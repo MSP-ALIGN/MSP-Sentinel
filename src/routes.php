@@ -69,6 +69,7 @@ $router->add('POST', '/profile/sso-unlink', [\Sentinel\Controllers\SsoController
 $router->add('POST', '/profile/alerts', [AlertController::class, 'preference']);
 $router->add('POST', '/profile/theme', [AlertController::class, 'theme']);
 $router->add('POST', '/profile/timezone', [AlertController::class, 'timezone']);
+$router->add('POST', '/profile/preferences', [AlertController::class, 'preferences']); // 1.67: all three in one save
 $router->add('GET', '/notifications', [AlertController::class, 'notifications']);
 $router->add('POST', '/notifications/read', [AlertController::class, 'markRead']);
 

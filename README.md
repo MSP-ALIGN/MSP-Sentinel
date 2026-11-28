@@ -7,7 +7,7 @@
 **Self-hosted security monitoring for MSPs.** Find what attackers can see and reach, across every client,
 inside and outside the network, and get it fixed on time.
 
-![Version 1.66.0](https://img.shields.io/badge/version-1.66.0-ff5a1f?style=flat-square)
+![Version 1.67.0](https://img.shields.io/badge/version-1.67.0-ff5a1f?style=flat-square)
 ![License AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue?style=flat-square)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777bb4?style=flat-square&logo=php&logoColor=white)
 ![MariaDB](https://img.shields.io/badge/MariaDB-10.6%2B-003545?style=flat-square&logo=mariadb&logoColor=white)
@@ -119,6 +119,17 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
+### 1.67.0 (2026-11-28): A tidier My profile
+
+- **My profile is organized.** A header shows your initials, name, role, clients, two-factor status and Microsoft
+  link. Side tabs split the rest:
+  - **Account**: who you are.
+  - **Sign-in & security**: password, two-factor and recovery codes, Microsoft account.
+  - **Preferences**: email alerts, appearance, time zone.
+- **One Save for preferences.** Change any of them and click **Save changes** once. The confirmation lists what
+  changed, and nothing is saved if one value is wrong.
+- The tabs follow the address (`/profile#security`), and the page works on phones.
+
 ### 1.66.0 (2026-11-28): Not in RMM by design
 
 - **For computers that can't be in NinjaOne**, such as a lab machine without internet, a kiosk or a vendor-managed
@@ -148,18 +159,6 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 - **Where it shows:** an **Unmanaged** badge and an **Unmanaged computers** filter on each client's Devices page, a
   count on the client Overview, and a table in the technical report.
 - Managed under another name? Merge it with its NinjaOne device. Unmanaged on purpose? Accept the risk with a note.
-
-### 1.64.0 (2026-11-27): Microsoft sign-in without Sentinel's code
-
-- **New switch: "Microsoft sign-in replaces Sentinel's 2FA code"** (Administration → Integrations → Sign in with
-  Microsoft). When it's on, a Microsoft sign-in goes straight in, with no 6-digit code from Sentinel, and the audit
-  log records it as trusted. Turn it on only if Entra requires MFA for this app (Conditional Access or Security
-  defaults): Sentinel can't see how someone signed in at Microsoft.
-- **Off by default.** Only an Admin who sees every client can change it, with their password, and the change is
-  audited. While it's off, Sentinel still skips its code when Microsoft's token proves a recent MFA, which Microsoft
-  often doesn't include.
-- Password sign-ins always need Sentinel's code. Unlinked Microsoft accounts still can't sign in.
-- Fixes from review: the login entry says when the code was skipped by this setting (`sso_trusted`); more tests.
 
 Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).
 
