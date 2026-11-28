@@ -27,6 +27,9 @@ $w = $ov['window'];
         <a class="kpi kpi-kev" href="<?= e(url('/clients/' . (int) $client['id'] . '/vulnerabilities')) ?>"><span class="kpi-n"><?= (int) $c['kev'] ?></span><span class="kpi-l"><i class="bi bi-bug" aria-hidden="true"></i> <?= e(__('Known exploited')) ?></span></a>
         <a class="kpi" href="<?= e(url('/clients/' . (int) $client['id'] . '/scans')) ?>"><span class="kpi-n"><?= (int) $ov['surface']['hosts'] ?></span><span class="kpi-l"><i class="bi bi-hdd-network" aria-hidden="true"></i> <?= e(__('Hosts')) ?></span></a>
         <a class="kpi" href="<?= e(url('/clients/' . (int) $client['id'] . '/scans')) ?>"><span class="kpi-n"><?= (int) $ov['surface']['services'] ?></span><span class="kpi-l"><i class="bi bi-door-open" aria-hidden="true"></i> <?= e(__('Open services')) ?></span></a>
+        <?php if (!empty($ov['rmm_linked'])): ?>
+        <a class="kpi<?= (int) $ov['unmanaged'] > 0 ? ' kpi-warn' : '' ?>" href="<?= e(url('/clients/' . (int) $client['id'] . '/devices?show=unmanaged')) ?>"><span class="kpi-n"><?= (int) $ov['unmanaged'] ?></span><span class="kpi-l"><i class="bi bi-question-diamond" aria-hidden="true"></i> <?= e(__('Unmanaged computers')) ?></span></a>
+        <?php endif; ?>
         <?php if ($ov['paused']): ?>
         <div class="kpi kpi-window is-paused"><span class="kpi-n kpi-small"><?= e(__('Paused')) ?></span><span class="kpi-l"><i class="bi bi-pause-circle" aria-hidden="true"></i> <?= e(__('Scanning is paused')) ?></span></div>
         <?php else: ?>

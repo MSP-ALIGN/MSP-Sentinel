@@ -132,7 +132,9 @@ final class ClientController extends Controller
                           'clientLinks' => fn () => App::inventory()->linksFor($cid),
                           'devices' => fn () => App::inventory()->devicesForClient($cid, 500),
                           'deviceTotal' => fn () => (int) App::db()->query('SELECT COUNT(*) FROM devices d WHERE d.removed_at IS NULL AND ' . \Sentinel\Inventory\InventoryRepository::notMerged('d') . ' AND d.client_id = ' . $cid)->fetchColumn(),
-                          'devicePatches' => fn () => App::inventory()->patchesByDevice($cid)],
+                          'devicePatches' => fn () => App::inventory()->patchesByDevice($cid),
+                          // 1.65: ?show=unmanaged lists only computers the RMM doesn't manage. Untrusted: anything else is "all".
+                          'deviceShow' => fn () => $request->query('show') === 'unmanaged' ? 'unmanaged' : 'all'],
             // Internal authorizations are listed here too (1.51), per site; they are recorded on Agents.
             'authorisations' => ['authorisations' => $authorisations, 'agentSites' => fn () => self::internalAuthorisations($client)],
             'engagements' => ['engagements' => fn () => App::engagements()->forClient($cid)],
@@ -298,6 +300,9 @@ final class ClientController extends Controller
             'surface' => $data->surface($cid),
             'activity' => $data->activity(6, $cid),
             'certs' => $data->certificates(30, $cid),
+            // 1.65: computers the RMM doesn't manage (empty when the client has no healthy RMM link).
+            'unmanaged' => count(App::inventory()->unmanaged($cid)),
+            'rmm_linked' => App::inventory()->linksFor($cid) !== [],
             // 1.62: risk score over time (estimated for days before exact scores were recorded).
             'score_history' => App::scoreHistory()->series($cid, $range),
             'range' => $range,

@@ -2,6 +2,18 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.65.0 (2026-11-28): Unmanaged computers
+
+- **Find computers your RMM doesn't manage.** When a client has both an on-premises agent and a NinjaOne link, a
+  computer the agent finds on the network that isn't in NinjaOne becomes a **Warning**: "Computer not managed by
+  NinjaOne". It counts after 3 days on the network, so visitors and new PCs aren't flagged.
+- **Computers only:** Windows, macOS and Linux/BSD servers. Printers, NAS and Samba boxes, hypervisors and network
+  gear are left out.
+- **Never a false flood.** Nothing is flagged unless the last NinjaOne sync succeeded in full within two days.
+- **Where it shows:** an **Unmanaged** badge and an **Unmanaged computers** filter on each client's Devices page, a
+  count on the client Overview, and a table in the technical report.
+- Managed under another name? Merge it with its NinjaOne device. Unmanaged on purpose? Accept the risk with a note.
+
 ### 1.64.0 (2026-11-27): Microsoft sign-in without Sentinel's code
 
 - **New switch: "Microsoft sign-in replaces Sentinel's 2FA code"** (Administration → Integrations → Sign in with

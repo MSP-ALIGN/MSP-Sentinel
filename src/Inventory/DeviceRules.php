@@ -26,6 +26,20 @@ final class DeviceRules
 
     /** A device the source hasn't heard from for this long is "stale". */
     public const STALE_DAYS = 30;
+    /** An agent-found computer counts as unmanaged after it has been on the network this long (1.65). */
+    public const UNMANAGED_GRACE_DAYS = 3;
+
+    /**
+     * True when an operating system name (from the agent's network guess, OsGuess, or an RMM) is a computer an RMM agent
+     * is meant to run on (1.65): Windows, macOS, or a Linux/BSD server distribution. Network gear, printers, NAS and
+     * Samba boxes, hypervisors and plain "Linux or Unix" guesses (often appliances) are not.
+     */
+    public static function isComputer(string $osName): bool
+    {
+        $os = strtolower(trim($osName));
+        return str_starts_with($os, 'windows') || str_contains($os, 'macos') || str_contains($os, 'mac os')
+            || preg_match('/^(ubuntu linux|debian linux|red hat family linux|freebsd)$/', $os) === 1;
+    }
 
     /**
      * Issues for one device.
@@ -88,6 +102,13 @@ final class DeviceRules
         if ($failed !== []) {
             $out[] = ['code' => 'patches_failed', 'severity' => 'warn', 'text' => __('Updates failed to install'),
                       'detail' => __('{n} update(s): {list}', ['n' => count($failed), 'list' => $list($failed)])];
+        }
+        // 1.65: a computer the agent found that the client's RMM doesn't manage (InventoryRepository sets 'unmanaged' to
+        // the RMM's name, only while that RMM's sync is healthy).
+        if (is_string($device['unmanaged'] ?? null) && $device['unmanaged'] !== '') {
+            $out[] = ['code' => 'unmanaged', 'severity' => 'warn', 'text' => __('Computer not managed by {rmm}', ['rmm' => $device['unmanaged']]),
+                      'detail' => __('{os} at {ip}, on the network since {date}, but not in {rmm}. Install the {rmm} agent; if it is already managed under another name, merge it with that device on the Devices page; if it is unmanaged on purpose, accept the risk with a note.',
+                          ['os' => (string) ($device['os_name'] ?: __('Computer')), 'ip' => str_replace(',', ', ', (string) $device['ip_addresses']), 'date' => substr((string) $device['first_seen'], 0, 10), 'rmm' => $device['unmanaged']])];
         }
         if ($device['last_contact'] !== null && strtotime($device['last_contact'] . ' UTC') < $now - self::STALE_DAYS * 86400) {
             $out[] = ['code' => 'stale', 'severity' => 'info', 'text' => __('Not seen for {d} days or more: data may be out of date', ['d' => self::STALE_DAYS]), 'detail' => ''];

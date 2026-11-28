@@ -156,6 +156,9 @@ return [
         $admin->submit('/admin/settings', '/admin/settings', ['product_name' => 'MSP Sentinel', 'source_url' => 'https://github.com/msp-align/msp-sentinel']);
     },
     'audit log records security events without secrets' => function (TestContext $ctx): void {
+        // Sign out once here, so this test doesn't depend on another test having done it (1.65: it failed run alone).
+        $out = $ctx->login('admin', 'Admin-Pass-0001!');
+        $out->post('/logout', ['_csrf' => $out->get('/')->csrf()]);
         $actions = $ctx->db->query('SELECT DISTINCT action FROM audit_log')->fetchAll(PDO::FETCH_COLUMN);
         foreach (['auth.login', 'auth.login_failed', 'auth.2fa_enrolled', 'auth.logout', 'user.created', 'user.updated', 'user.password_reset', 'user.2fa_reset', 'settings.updated', 'access.denied'] as $expected) {
             Assert::true(in_array($expected, $actions, true), "audit has {$expected}");

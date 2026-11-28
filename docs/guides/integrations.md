@@ -105,6 +105,14 @@ unknown and is never a finding.
   reported only on devices running them.
 - **MAC addresses** of each device's network cards come over too, so an agent's device is matched to the right
   NinjaOne device even when addresses are reused (see Agents).
+- **Unmanaged computers** (1.65). With an on-premises agent too, a computer the agent finds on the network that
+  NinjaOne doesn't manage becomes a Warning: "Computer not managed by NinjaOne". It counts after it has been on the
+  network for 3 days, so visitors and new PCs waiting for their install aren't flagged. Computers are Windows,
+  macOS and Linux/BSD servers; printers, NAS and Samba boxes, hypervisors and network gear are left out. Only while
+  the last NinjaOne sync succeeded in full within two days, so a failed sync never makes every PC look unmanaged.
+  Each client's **Devices** page has an **Unmanaged computers** filter, the Overview shows the count, and the
+  technical report lists them. Already managed under another name? Merge the two on the device's page. Unmanaged
+  on purpose (a lab or kiosk machine)? Accept the risk with a note.
 - **One RMM per client.** A client is linked to one RMM at a time, so the same machines never come in twice with
   duplicate findings. To move a client to another RMM, unlink it first.
 - **Linking another organization** to a client unlinks the old one first: its devices leave the client and their

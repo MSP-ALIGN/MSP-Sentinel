@@ -57,17 +57,26 @@ $chip = static function (string $sev, string $text): string {
         </div>
         <?php endforeach; ?>
         <?php if ($devices !== []): ?>
+        <?php // 1.65: unmanaged computers (found by the agent, not in the RMM) can be listed on their own.
+        $unmanagedCount = count(array_filter($devices, static fn (array $d): bool => ($d['unmanaged'] ?? '') !== ''));
+        $shownDevices = ($deviceShow ?? 'all') === 'unmanaged' ? array_values(array_filter($devices, static fn (array $d): bool => ($d['unmanaged'] ?? '') !== '')) : $devices; ?>
+        <nav class="btn-group btn-group-sm mb-2" aria-label="<?= e(__('Which devices')) ?>">
+            <a class="btn btn-outline-secondary<?= ($deviceShow ?? 'all') === 'all' ? ' active' : '' ?>" href="<?= e(url('/clients/' . (int) $client['id'] . '/devices')) ?>"<?= ($deviceShow ?? 'all') === 'all' ? ' aria-current="true"' : '' ?>><?= e(__('All devices')) ?></a>
+            <a class="btn btn-outline-secondary<?= ($deviceShow ?? 'all') === 'unmanaged' ? ' active' : '' ?>" href="<?= e(url('/clients/' . (int) $client['id'] . '/devices?show=unmanaged')) ?>"<?= ($deviceShow ?? 'all') === 'unmanaged' ? ' aria-current="true"' : '' ?>><?= e(__('Unmanaged computers ({n})', ['n' => $unmanagedCount])) ?></a>
+        </nav>
+        <?php if (($deviceShow ?? 'all') === 'unmanaged' && $shownDevices === []): ?><p class="small text-body-secondary"><?= e(__('No unmanaged computers: every computer the agent found on the network is in your RMM (or is too new to judge: computers count after {d} days).', ['d' => \Sentinel\Inventory\DeviceRules::UNMANAGED_GRACE_DAYS])) ?></p><?php endif; ?>
         <div class="table-responsive">
         <div class="d-flex align-items-center gap-2 mb-2"><label class="visually-hidden" for="devices-filter"><?= e(__('Filter this list')) ?></label><input class="form-control form-control-sm sn-w-20" type="search" id="devices-filter" maxlength="100" data-filter-list="#devices-table" data-filter-count="#devices-filter-count" placeholder="<?= e(__('Filter devices by name, address or finding…')) ?>"><span class="small text-body-secondary" id="devices-filter-count" aria-live="polite"></span></div>
         <table class="table table-sm align-middle small mb-0" id="devices-table">
             <thead><tr><th><?= e(__('Device')) ?></th><th><?= e(__('Operating system')) ?></th><th><?= e(__('Problems')) ?></th><th class="text-end"><?= e(__('Vulnerabilities')) ?></th><th class="text-nowrap"><?= e(__('Last contact')) ?></th></tr></thead>
             <tbody>
-            <?php foreach ($devices as $d): $issues = DeviceRules::issues($d, $devicePatches[(int) $d['id']] ?? []); ?>
+            <?php foreach ($shownDevices as $d): $issues = DeviceRules::issues($d, $devicePatches[(int) $d['id']] ?? []); ?>
             <tr>
                 <td><a href="<?= e(url('/clients/' . (int) $client['id'] . '/devices/' . (int) $d['id'])) ?>"><?= e($d['name'] !== '' ? $d['name'] : $d['source_id']) ?></a>
                     <div class="text-body-secondary"><?= e(match ($d['device_class']) { 'server' => __('Server'), 'workstation' => __('Workstation'), default => __('Other') }) ?>
                         <?php if ($d['ip_addresses'] !== ''): ?> · <span class="font-monospace"><?= e(str_replace(',', ', ', mb_strimwidth((string) $d['ip_addresses'], 0, 60, '…'))) ?></span><?php endif; ?>
                         <?php if ($d['source'] === 'agent'): ?> · <?= e(__('found by agent')) ?><?php endif; ?>
+                        <?php if (($d['unmanaged'] ?? '') !== ''): ?> · <span class="badge text-bg-warning"><i class="bi bi-question-diamond me-1" aria-hidden="true"></i><?= e(__('Unmanaged')) ?></span><?php endif; ?>
                         <?php if ((int) ($d['merged_count'] ?? 0) > 0): ?> · <span class="badge text-bg-secondary"><?= e(__('also found by agent')) ?></span><?php endif; ?></div></td>
                 <td><?= e($d['os_name'] ?: '?') ?><?php if ($d['os_build'] !== ''): ?> <span class="text-body-secondary font-monospace"><?= e($d['os_build']) ?></span><?php endif; ?></td>
                 <?php $open = (int) $d['open_fail'] + (int) $d['open_warn']; ?>

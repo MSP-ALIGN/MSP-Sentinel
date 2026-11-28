@@ -242,7 +242,58 @@ final class InventoryRepository
              FROM devices d WHERE d.client_id = :c AND d.removed_at IS NULL AND " . self::notMerged('d') . " ORDER BY d.name, d.id" . ($limit !== null ? ' LIMIT ' . max(1, $limit) : '')
         );
         $stmt->execute(['c' => $clientId]);
-        return $stmt->fetchAll();
+        $rows = $stmt->fetchAll();
+        // 1.65: mark unmanaged computers (the RMM's name), so DeviceRules turns them into findings and badges.
+        $unmanaged = [];
+        foreach ($this->unmanaged($clientId) as $u) {
+            $unmanaged[(int) $u['id']] = $u['unmanaged'];
+        }
+        foreach ($rows as &$r) {
+            $r['unmanaged'] = $unmanaged[(int) $r['id']] ?? '';
+        }
+        unset($r);
+        return $rows;
+    }
+
+    /**
+     * Computers the agent found that the client's RMM doesn't manage (1.65): agent devices still on the network, not
+     * matched (merged) to an RMM device, first seen at least DeviceRules::UNMANAGED_GRACE_DAYS ago and seen within that
+     * time, whose OS is a computer (DeviceRules::isComputer). Only while the client has a link to a registered RMM whose
+     * last sync succeeded in full within two days: without one (no RMM, a failed or partial sync), every device would
+     * look unmanaged, so none is reported. Each row gets 'unmanaged' set to the RMM's name.
+     *
+     * Security assumptions: the client ID is an integer checked by the caller; the queries use bound values only.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function unmanaged(int $clientId): array
+    {
+        $rmm = '';
+        foreach ($this->linksFor($clientId) as $source => $link) {
+            $type = Sources::type((string) $source);
+            if ($type !== null && (string) ($link['last_sync_status'] ?? '') === 'ok' && $link['last_sync_at'] !== null
+                && strtotime($link['last_sync_at'] . ' UTC') > time() - 2 * 86400) {
+                $rmm = $type->label();
+                break;
+            }
+        }
+        if ($rmm === '') {
+            return [];
+        }
+        $grace = DeviceRules::UNMANAGED_GRACE_DAYS;
+        $stmt = $this->db->prepare("SELECT d.id, d.name, d.source_id, d.os_name, d.ip_addresses, d.first_seen, d.last_seen, d.site_id FROM devices d
+            WHERE d.client_id = :c AND d.source = 'agent' AND d.removed_at IS NULL AND " . self::notMerged('d') . "
+              AND d.first_seen <= UTC_TIMESTAMP() - INTERVAL {$grace} DAY AND d.last_seen >= UTC_TIMESTAMP() - INTERVAL {$grace} DAY
+            ORDER BY d.name, d.id");
+        $stmt->execute(['c' => $clientId]);
+        $out = [];
+        foreach ($stmt->fetchAll() as $d) {
+            if (DeviceRules::isComputer((string) $d['os_name'])) {
+                $d['unmanaged'] = $rmm;
+                $out[] = $d;
+            }
+        }
+        return $out;
     }
 
     /**
@@ -441,6 +492,15 @@ final class InventoryRepository
         $p = $this->db->prepare('SELECT * FROM device_patches WHERE device_id = :d ORDER BY status = \'failed\' DESC, detected_at, name');
         $p->execute(['d' => $deviceId]);
         $d['patches'] = $p->fetchAll();
+        // 1.65: the same "unmanaged" mark as in the list, so the device page shows it too.
+        $d['unmanaged'] = '';
+        if ((string) $d['source'] === 'agent') {
+            foreach ($this->unmanaged($clientId) as $u) {
+                if ((int) $u['id'] === $deviceId) {
+                    $d['unmanaged'] = $u['unmanaged'];
+                }
+            }
+        }
         return $d;
     }
 

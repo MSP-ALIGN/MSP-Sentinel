@@ -147,6 +147,20 @@ if ($exec && $sh !== null && $score !== null): ?>
 <?php endforeach; ?>
 <?php endforeach; ?>
 
+<?php $um = $r['unmanaged'] ?? []; // reports made before 1.65 have none
+if ($um !== []): ?>
+<h2 class="sec"><?= e(__('Unmanaged computers')) ?></h2>
+<p class="small muted"><?= e(__('Computers our agent found on the network that {rmm} does not manage, so their updates, antivirus and backups are not checked. Install the {rmm} agent on them, or record why they are unmanaged.', ['rmm' => $um[0]['rmm']])) ?></p>
+<table class="data">
+    <thead><tr><th><?= e(__('Computer')) ?></th><th><?= e(__('Operating system')) ?></th><th><?= e(__('Address')) ?></th><th><?= e(__('On the network since')) ?></th><th><?= e(__('Last seen')) ?></th></tr></thead>
+    <tbody>
+    <?php foreach ($um as $u): ?>
+    <tr><td><?= e($u['name']) ?></td><td><?= e($u['os']) ?></td><td><code><?= e(str_replace(',', ', ', $u['ip'])) ?></code></td><td class="nowrap"><?= e($date($u['first_seen'])) ?></td><td class="nowrap"><?= e($date($u['last_seen'])) ?></td></tr>
+    <?php endforeach; ?>
+    </tbody>
+</table>
+<?php endif; ?>
+
 <?php if ($r['fixed'] !== []): ?>
 <h2 class="sec"><?= e(__('Fixed this period')) ?></h2>
 <table class="data">

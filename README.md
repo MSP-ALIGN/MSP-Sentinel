@@ -7,7 +7,7 @@
 **Self-hosted security monitoring for MSPs.** Find what attackers can see and reach, across every client,
 inside and outside the network, and get it fixed on time.
 
-![Version 1.64.0](https://img.shields.io/badge/version-1.64.0-ff5a1f?style=flat-square)
+![Version 1.65.0](https://img.shields.io/badge/version-1.65.0-ff5a1f?style=flat-square)
 ![License AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue?style=flat-square)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777bb4?style=flat-square&logo=php&logoColor=white)
 ![MariaDB](https://img.shields.io/badge/MariaDB-10.6%2B-003545?style=flat-square&logo=mariadb&logoColor=white)
@@ -119,6 +119,18 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
+### 1.65.0 (2026-11-28): Unmanaged computers
+
+- **Find computers your RMM doesn't manage.** When a client has both an on-premises agent and a NinjaOne link, a
+  computer the agent finds on the network that isn't in NinjaOne becomes a **Warning**: "Computer not managed by
+  NinjaOne". It counts after 3 days on the network, so visitors and new PCs aren't flagged.
+- **Computers only:** Windows, macOS and Linux/BSD servers. Printers, NAS and Samba boxes, hypervisors and network
+  gear are left out.
+- **Never a false flood.** Nothing is flagged unless the last NinjaOne sync succeeded in full within two days.
+- **Where it shows:** an **Unmanaged** badge and an **Unmanaged computers** filter on each client's Devices page, a
+  count on the client Overview, and a table in the technical report.
+- Managed under another name? Merge it with its NinjaOne device. Unmanaged on purpose? Accept the risk with a note.
+
 ### 1.64.0 (2026-11-27): Microsoft sign-in without Sentinel's code
 
 - **New switch: "Microsoft sign-in replaces Sentinel's 2FA code"** (Administration → Integrations → Sign in with
@@ -140,24 +152,6 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
   with Microsoft" is off, as the setup steps say. Signing in with Microsoft still needs the switch on.
 - Fixes from review: after linking, the message says whether Sign in with Microsoft is on yet, and password
   sign-in can't be turned off for a user while Sign in with Microsoft is off (they couldn't sign in at all).
-
-### 1.63.0 (2026-11-26): Connect to Microsoft 365
-
-- **Sign in with Microsoft sets itself up from the browser.** Under Administration → Integrations, click **Connect to
-  Microsoft 365**. Open microsoft.com/devicelogin, enter the code Sentinel shows and sign in as an Entra admin.
-  Sentinel then creates the app registration itself: sign-in permissions only, consent for your organization and a
-  24-month client secret. The page checks by itself and shows the result. Nothing to copy, install or run.
-- **Renewing** the secret is the same button. Sentinel finds its app, adds a new secret and removes the old one.
-- **The PowerShell setup script is gone**, together with its one-time codes and the endpoint it called. Apps it
-  created are found and reused. Setting the app up by hand still works, for tenants that block sign-in with a code.
-- Sentinel's server must be able to reach login.microsoftonline.com and graph.microsoft.com. Sign-in with Microsoft
-  stays off until you turn it on.
-- Fixes from review:
-  - Canceling or starting again can't be undone by a check that is still running.
-  - A setup that takes longer than the browser waits still reports success.
-  - Permissions added by hand to an existing app are kept.
-  - An address ending in `:443` finds the app the old script made.
-  - A second open tab no longer logs false failures.
 
 Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).
 
