@@ -473,8 +473,9 @@ final class InventoryRepository
             return [];
         }
         $in = implode(',', $ids); // integers only
-        $find = $this->db->prepare("SELECT id FROM devices WHERE client_id = :c AND source = 'agent' AND id IN ({$in})"
-            . ($note === null ? ' AND rmm_exempt_at IS NOT NULL' : ' AND rmm_exempt_at IS NULL'));
+        // Current, unmerged agent devices only (a merged one is its RMM device's; a removed one is gone).
+        $find = $this->db->prepare("SELECT d.id FROM devices d WHERE d.client_id = :c AND d.source = 'agent' AND d.removed_at IS NULL AND " . self::notMerged('d') . " AND d.id IN ({$in})"
+            . ($note === null ? ' AND d.rmm_exempt_at IS NOT NULL' : ' AND d.rmm_exempt_at IS NULL'));
         $find->execute(['c' => $clientId]);
         $changed = array_map('intval', $find->fetchAll(PDO::FETCH_COLUMN));
         if ($changed === []) {

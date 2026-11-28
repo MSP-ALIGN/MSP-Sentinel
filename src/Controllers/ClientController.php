@@ -132,7 +132,7 @@ final class ClientController extends Controller
                           'clientLinks' => fn () => App::inventory()->linksFor($cid),
                           // All devices when only unmanaged ones are listed (1.65), so none past the first 500 is missed.
                           'devices' => fn () => App::inventory()->devicesForClient($cid, in_array($request->query('show'), ['unmanaged', 'exempt'], true) ? null : 500),
-                          'exemptCount' => fn () => (int) App::db()->query("SELECT COUNT(*) FROM devices WHERE client_id = {$cid} AND removed_at IS NULL AND rmm_exempt_at IS NOT NULL")->fetchColumn(),
+                          'exemptCount' => fn () => (int) App::db()->query("SELECT COUNT(*) FROM devices d WHERE d.client_id = {$cid} AND d.removed_at IS NULL AND d.rmm_exempt_at IS NOT NULL AND " . \Sentinel\Inventory\InventoryRepository::notMerged('d'))->fetchColumn(),
                           'unmanagedCount' => fn () => count(App::inventory()->unmanaged($cid)),
                           'deviceTotal' => fn () => (int) App::db()->query('SELECT COUNT(*) FROM devices d WHERE d.removed_at IS NULL AND ' . \Sentinel\Inventory\InventoryRepository::notMerged('d') . ' AND d.client_id = ' . $cid)->fetchColumn(),
                           'devicePatches' => fn () => App::inventory()->patchesByDevice($cid),

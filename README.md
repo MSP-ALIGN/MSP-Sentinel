@@ -128,6 +128,10 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
   reports don't count that as a fix. They're listed under **Not in RMM by design** with the note and who marked
   them.
 - **Undo** with **Check it again**. Anyone who may triage findings can mark or undo, and every change is audited.
+- Fixes from review:
+  - ITFlow tickets for marked computers get an honest "not a fix" note.
+  - Undoing a mark doesn't show the finding as reappeared.
+  - Marking and undoing send the usual alerts and events.
 
 ### 1.65.0 (2026-11-28): Unmanaged computers
 

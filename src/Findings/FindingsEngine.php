@@ -158,7 +158,8 @@ final class FindingsEngine
                     'a' => $issue['asset_id'], 'cve' => $issue['cve_id'], 'dev' => $issue['device_id'], 'st' => $newStatus, 'resolved' => 0, 'resolved2' => 0,
                     'chg' => ($row['severity'] !== $issue['severity'] || $row['title'] !== $issue['title'] || $row['detail'] !== $issue['detail']
                         || $row['target'] !== $issue['target'] || !$sameEvidence || $newStatus !== $status) ? 1 : 0,
-                    'reap' => $status === 'resolved' ? 1 : 0, 'inc' => $status === 'resolved' || $newStatus !== $status ? 1 : 0, 'id' => $id,
+                    // Reopened after a "not in RMM by design" mark was undone (1.66): not a reappearance after a fix.
+                    'reap' => $status === 'resolved' && (string) ($row['resolved_reason'] ?? '') !== 'exempt' ? 1 : 0, 'inc' => $status === 'resolved' || $newStatus !== $status ? 1 : 0, 'id' => $id,
                     // Seen again after being resolved, or a false positive whose evidence changed: a new problem, so a new
                     // fix deadline starts now (and an admin-set date no longer applies; the history says so below).
                     // A Warning that became a Fail starts the Fail's deadline now too (1.50.1), and so counts as new for

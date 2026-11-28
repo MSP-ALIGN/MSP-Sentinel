@@ -261,8 +261,8 @@ final class InventoryController extends Controller
             return $back;
         }
         $this->audit($request, 'device.rmm_exempt', 'client', (int) $client['id'], ['devices' => $changed, 'note' => $note]);
-        App::findingsEngine()->refreshClient((int) $client['id']);
-        Session::flash('success', __('{n} computer(s) marked as not in the RMM by design. They are no longer reported as unmanaged.', ['n' => count($changed)]));
+        $this->refreshFindings((int) $client['id']);
+        Session::flash('success', __('{n} computer(s) marked as not in the RMM by design. They are no longer checked for being unmanaged.', ['n' => count($changed)]));
         return $back;
     }
 
@@ -275,17 +275,30 @@ final class InventoryController extends Controller
         $changed = App::inventory()->setRmmExempt((int) $client['id'], $ids, null, (int) $this->user()['id']);
         if ($changed !== []) {
             $this->audit($request, 'device.rmm_exempt_cleared', 'client', (int) $client['id'], ['devices' => $changed]);
-            App::findingsEngine()->refreshClient((int) $client['id']);
+            $this->refreshFindings((int) $client['id']);
             Session::flash('success', __('Checked again: if it is still not in the RMM, it is reported as unmanaged.'));
         }
         return $back;
+    }
+
+    /**
+     * Update the client's findings now, with the usual alerts and events (as after a scan). A refresh that fails (busy
+     * with a scan for over a minute) is left to the next scheduled one: the mark is already saved.
+     */
+    private function refreshFindings(int $clientId): void
+    {
+        try {
+            App::alerts()->findingsChanged($clientId, App::findingsEngine()->refreshClient($clientId), true);
+        } catch (\Throwable $ex) {
+            error_log('[msp-sentinel] findings refresh after an RMM exemption change failed: ' . $ex->getMessage());
+        }
     }
 
     /** Where an exempt action returns: this client's device page or Devices page (untrusted "back" whitelisted). */
     private function exemptBack(Request $request, int $clientId): Response
     {
         $b = $request->input('back');
-        if (preg_match('#^/clients/' . $clientId . '/devices(/[0-9]{1,10}|\?show=(unmanaged|exempt))?$#', $b) === 1) {
+        if (preg_match('#^/clients/' . $clientId . '/devices(/[0-9]{1,10}|\?show=(unmanaged|exempt))?$#D', $b) === 1) { // D: no trailing newline
             return Response::redirect($b);
         }
         return Response::redirect('/clients/' . $clientId . '/devices');

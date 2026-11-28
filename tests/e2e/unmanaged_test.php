@@ -168,9 +168,14 @@ return [
             $tech->post('/clients/' . $cid . '/devices/rmm-exempt/undo', ['_csrf' => $tech->get('/')->csrf(), 'device_ids' => [(string) $lab]]);
             Assert::same(['EX-LAB-01'], array_column(App::inventory()->unmanaged($cid), 'name'));
             Assert::true(str_starts_with($status($lab), 'open/'), 'reopened');
+            Assert::same('0', (string) $ctx->db->query("SELECT reappeared FROM findings WHERE device_id = {$lab} AND finding_key LIKE '%:unmanaged'")->fetchColumn(), 'undoing a mark is not "reappeared after a fix"');
+            // ITFlow treats the exempt closure as not a fix (honest note, ticket left for a technician).
+            $nf = new ReflectionMethod(\Sentinel\Itflow\ItflowTickets::class, 'notFixed');
+            Assert::true($nf->invoke(null, ['f_status' => 'resolved', 'f_reason' => 'exempt']), 'ITFlow: exempt is not a fix');
             Assert::true((int) $ctx->db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'device.rmm_exempt_cleared'")->fetchColumn() >= 1, 'undo audited');
             // A tampered "back" never leaves this client's pages.
             Assert::redirect('/clients/' . $cid . '/devices', $tech->post('/clients/' . $cid . '/devices/rmm-exempt/undo', ['_csrf' => $tech->get('/')->csrf(), 'device_ids' => [(string) $kiosk], 'back' => 'https://evil.example/']));
+            Assert::redirect('/clients/' . $cid . '/devices', $tech->post('/clients/' . $cid . '/devices/rmm-exempt/undo', ['_csrf' => $tech->get('/')->csrf(), 'device_ids' => [(string) $kiosk], 'back' => '/clients/' . $cid . "/devices\n"]), 'a trailing newline is refused too');
         } finally {
             foreach ([$cid, $other] as $c) {
                 $ctx->db->exec("DELETE FROM reports WHERE client_id = {$c}");
