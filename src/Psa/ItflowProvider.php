@@ -14,7 +14,7 @@ use Sentinel\Itflow\ItflowClient;
  * Capabilities: ITFlow can't reopen a closed ticket (a replacement is opened), and finds a ticket again by the marker
  * stored in it. It has service boards on builds that support them, and client tags on builds with the tags API.
  */
-final class ItflowProvider implements TicketingProvider, TicketBoards, ClientDirectory, ClientTags
+final class ItflowProvider implements TicketingProvider, TicketBoards, ClientDirectory, ClientTags, TicketDecisions
 {
     /** @param int $templateId An ITFlow ticket template for new tickets (1.56; 0 = none): their category comes from it. */
     public function __construct(private readonly ItflowClient $client, private readonly string $baseUrl, private readonly bool $allowHttp = false, private readonly int $templateId = 0)
@@ -64,6 +64,16 @@ final class ItflowProvider implements TicketingProvider, TicketBoards, ClientDir
     }
 
     /** {@inheritDoc} */
+    public function ticketStatusName(int|string $ticketId): string
+    {
+        return $this->client->ticketStatusName(self::id($ticketId));
+    }
+
+    public function latestStaffReply(int|string $ticketId): string
+    {
+        return $this->client->latestStaffReply(self::id($ticketId));
+    }
+
     public function resolveTicket(int|string $clientId, int|string $ticketId): void
     {
         $this->client->resolveTicket(self::id($clientId), self::id($ticketId));

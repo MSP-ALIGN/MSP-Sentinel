@@ -29,6 +29,10 @@ namespace Sentinel\Itflow;
  *   takes no replies.
  * - GET /api/v1/tickets/read.php?ticket_id=N -> one row with ticket_status (1 New, 2 Open, 3 On Hold, 4 Resolved,
  *   5 Closed, or a custom open status), ticket_resolved_at, ticket_closed_at; "No resource" when it is gone.
+ *   The row also carries ticket_status_name (tickets/read.php joins ticket_statuses), used for decision statuses (1.68).
+ * - GET /api/v1/ticket_replies/read.php?ticket_id=N&limit=&offset= -> the ticket's replies, oldest first, with
+ *   ticket_reply (HTML), ticket_reply_type (Internal, Public, or Client: from the client's email) and
+ *   ticket_reply_created_at; "No resource" when there are none (1.68).
  * - POST /api/v1/tickets/resolve.php and reopen.php (client_id, ticket_id) -> {"success":"True","count":1}.
  *   A closed ticket can't be reopened ("start a new one instead").
  *
@@ -353,11 +357,15 @@ final class ItflowClient
         $this->post('/api/v1/ticket_replies/create.php', ['client_id' => $clientId, 'ticket_id' => $ticketId, 'ticket_reply' => $html, 'ticket_reply_type' => 'Internal']);
     }
 
+    /** The last ticket row read by ticketStatus() (one ITFlow call serves the status and its name). @var array{0:int,1:array<string,mixed>}|null */
+    private ?array $lastTicket = null;
+
     /** A ticket's state in ITFlow: open (any working status), resolved, closed, or gone (deleted or out of reach). */
     public function ticketStatus(int $ticketId): string
     {
         $rows = $this->read('/api/v1/tickets/read.php', ['ticket_id' => $ticketId]);
         $t = $rows[0] ?? null;
+        $this->lastTicket = is_array($t) ? [$ticketId, $t] : null;
         if (!is_array($t)) {
             return 'gone';
         }
@@ -365,6 +373,51 @@ final class ItflowClient
         $closed = is_string($t['ticket_closed_at'] ?? null) && $t['ticket_closed_at'] !== '' && !str_starts_with($t['ticket_closed_at'], '0000');
         $resolved = is_string($t['ticket_resolved_at'] ?? null) && $t['ticket_resolved_at'] !== '' && !str_starts_with($t['ticket_resolved_at'], '0000');
         return $closed || $status === 5 ? 'closed' : ($resolved || $status === 4 ? 'resolved' : 'open');
+    }
+
+    /**
+     * The name of a ticket's custom status (1.68), or '' for ITFlow's own statuses (1 New to 5 Closed) and when the
+     * ticket is gone. Uses the row ticketStatus() just read for the same ticket, else reads it.
+     *
+     * Untrusted: the name is whatever ITFlow holds; it is only compared, after trimming and with control characters
+     * removed, never used in HTML without escaping.
+     */
+    public function ticketStatusName(int $ticketId): string
+    {
+        if ($this->lastTicket === null || $this->lastTicket[0] !== $ticketId) {
+            $this->ticketStatus($ticketId);
+        }
+        $t = $this->lastTicket[1] ?? null;
+        if (!is_array($t) || (int) ($t['ticket_status'] ?? 0) <= 5) {
+            return ''; // built-in statuses never count as a decision
+        }
+        return mb_substr(trim((string) preg_replace('/[^\P{C}]/u', '', is_string($t['ticket_status_name'] ?? null) ? $t['ticket_status_name'] : '')), 0, 200);
+    }
+
+    /**
+     * The newest reply a technician wrote on a ticket (Internal or Public), as plain text, or '' when there is none
+     * (1.68). Client replies (from the client's email) are never returned: anyone who can email the help desk writes
+     * those, so they must never decide anything in Sentinel.
+     *
+     * Untrusted: the text is ITFlow's HTML with the tags stripped and entities decoded; the caller only compares its
+     * start and stores the rest as a note (escaped wherever it is shown).
+     */
+    public function latestStaffReply(int $ticketId): string
+    {
+        $newest = '';
+        for ($page = 0; $page < self::MARKER_PAGES; $page++) {
+            $rows = $this->read('/api/v1/ticket_replies/read.php', ['ticket_id' => $ticketId, 'limit' => self::PAGE, 'offset' => $page * self::PAGE]);
+            foreach ($rows as $r) {
+                if (is_array($r) && in_array($r['ticket_reply_type'] ?? '', ['Internal', 'Public'], true) && is_string($r['ticket_reply'] ?? null)) {
+                    $newest = $r['ticket_reply']; // oldest first: the last one wins
+                }
+            }
+            if (count($rows) < self::PAGE) {
+                break;
+            }
+        }
+        $text = html_entity_decode(strip_tags((string) preg_replace('#<(br|/p|/div|/li)\b[^>]*>#i', "\n", $newest)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        return trim(mb_substr((string) preg_replace('/[^\P{C}\n]/u', '', $text), 0, 4000));
     }
 
     /** Resolve a ticket. */

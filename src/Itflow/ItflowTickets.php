@@ -107,7 +107,7 @@ final class ItflowTickets
         }
         try {
             $this->settings->set('tickets_last_run', gmdate('Y-m-d H:i:s'));
-            $this->n = ['tickets' => 0, 'weekly' => 0, 'notes' => 0, 'resolved' => 0, 'reopened' => 0, 'replaced' => 0, 'rechecks' => 0, 'confirmed' => 0, 'skipped' => 0];
+            $this->n = ['tickets' => 0, 'weekly' => 0, 'notes' => 0, 'resolved' => 0, 'reopened' => 0, 'replaced' => 0, 'rechecks' => 0, 'confirmed' => 0, 'skipped' => 0, 'decided' => 0];
             $this->lastSkip = '';
             $this->boardId = false;
             $this->boardNote = '';
@@ -130,6 +130,7 @@ final class ItflowTickets
             $n = $this->n;
             $summary = sprintf('%d finding ticket(s), %d weekly Warnings ticket(s), %d note(s); %d resolved as fixed, %d recheck(s) after closing in ITFlow, %d confirmed fixed, %d reopened, %d replaced.',
                     $n['tickets'], $n['weekly'], $n['notes'], $n['resolved'], $n['rechecks'], $n['confirmed'], $n['reopened'], $n['replaced'])
+                . ($n['decided'] > 0 ? sprintf(' %d finding(s) decided from ITFlow.', $n['decided']) : '')
                 . ($n['skipped'] > 0 ? sprintf(' %d refused by ITFlow (retried later), last: %s', $n['skipped'], $this->lastSkip) : '')
                 . ($this->boardNote !== '' ? ' Board: ' . $this->boardNote . '.' : '')
                 . ($error !== '' ? ' Stopped: ' . $error : '');
@@ -407,6 +408,11 @@ final class ItflowTickets
         }
         switch ($r['state']) {
             case 'open':
+                // Decided in ITFlow (1.68): the ticket sits in a status chosen for a decision, or was resolved with a tag.
+                if (!$fixedInSentinel && ($decision = $this->ticketDecision($ticket, $status)) !== null) {
+                    $this->applyDecision($r, $group, $open, $status, $decision);
+                    return;
+                }
                 if ($fixedInSentinel && $status === 'open' && array_filter($group, [self::class, 'notFixed']) !== []) {
                     // Closed in Sentinel without a fix (device gone, client unlinked; 1.49): say so, leave the ticket open.
                     $this->fixedNoteOnce($r, $group);
@@ -487,6 +493,112 @@ final class ItflowTickets
                     $this->setRow($rowId, ['state' => 'done']); // closed, or resolved long enough: stop reading it
                 }
         }
+    }
+
+    /** Tag at the start of a technician's resolving reply (1.68): "False positive: why" or "Accept risk: why". */
+    private const DECISION_TAG = '/^\s*(false[\s-]*positive|accept(?:ed)?[\s-]*(?:the[\s-]*)?risk|risk[\s-]*accepted)\s*[:\x{2013}\x{2014}-]\s*(.*)$/isu';
+
+    /**
+     * A decision made in ITFlow for a ticket (1.68), or null:
+     * - an open ticket in the custom status an admin chose for "false positive" or "accept the risk" (names compared
+     *   ignoring case and surrounding spaces; ITFlow's own statuses never count), or
+     * - a resolved or closed ticket whose newest technician reply starts with a tag (only when reply tags are on).
+     *
+     * Untrusted: the status name and reply come from ITFlow. A client's emailed reply is never read
+     * (TicketDecisions::latestStaffReply), so only ITFlow users can decide. The reason is stored as a note and escaped
+     * wherever it is shown.
+     *
+     * @return array{status:string, how:string, reason:string}|null
+     */
+    private function ticketDecision(int $ticket, string $status): ?array
+    {
+        if (!$this->psa instanceof \Sentinel\Psa\TicketDecisions) {
+            return null;
+        }
+        if ($status === 'open') {
+            $fp = self::statusKey($this->settings->get('itflow_status_fp'));
+            $accept = self::statusKey($this->settings->get('itflow_status_accept'));
+            if ($fp === '' && $accept === '') {
+                return null; // no ITFlow call when nothing is set
+            }
+            $name = $this->psa->ticketStatusName($ticket);
+            $key = self::statusKey($name);
+            if ($key === '') {
+                return null;
+            }
+            $decided = $key === $fp ? 'false_positive' : ($key === $accept ? 'accepted' : null);
+            return $decided === null ? null : ['status' => $decided, 'how' => 'status: ' . $name, 'reason' => ''];
+        }
+        if (!in_array($status, ['resolved', 'closed'], true) || $this->settings->get('itflow_reply_tags') !== '1') {
+            return null;
+        }
+        if (preg_match(self::DECISION_TAG, $this->psa->latestStaffReply($ticket), $m) !== 1) {
+            return null;
+        }
+        return ['status' => stripos($m[1], 'false') !== false ? 'false_positive' : 'accepted', 'how' => 'resolved with a "' . trim($m[1]) . ':" reply',
+            'reason' => trim((string) preg_replace('/\s+/u', ' ', $m[2]))];
+    }
+
+    /** A status name as compared: trimmed, spaces collapsed, lower case. */
+    public static function statusKey(string $name): string
+    {
+        return mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $name)));
+    }
+
+    /**
+     * Record a decision made in ITFlow on every open target of the ticket, as a triage by the ITFlow integration (no
+     * Sentinel user): history, audit and the usual finding.triaged event. Then the ticket is told and resolved (an open
+     * ticket), told (a resolved one) or left alone (a closed one takes no notes), and followed like a ticket decided in
+     * Sentinel, so a target that changes later (a false positive whose evidence changes) is handled as usual.
+     *
+     * @param array<string,mixed> $r
+     * @param list<array<string,mixed>> $group the leading row first, then its members
+     * @param list<array<string,mixed>> $open the open targets
+     * @param array{status:string, how:string, reason:string} $decision
+     */
+    private function applyDecision(array $r, array $group, array $open, string $status, array $decision): void
+    {
+        $rowId = (int) $r['row_id'];
+        $ref = $r['reference'] !== '' ? $r['reference'] : '#' . (int) $r['itflow_ticket_id'];
+        $label = $decision['status'] === 'false_positive' ? 'false positive' : 'accepted risk';
+        $note = mb_substr('Marked ' . $label . ' from ITFlow ticket ' . $ref . ' (' . $decision['how'] . ').'
+            . ($decision['reason'] !== '' ? ' Reason: ' . $decision['reason'] : ''), 0, 2000);
+        $repo = new \Sentinel\Findings\FindingRepository($this->db);
+        $marked = [];
+        foreach ($open as $g) {
+            $fid = (int) $g['finding_id'];
+            $previous = $repo->triage($fid, $decision['status'], $note, null);
+            if ($previous === null) {
+                continue; // resolved or decided meanwhile
+            }
+            $marked[] = $g;
+            $this->audit->log('finding.triaged', null, 'itflow-tickets', 'finding', $fid,
+                ['client_id' => (int) $g['client_id'], 'from' => $previous, 'to' => $decision['status'], 'note' => mb_substr($note, 0, 300), 'itflow_ticket_id' => (int) $r['itflow_ticket_id']]);
+            try {
+                $events = \Sentinel\Core\App::events();
+                $events->publish('finding.triaged', ($events->finding($fid) ?? []) + ['previous_status' => $previous]);
+            } catch (\Throwable $ex) {
+                error_log('[msp-sentinel] finding.triaged event failed: ' . $ex->getMessage());
+            }
+        }
+        $this->n['decided'] += count($marked);
+        if ($status !== 'closed') {
+            $names = implode('', array_map(static fn (array $g): string => '<li>' . self::h($g['target']) . '</li>', array_slice($marked, 0, 100)));
+            $this->psa->addNote((string) $r['itflow_client_id'], (int) $r['itflow_ticket_id'], '<p><strong>Marked as ' . ($decision['status'] === 'false_positive' ? 'a false positive' : 'an accepted risk')
+                . ' in Sentinel from this ticket</strong> (' . self::h($decision['how']) . ').</p>'
+                . ($decision['reason'] !== '' ? '<p>Reason: ' . self::h($decision['reason']) . '</p>' : '')
+                . ($names !== '' ? '<ul>' . $names . '</ul>' : ''));
+            if ($status === 'open') {
+                $this->psa->resolveTicket((string) $r['itflow_client_id'], (int) $r['itflow_ticket_id']);
+                $this->n['resolved']++;
+            }
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $this->setRow($rowId, ['state' => $status === 'closed' ? 'done' : 'sentinel_resolved', 'fixed_noted_at' => $now, 'last_note_at' => $now]);
+        foreach ($group as $g) {
+            $this->setRow((int) $g['row_id'], ['target_noted' => 1]);
+        }
+        $this->eventAll($marked, 'ITFlow ticket ' . $ref . ': ' . $note);
     }
 
     /**

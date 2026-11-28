@@ -40,7 +40,17 @@ Keeps Sentinel's clients in step with ITFlow and puts security work on the ITFlo
    you want and enter its number as **Ticket template**. New tickets get its category (and any tags, tasks and due
    time it has); Sentinel's subject, details and priority are kept. If ITFlow refuses the template (deleted or
    archived), tickets are retried later and the reason shows on the finding.
-7. **Leave one client out**: on the client's **Edit** page, tick **Don't sync with ITFlow**. The sync then never
+7. **Decide findings from ITFlow** (1.68, optional): create two statuses of your own in ITFlow (**Admin → Ticket
+   Statuses**), for example *False positive* and *Risk accepted*, and type their names under **Decide findings from
+   ITFlow** (ITFlow's API can't list statuses; case and extra spaces don't matter, ITFlow's own New, Open, On Hold,
+   Resolved and Closed can't be used). When a technician moves a Sentinel ticket to one, Sentinel marks every open
+   finding on the ticket as a false positive or an accepted risk, adds a note and resolves the ticket. Tick **Also
+   when a ticket is resolved with a reply that starts with "False positive:" or "Accept risk:"** to let a resolving
+   reply decide too; the rest of the reply becomes the reason. Only replies written by ITFlow users count, never a
+   client's emailed reply, and only the newest reply is read. Resolving replaces a custom status in ITFlow, so a
+   ticket resolved without a tag is checked again as before. The finding's history and the audit log name the ticket
+   and status; reopen the finding in Sentinel to undo it.
+8. **Leave one client out**: on the client's **Edit** page, tick **Don't sync with ITFlow**. The sync then never
    renames, archives or restores it, an ITFlow client with the same name is neither linked to it nor added beside it,
    it is not linked to MSP Align by ITFlow ID, and Sentinel opens and updates no ITFlow tickets for it. Tickets already
    open in ITFlow are no longer followed: close them in ITFlow if they are not needed. When you turn the switch off

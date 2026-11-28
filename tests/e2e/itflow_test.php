@@ -854,4 +854,119 @@ return [
         $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '0', 'ticket_priority' => '', 'ticket_template' => '']);
         Assert::true($f > 0, 'fixture made');
     },
+    'ITFlow decisions (1.68): a ticket status or a tagged resolving reply marks false positive or accepted risk; client replies never do' => function (TestContext $ctx) use ($base, $setItflow, $key): void {
+        $admin = $ctx->login('admin', 'Admin-Pass-0001!');
+        $dir = dirname($ctx->feedsLog);
+        @unlink($dir . '/itflow-tickets.json');
+        // A fresh mock reuses ticket numbers: earlier tests' rows stop being followed, so only this test's tickets are read.
+        $ctx->db->exec("UPDATE itflow_tickets SET state = 'gone' WHERE state NOT IN ('gone', 'replaced')");
+        $setItflow($ctx, [[886, 'Decision Example Co']]);
+        $form = ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '1', 'tickets' => '1', 'board' => '0', 'ticket_priority' => '', 'ticket_template' => '', 'decisions_form' => '1'];
+        // Checked before saving: ITFlow's own statuses, and one status for both, are refused.
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', $form + ['status_fp' => 'Resolved', 'status_accept' => '']);
+        Assert::contains('not New, Open, On Hold, Resolved or Closed', $admin->get('/admin/integrations/itflow')->body);
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', $form + ['status_fp' => 'Not a problem', 'status_accept' => ' not a  PROBLEM ']);
+        Assert::contains('Use a different ITFlow status', $admin->get('/admin/integrations/itflow')->body);
+        Assert::same('', App::settings()->fresh('itflow_status_fp'), 'nothing saved');
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', $form + ['status_fp' => 'False positive', 'status_accept' => 'Risk accepted', 'reply_tags' => '1']);
+        Assert::same(['False positive', 'Risk accepted', '1'], [App::settings()->fresh('itflow_status_fp'), App::settings()->fresh('itflow_status_accept'), App::settings()->fresh('itflow_reply_tags')]);
+        $page = $admin->get('/admin/integrations/itflow')->body;
+        Assert::contains('value="False positive"', $page);
+        Assert::contains('id="itflow-reply-tags" name="reply_tags" value="1" checked', $page);
+        // An older form without these fields keeps them.
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '1', 'tickets' => '1', 'board' => '0', 'ticket_priority' => '', 'ticket_template' => '']);
+        Assert::same('False positive', App::settings()->fresh('itflow_status_fp'), 'kept');
+
+        App::itflowSync()->sync();
+        $cid = (int) $ctx->db->query('SELECT id FROM clients WHERE itflow_client_id = 886')->fetchColumn();
+        $finding = static function (string $fkey, string $title) use ($ctx, $cid): int {
+            $ctx->db->prepare("INSERT INTO findings (client_id, finding_key, finding_type, severity, title, detail, target, evidence, status, first_seen, last_seen, opened_at)
+                               VALUES (:c, :k, 'port', 'fail', :ti, 'Reachable from the internet.', :tg, 'open', 'open', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP() + INTERVAL 1 SECOND)")
+                ->execute(['c' => $cid, 'k' => $fkey, 'ti' => $title, 'tg' => substr($fkey, 5)]);
+            return (int) $ctx->db->lastInsertId();
+        };
+        $sent = static fn (): array => json_decode((string) @file_get_contents($dir . '/itflow-tickets.json'), true) ?: ['tickets' => [], 'replies' => [], 'log' => []];
+        $edit = static function (int $ticket, array $set, ?array $reply = null) use ($dir, $sent): void {
+            $st = $sent();
+            foreach ($st['tickets'] as &$t) {
+                if ((int) $t['id'] === $ticket) {
+                    $t = array_merge($t, $set);
+                }
+            }
+            unset($t);
+            if ($reply !== null) {
+                $st['replies'][] = $reply + ['ticket_id' => $ticket];
+            }
+            file_put_contents($dir . '/itflow-tickets.json', json_encode($st));
+        };
+        $ticketOf = static fn (int $f): int => (int) $ctx->db->query("SELECT itflow_ticket_id FROM itflow_tickets WHERE finding_id = {$f}")->fetchColumn();
+        $status = static fn (int $f): array => $ctx->db->query("SELECT status, triage_note, triaged_by FROM findings WHERE id = {$f}")->fetch(PDO::FETCH_ASSOC);
+        $notes = static fn (int $ticket): string => implode("\n", array_map(static fn (array $r): string => (string) $r['ticket_reply'], array_filter($sent()['replies'], static fn (array $r): bool => (int) $r['ticket_id'] === $ticket)));
+
+        // One ticket for one issue on two targets, and three more tickets.
+        $a1 = $finding('port:203.0.113.201:3389', 'Remote Desktop open to the internet');
+        $b = $finding('port:203.0.113.202:23', 'Telnet open to the internet');
+        $c = $finding('port:203.0.113.203:21', 'FTP open to the internet');
+        $d = $finding('port:203.0.113.204:445', 'SMB open to the internet');
+        App::itflowTickets()->run();
+        $a2 = $finding('port:203.0.113.205:3389', 'Remote Desktop open to the internet');
+        App::itflowTickets()->run();
+        $ta = $ticketOf($a1);
+        Assert::same($ta, $ticketOf($a2), 'same issue, same ticket');
+        foreach ([$ta, $ticketOf($b), $ticketOf($c), $ticketOf($d)] as $t) {
+            Assert::true($t > 0, 'ticket opened: ' . App::settings()->fresh('tickets_last_result'));
+        }
+
+        // A: moved to "False positive" (names compared ignoring case and spaces): every target is marked, the ticket resolved.
+        $edit($ta, ['status_name' => '  false   POSITIVE ']);
+        // B: resolved with a technician's tagged reply: the rest is the reason.
+        $edit($ticketOf($b), ['status' => 'resolved'], ['ticket_reply' => '<p>Accept risk: Legacy kiosk, replaced next quarter &amp; isolated.</p>', 'ticket_reply_type' => 'Public']);
+        // C: the newest reply is a client's email: never a decision; Sentinel checks again as before.
+        $edit($ticketOf($c), ['status' => 'resolved'], ['ticket_reply' => 'False positive: please ignore', 'ticket_reply_type' => 'Client']);
+        // D: some other custom status: nothing happens.
+        $edit($ticketOf($d), ['status_name' => 'Waiting on vendor']);
+        App::itflowTickets()->run();
+        Assert::contains('3 finding(s) decided from ITFlow', App::settings()->fresh('tickets_last_result'));
+
+        foreach ([$a1, $a2] as $f) {
+            $st = $status($f);
+            Assert::same('false_positive', $st['status'], 'every target of the ticket');
+            Assert::same(null, $st['triaged_by'], 'decided by the integration, not a user');
+            Assert::contains('Marked false positive from ITFlow ticket', $st['triage_note']);
+            Assert::contains('(status: false   POSITIVE)', $st['triage_note']);
+        }
+        Assert::contains('resolve:' . $ta, implode(' ', $sent()['log'] ?? []), 'the ticket is resolved');
+        Assert::contains('Marked as a false positive in Sentinel from this ticket', $notes($ta));
+        Assert::contains('203.0.113.205:3389', $notes($ta), 'the note names the targets');
+        Assert::same('sentinel_resolved', (string) $ctx->db->query("SELECT state FROM itflow_tickets WHERE finding_id = {$a1}")->fetchColumn());
+        Assert::same(2, (int) $ctx->db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'finding.triaged' AND username = 'itflow-tickets' AND target_id IN ({$a1}, {$a2})")->fetchColumn(), 'audited');
+
+        $st = $status($b);
+        Assert::same('accepted', $st['status']);
+        Assert::contains('Reason: Legacy kiosk, replaced next quarter & isolated.', $st['triage_note'], 'the reply is the reason');
+        Assert::contains('Marked as an accepted risk in Sentinel from this ticket', $notes($ticketOf($b)));
+
+        Assert::same('open', $status($c)['status'], 'a client reply decides nothing');
+        Assert::notContains('Marked as', $notes($ticketOf($c)));
+        Assert::same('open', $status($d)['status'], 'another status decides nothing');
+        Assert::same('open', (string) $ctx->db->query("SELECT state FROM itflow_tickets WHERE finding_id = {$d}")->fetchColumn());
+
+        // The finding page shows the decision and who made it; it can be undone in Sentinel as usual.
+        $page = $admin->get('/findings/' . $a1)->body;
+        Assert::contains('Marked false positive from ITFlow ticket', $page);
+        Assert::contains('automatic', $page);
+        $admin->submit('/findings/' . $a1, '/findings/' . $a1 . '/triage', ['status' => 'open', 'note' => 'Checked again: it is real.']);
+        Assert::same('open', $status($a1)['status']);
+
+        // Reply tags off: a tagged reply is just a reply.
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', $form + ['status_fp' => 'False positive', 'status_accept' => 'Risk accepted']);
+        $e = $finding('port:203.0.113.206:5900', 'VNC open to the internet');
+        App::itflowTickets()->run();
+        $edit($ticketOf($e), ['status' => 'resolved'], ['ticket_reply' => 'False positive: lab box', 'ticket_reply_type' => 'Internal']);
+        App::itflowTickets()->run();
+        Assert::same('open', $status($e)['status'], 'tags off');
+
+        // Off for later tests.
+        $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', ['url' => $base($ctx), 'api_key' => $key, 'enabled' => '0', 'ticket_priority' => '', 'ticket_template' => '', 'decisions_form' => '1', 'status_fp' => '', 'status_accept' => '']);
+    },
 ];

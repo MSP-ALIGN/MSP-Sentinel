@@ -117,6 +117,10 @@ final class Settings
         // optional ITFlow ticket template whose category (tags, tasks, due time) new tickets get.
         'tickets_priority' => '',
         'itflow_ticket_template' => '',
+        // Decisions from ITFlow (1.68): custom status names ('' = off) and the reply tags switch.
+        'itflow_status_fp' => '',
+        'itflow_status_accept' => '',
+        'itflow_reply_tags' => '0',
         'tickets_since' => '', 'tickets_weekly_since' => '',
         // Moving agents to a new Sentinel address: ONE value in SECRETS (agent_move, JSON url/ca/requested_at), encrypted
         // and authenticated with the app key from the config file, so a database write alone can't set a move.

@@ -140,6 +140,27 @@ $words = ['on' => [__('On'), 'text-bg-success', 'bi-check-circle'], 'attention' 
                     <div class="form-text"><?= e(__('The number of an ITFlow ticket template (Admin → Ticket Templates). New tickets get its category, and any tags, tasks and due time it has; Sentinel\'s subject, details and priority are kept.')) ?></div>
                 </div>
             </div>
+            <fieldset class="mt-3">
+                <legend class="h6 mb-1"><?= e(__('Decide findings from ITFlow')) ?></legend>
+                <p class="form-text mt-0"><?= e(__('Let technicians mark a finding as a false positive or an accepted risk from its ticket. Sentinel records the decision on every open finding of the ticket, adds a note and resolves the ticket. It can be undone in Sentinel at any time.')) ?></p>
+                <input type="hidden" name="decisions_form" value="1">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label" for="itflow-status-fp"><?= e(__('ITFlow status for false positive')) ?></label>
+                        <input class="form-control form-control-sm" id="itflow-status-fp" name="status_fp" value="<?= e($it['status_fp']) ?>" maxlength="100" placeholder="<?= e(__('off')) ?>">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="itflow-status-accept"><?= e(__('ITFlow status for accept the risk')) ?></label>
+                        <input class="form-control form-control-sm" id="itflow-status-accept" name="status_accept" value="<?= e($it['status_accept']) ?>" maxlength="100" placeholder="<?= e(__('off')) ?>">
+                    </div>
+                </div>
+                <div class="form-text"><?= e(__('Type the name of one of your own ITFlow statuses exactly as it is in ITFlow (Admin → Ticket Statuses), for example "False positive". Leave it empty to turn it off. When a Sentinel ticket is moved to that status, Sentinel records the decision within a few minutes.')) ?></div>
+                <div class="form-check mt-2">
+                    <input class="form-check-input" type="checkbox" id="itflow-reply-tags" name="reply_tags" value="1" <?= $it['reply_tags'] ? 'checked' : '' ?>>
+                    <label class="form-check-label" for="itflow-reply-tags"><?= e(__('Also when a ticket is resolved with a reply that starts with "False positive:" or "Accept risk:"')) ?></label>
+                    <div class="form-text"><?= e(__('The rest of the reply becomes the reason. Only replies written by ITFlow users count, never a client\'s emailed reply. Without a tag, a resolved ticket is checked again as before.')) ?></div>
+                </div>
+            </fieldset>
             <button type="submit" class="btn btn-primary btn-sm mt-3"><?= e(__('Save ITFlow')) ?></button>
         </form>
         <hr>
