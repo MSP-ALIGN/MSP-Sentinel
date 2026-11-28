@@ -130,7 +130,9 @@ final class ClientController extends Controller
             'devices' => ['inventorySources' => fn () => array_map(static fn (\Sentinel\Inventory\InventorySource $s): string => $s->label(), App::inventorySources()),
                           'inventoryLinks' => fn () => array_map(fn (\Sentinel\Inventory\InventorySource $s): ?array => App::inventory()->link($cid, $s->name()), App::inventorySources()),
                           'clientLinks' => fn () => App::inventory()->linksFor($cid),
-                          'devices' => fn () => App::inventory()->devicesForClient($cid, 500),
+                          // All devices when only unmanaged ones are listed (1.65), so none past the first 500 is missed.
+                          'devices' => fn () => App::inventory()->devicesForClient($cid, $request->query('show') === 'unmanaged' ? null : 500),
+                          'unmanagedCount' => fn () => count(App::inventory()->unmanaged($cid)),
                           'deviceTotal' => fn () => (int) App::db()->query('SELECT COUNT(*) FROM devices d WHERE d.removed_at IS NULL AND ' . \Sentinel\Inventory\InventoryRepository::notMerged('d') . ' AND d.client_id = ' . $cid)->fetchColumn(),
                           'devicePatches' => fn () => App::inventory()->patchesByDevice($cid),
                           // 1.65: ?show=unmanaged lists only computers the RMM doesn't manage. Untrusted: anything else is "all".
@@ -302,7 +304,8 @@ final class ClientController extends Controller
             'certs' => $data->certificates(30, $cid),
             // 1.65: computers the RMM doesn't manage (empty when the client has no healthy RMM link).
             'unmanaged' => count(App::inventory()->unmanaged($cid)),
-            'rmm_linked' => App::inventory()->linksFor($cid) !== [],
+            // null: no RMM link (no tile); '': RMM data not current (no count shown); else the RMM's name.
+            'unmanaged_rmm' => App::inventory()->unmanagedRmm($cid),
             // 1.62: risk score over time (estimated for days before exact scores were recorded).
             'score_history' => App::scoreHistory()->series($cid, $range),
             'range' => $range,

@@ -30,15 +30,15 @@ final class DeviceRules
     public const UNMANAGED_GRACE_DAYS = 3;
 
     /**
-     * True when an operating system name (from the agent's network guess, OsGuess, or an RMM) is a computer an RMM agent
-     * is meant to run on (1.65): Windows, macOS, or a Linux/BSD server distribution. Network gear, printers, NAS and
-     * Samba boxes, hypervisors and plain "Linux or Unix" guesses (often appliances) are not.
+     * True when the agent's OS guess (OsGuess) is clearly a Windows computer (1.65): Windows identified by its version
+     * over SMB ("Windows 11 23H2", "Windows Server 2022", "Windows 7 or Server 2008 R2", ...). Left out because a network
+     * guess can't tell them from appliances: the bare "Windows" guessed from file-sharing ports alone (NAS boxes and
+     * printers answer there too), Linux/BSD guesses (NAS, Raspberry Pi, phone systems and firewalls run them), Samba,
+     * hypervisors, printers and network gear. Macs aren't recognized from the network at all.
      */
     public static function isComputer(string $osName): bool
     {
-        $os = strtolower(trim($osName));
-        return str_starts_with($os, 'windows') || str_contains($os, 'macos') || str_contains($os, 'mac os')
-            || preg_match('/^(ubuntu linux|debian linux|red hat family linux|freebsd)$/', $os) === 1;
+        return preg_match('/^Windows \S/', trim($osName)) === 1;
     }
 
     /**

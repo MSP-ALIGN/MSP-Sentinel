@@ -58,7 +58,7 @@ $chip = static function (string $sev, string $text): string {
         <?php endforeach; ?>
         <?php if ($devices !== []): ?>
         <?php // 1.65: unmanaged computers (found by the agent, not in the RMM) can be listed on their own.
-        $unmanagedCount = count(array_filter($devices, static fn (array $d): bool => ($d['unmanaged'] ?? '') !== ''));
+        $unmanagedCount = (int) ($unmanagedCount ?? 0); // all of the client's, not only the first 500 listed
         $shownDevices = ($deviceShow ?? 'all') === 'unmanaged' ? array_values(array_filter($devices, static fn (array $d): bool => ($d['unmanaged'] ?? '') !== '')) : $devices; ?>
         <nav class="btn-group btn-group-sm mb-2" aria-label="<?= e(__('Which devices')) ?>">
             <a class="btn btn-outline-secondary<?= ($deviceShow ?? 'all') === 'all' ? ' active' : '' ?>" href="<?= e(url('/clients/' . (int) $client['id'] . '/devices')) ?>"<?= ($deviceShow ?? 'all') === 'all' ? ' aria-current="true"' : '' ?>><?= e(__('All devices')) ?></a>

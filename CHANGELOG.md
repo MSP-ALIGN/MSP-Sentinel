@@ -7,9 +7,13 @@ All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` 
 - **Find computers your RMM doesn't manage.** When a client has both an on-premises agent and a NinjaOne link, a
   computer the agent finds on the network that isn't in NinjaOne becomes a **Warning**: "Computer not managed by
   NinjaOne". It counts after 3 days on the network, so visitors and new PCs aren't flagged.
-- **Computers only:** Windows, macOS and Linux/BSD servers. Printers, NAS and Samba boxes, hypervisors and network
-  gear are left out.
+- **Windows computers only:** the ones the agent identified by their version. From the network, Linux and BSD
+  machines can't be told apart from NAS boxes, phone systems and firewalls, a bare "Windows" guess can be a NAS or
+  a printer, and Macs aren't recognized, so these are left out.
 - **Never a false flood.** Nothing is flagged unless the last NinjaOne sync succeeded in full within two days.
+  While a sync is failing, existing findings are held, not closed as fixed, and the Overview says the RMM data
+  isn't current.
+- **Decisions stick.** An accepted risk or false positive survives a new IP address or a few days away.
 - **Where it shows:** an **Unmanaged** badge and an **Unmanaged computers** filter on each client's Devices page, a
   count on the client Overview, and a table in the technical report.
 - Managed under another name? Merge it with its NinjaOne device. Unmanaged on purpose? Accept the risk with a note.

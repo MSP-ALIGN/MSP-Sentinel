@@ -107,9 +107,11 @@ unknown and is never a finding.
   NinjaOne device even when addresses are reused (see Agents).
 - **Unmanaged computers** (1.65). With an on-premises agent too, a computer the agent finds on the network that
   NinjaOne doesn't manage becomes a Warning: "Computer not managed by NinjaOne". It counts after it has been on the
-  network for 3 days, so visitors and new PCs waiting for their install aren't flagged. Computers are Windows,
-  macOS and Linux/BSD servers; printers, NAS and Samba boxes, hypervisors and network gear are left out. Only while
-  the last NinjaOne sync succeeded in full within two days, so a failed sync never makes every PC look unmanaged.
+  network for 3 days, so visitors and new PCs waiting for their install aren't flagged. Only Windows computers the
+  agent identified by their version count: from the network, Linux and BSD machines can't be told apart from NAS
+  boxes, phone systems and firewalls, a bare "Windows" guess can be a NAS or printer, and Macs aren't recognized.
+  Only while the last NinjaOne sync succeeded in full within two days: while it is failing, existing findings are
+  held (not closed as fixed), and the Overview says the RMM data isn't current.
   Each client's **Devices** page has an **Unmanaged computers** filter, the Overview shows the count, and the
   technical report lists them. Already managed under another name? Merge the two on the device's page. Unmanaged
   on purpose (a lab or kiosk machine)? Accept the risk with a note.

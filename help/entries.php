@@ -288,7 +288,7 @@ return [
             'title' => 'Internal devices',
             'paragraphs' => [
                 'Devices the agent finds get their operating system and type from the network, without logging in: Windows gives its version and build over SMB; other devices are recognized from service banners and web pages (Linux, NAS, printers, firewalls, hypervisors).',
-                'Unmanaged computers (1.65): a Windows, macOS or Linux/BSD server computer the agent finds that the client\'s RMM (NinjaOne) doesn\'t manage becomes a Warning after 3 days on the network, only while the last RMM sync succeeded in full within two days. The Devices page has an Unmanaged computers filter, the Overview shows the count and the technical report lists them. Merge it with its RMM device if it is managed under another name, or accept the risk for machines that are unmanaged on purpose.',
+                'Unmanaged computers (1.65): a Windows computer the agent identified by its version that the client\'s RMM (NinjaOne) doesn\'t manage becomes a Warning after 3 days on the network (Linux, Mac and bare "Windows" guesses can\'t be told apart from appliances, so they are left out). Only while the last RMM sync succeeded in full within two days; while it is failing, existing findings are held. The Devices page has an Unmanaged computers filter, the Overview shows the count and the technical report lists them. Merge it with its RMM device if it is managed under another name, or accept the risk for machines that are unmanaged on purpose.',
                 'One device per machine: when NinjaOne also reports a machine the agent finds (same address, and the same name or none), the Devices list shows one row and the device page combines both. Admins can split a wrong match, or merge an agent device into a NinjaOne device by hand on its page.',
                 'Internal devices come from the on-premises agent and, once connected, from NinjaOne. They are on the client\'s Devices page; a device page lists its open services, installed software with known vulnerabilities, and missing updates. After the agent\'s first scan (the baseline), devices never seen before are announced as new, unless NinjaOne already knows them.',
                 'Agent findings: known vulnerabilities in the services found (distribution builds are never "confirmed"), and certificates that are expired, accept old TLS or use a weak key. Self-signed certificates are normal inside a network and are not findings.',
@@ -375,7 +375,7 @@ return [
             'version' => '1.65.0',
             'date' => '2026-11-28',
             'items' => [
-                'Unmanaged computers: computers the agent finds that NinjaOne doesn\'t manage become a Warning after 3 days, with a Devices filter, an Overview count and a table in the technical report.',
+                'Unmanaged computers: Windows computers the agent finds that NinjaOne doesn\'t manage become a Warning after 3 days, with a Devices filter, an Overview count and a table in the technical report.',
             ],
         ],
         [

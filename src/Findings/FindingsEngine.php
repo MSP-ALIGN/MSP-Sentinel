@@ -171,8 +171,14 @@ final class FindingsEngine
             $goneStmt = $this->db->prepare('SELECT id FROM devices WHERE client_id = :c AND removed_at IS NOT NULL');
             $goneStmt->execute(['c' => $clientId]);
             $goneDevices = array_fill_keys(array_map('intval', $goneStmt->fetchAll(PDO::FETCH_COLUMN)), true);
+            // 1.65: while the client's RMM data isn't current, unmanaged computers can't be judged: hold their findings
+            // (closing them would show as fixed, then reopen them all with alerts when the sync recovers).
+            $rmmUnknown = $this->inventory !== null && $this->inventory->unmanagedRmm($clientId) === '';
             foreach ($existing as $key => $row) {
                 if (isset($current[$key]) || $row['status'] === 'resolved') {
+                    continue;
+                }
+                if ($rmmUnknown && str_ends_with((string) $row['finding_key'], ':unmanaged')) {
                     continue;
                 }
                 if ($row['finding_type'] === 'vuln' && isset($awaiting[$row['target']])) {
@@ -424,7 +430,8 @@ final class FindingsEngine
                         'type' => \Sentinel\Inventory\DeviceRules::type($issue['code']), 'severity' => $issue['severity'], 'title' => $issue['text'],
                         'detail' => $issue['detail'], 'target' => (string) ($d['name'] !== '' ? $d['name'] : $d['source_id']),
                         // Evidence: the code plus what makes it this problem (OS build, patch list), so a false positive reopens when it changes.
-                        'evidence' => $issue['code'] . '|' . $d['os_build'] . '|' . mb_substr($issue['detail'], 0, 200),
+                        // Unmanaged (1.65): only the RMM's name, so a decision survives a new address or an absence.
+                        'evidence' => $issue['code'] === 'unmanaged' ? 'unmanaged|' . (string) $d['unmanaged'] : $issue['code'] . '|' . $d['os_build'] . '|' . mb_substr($issue['detail'], 0, 200),
                         'source' => (string) $d['source'], 'device_id' => (int) $d['id'],
                     ]);
                 }

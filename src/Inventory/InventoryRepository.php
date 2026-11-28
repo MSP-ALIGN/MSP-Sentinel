@@ -256,6 +256,24 @@ final class InventoryRepository
     }
 
     /**
+     * Whether unmanaged computers can be judged for a client (1.65): the RMM's name when its link's last sync succeeded
+     * in full within two days; '' when the client has an RMM link whose data isn't current (a failed, partial or old
+     * sync: existing unmanaged findings are then held, not closed); null when it has no RMM link at all.
+     */
+    public function unmanagedRmm(int $clientId): ?string
+    {
+        $links = $this->linksFor($clientId);
+        foreach ($links as $source => $link) {
+            $type = Sources::type((string) $source);
+            if ($type !== null && (string) ($link['last_sync_status'] ?? '') === 'ok' && $link['last_sync_at'] !== null
+                && strtotime($link['last_sync_at'] . ' UTC') > time() - 2 * 86400) {
+                return $type->label();
+            }
+        }
+        return $links === [] ? null : '';
+    }
+
+    /**
      * Computers the agent found that the client's RMM doesn't manage (1.65): agent devices still on the network, not
      * matched (merged) to an RMM device, first seen at least DeviceRules::UNMANAGED_GRACE_DAYS ago and seen within that
      * time, whose OS is a computer (DeviceRules::isComputer). Only while the client has a link to a registered RMM whose
@@ -268,15 +286,7 @@ final class InventoryRepository
      */
     public function unmanaged(int $clientId): array
     {
-        $rmm = '';
-        foreach ($this->linksFor($clientId) as $source => $link) {
-            $type = Sources::type((string) $source);
-            if ($type !== null && (string) ($link['last_sync_status'] ?? '') === 'ok' && $link['last_sync_at'] !== null
-                && strtotime($link['last_sync_at'] . ' UTC') > time() - 2 * 86400) {
-                $rmm = $type->label();
-                break;
-            }
-        }
+        $rmm = (string) $this->unmanagedRmm($clientId);
         if ($rmm === '') {
             return [];
         }
