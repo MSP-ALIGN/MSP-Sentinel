@@ -19,7 +19,9 @@ $show = $show ?? null;
 $cards = [];
 $it0 = $itflow;
 $cards[] = ['itflow', __('ITFlow'), 'bi-ticket-detailed', __('Client list and tickets for findings.'),
-    $it0['url'] === '' || !$it0['has_key'] ? 'setup' : (!$it0['enabled'] ? 'off' : ($it0['last_ok'] && $it0['tickets_last_ok'] ? 'on' : 'attention')),
+    // Client sync and tickets are switched on separately: either one counts as on, and only a part that is on can need attention.
+    $it0['url'] === '' || !$it0['has_key'] ? 'setup' : (!$it0['enabled'] && !$it0['tickets'] ? 'off'
+        : ((!$it0['enabled'] || $it0['last_ok']) && (!$it0['tickets'] || $it0['tickets_last_ok']) ? 'on' : 'attention')),
     null, __('{n} client(s) from ITFlow', ['n' => $it0['linked']]) . ($it0['tickets'] ? ' · ' . __('tickets on') : '') . ($it0['last_sync'] !== '' ? ' · ' . __('synced {t}', ['t' => when($it0['last_sync'])]) : '')];
 foreach ($inventoryTypes as $src0) {
     $cards[] = [$src0['name'], $src0['label'], 'bi-pc-display', __('Devices, antivirus, encryption, updates and software from your RMM.'),
@@ -31,7 +33,7 @@ $cards[] = ['breach', __('Breach monitoring'), 'bi-shield-exclamation', __('Emai
     !$breach['has_key'] ? 'setup' : (!$breach['enabled'] ? 'off' : ($breach['last_ok'] ? 'on' : 'attention')),
     null, __('{n} exposed address(es)', ['n' => $breach['addresses']]) . ($breach['last_run'] !== '' ? ' · ' . __('checked {t}', ['t' => when($breach['last_run'])]) : '')];
 $cards[] = ['sso', __('Sign in with Microsoft'), 'bi-microsoft', __('Your team signs in with their Microsoft 365 account.'),
-    $sso['tenant'] === '' || !$sso['has_secret'] ? 'setup' : (($sso['secret_days'] ?? 999) <= 30 ? 'attention' : ($sso['enabled'] ? 'on' : 'off')),
+    $sso['tenant'] === '' || !$sso['has_secret'] ? 'setup' : (!$sso['enabled'] ? 'off' : (($sso['secret_days'] ?? 999) <= 30 ? 'attention' : 'on')),
     null, __('{n} user(s) linked', ['n' => $sso['linked']])];
 $words = ['on' => [__('On'), 'text-bg-success', 'bi-check-circle'], 'attention' => [__('Needs attention'), 'text-bg-warning', 'bi-exclamation-triangle'],
           'off' => [__('Off'), 'text-bg-secondary', 'bi-pause-circle'], 'setup' => [__('Not set up'), 'text-bg-secondary', 'bi-plus-circle']];

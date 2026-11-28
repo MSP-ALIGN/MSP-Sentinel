@@ -48,12 +48,47 @@ return [
             $s->setSecret('sso_entra_secret', $before[1]);
             $s->set('sso_entra_enabled', $before[2]);
         }
-        // Only for people who manage integrations.
+        // ITFlow: client sync and tickets are switched on separately; only a part that is on can need attention.
+        $keys = ['itflow_url', 'itflow_enabled', 'itflow_last_ok', 'tickets_enabled', 'tickets_last_ok'];
+        $saved = array_combine($keys, array_map(static fn (string $k): string => $s->get($k), $keys));
+        $savedKey = $s->getSecret('itflow_api_key');
+        $itCard = static function () use ($admin): string {
+            $html = $admin->get('/admin/integrations')->body;
+            Assert::true(preg_match('#href="/admin/integrations/itflow".*?</a>#s', $html, $m) === 1, 'ITFlow card found');
+            return $m[0];
+        };
+        try {
+            $s->set('itflow_url', 'https://itflow.example');
+            $s->setSecret('itflow_api_key', 'made-up-key');
+            $s->set('itflow_enabled', '0');
+            $s->set('itflow_last_ok', '1');
+            $s->set('tickets_enabled', '1');
+            $s->set('tickets_last_ok', '1');
+            Assert::contains('</i>On</span>', $itCard(), 'tickets on, sync off: On');
+            $s->set('tickets_last_ok', '0');
+            Assert::contains('</i>Needs attention</span>', $itCard(), 'the last ticket run failed');
+            $s->set('tickets_enabled', '0');
+            Assert::contains('</i>Off</span>', $itCard(), 'a failed run of a part that is off does not count');
+            $s->set('itflow_enabled', '1');
+            Assert::contains('</i>On</span>', $itCard(), 'sync on, tickets off and stale');
+        } finally {
+            foreach ($saved as $k => $v) {
+                $s->set($k, $v);
+            }
+            $s->setSecret('itflow_api_key', $savedKey);
+        }
+        // Only for people who manage integrations, for every client.
         if ((int) $ctx->db->query("SELECT COUNT(*) FROM users WHERE username = 'integrationstech'")->fetchColumn() === 0) {
             $ctx->createUser('integrationstech', 'technician', 'Integrationstech-Pass1!');
         }
         $tech = $ctx->login('integrationstech', 'Integrationstech-Pass1!');
         Assert::status(403, $tech->get('/admin/integrations'));
         Assert::status(403, $tech->get('/admin/integrations/itflow'));
+        if ((int) $ctx->db->query("SELECT COUNT(*) FROM users WHERE username = 'integrationsscoped'")->fetchColumn() === 0) {
+            $sid = $ctx->createUser('integrationsscoped', 'admin', 'Integrationsscoped-Pass1!');
+            $ctx->db->exec("UPDATE users SET all_clients = 0 WHERE id = {$sid}");
+        }
+        $scoped = $ctx->login('integrationsscoped', 'Integrationsscoped-Pass1!');
+        Assert::status(403, $scoped->get('/admin/integrations/itflow'), 'integrations.manage without every client');
     },
 ];
