@@ -177,7 +177,9 @@ one RMM at a time.
 The ticket workflow (`Itflow\ItflowTickets`: tickets per finding, grouping, two-way status, rechecks, weekly Warnings
 ticket) and the client sync (`Itflow\ItflowSync`) talk to a PSA only through `src/Psa`: `TicketingProvider` (open,
 find by marker, notes, status, resolve, reopen, link), `ClientDirectory` (client list) and the optional `TicketBoards`
-and `ClientTags`. `capabilities()` says whether closed tickets can be reopened (otherwise a replacement is opened) and
+and `ClientTags`, and the optional `TicketDecisions` (1.68: a custom status name, and the newest technician reply
+written when a ticket was resolved, so a technician can mark findings false positive or accepted risk from the ticket).
+`capabilities()` says whether closed tickets can be reopened (otherwise a replacement is opened) and
 whether a ticket can be found again by its marker (otherwise an unclear create is opened again and may leave a
 duplicate). Errors are `PsaException` (refused one request, or stop the run). ITFlow is `Psa\ItflowProvider`, a thin
 adapter over `Itflow\ItflowClient`. One PSA is active at a time (`App::psa()`). Client links are in `psa_client_links`

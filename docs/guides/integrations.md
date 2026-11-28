@@ -72,7 +72,8 @@ What happens next:
   for a technician to decide. When a ticket is resolved or closed in ITFlow while the problem is open,
   Sentinel rechecks it: gone closes the finding; still there reopens the ticket (or opens a new one, since ITFlow
   can't reopen a closed ticket). Without a clear answer within 10 days, Sentinel stops waiting and says so on the
-  finding.
+  finding. A ticket moved to the status chosen for false positive or accept the risk, or resolved with a tagged
+  reply, marks its findings instead (step 7).
 - **Archived clients**: when a client is archived in Sentinel, each of its open tickets gets one note saying Sentinel
   no longer follows it, so nothing is left hanging silently. Resolve them in ITFlow when they are dealt with. If the
   client is restored while a problem is still open, Sentinel opens a new ticket for it.
