@@ -237,12 +237,14 @@ final class AlertController extends Controller
         $labels = ['alert_email' => __('Email alerts'), 'ui_theme' => __('Appearance'), 'timezone' => __('Time zone')];
         $changed = [];
         foreach ($values as $col => $value) {
-            $old = (string) ($me[$col] ?? ($col === 'alert_email' ? 'immediate' : ($col === 'ui_theme' ? 'dark' : '')));
-            if ($old !== $value) {
-                // Fixed column names from this code, never input.
-                App::db()->prepare("UPDATE users SET {$col} = :v WHERE id = :id")->execute(['v' => $value, 'id' => $uid]);
+            if ((string) ($me[$col] ?? ($col === 'alert_email' ? 'immediate' : ($col === 'ui_theme' ? 'dark' : ''))) !== $value) {
                 $changed[$col] = $value;
             }
+        }
+        if ($changed !== []) {
+            // One UPDATE, so the changes are saved together or not at all. Column names are the fixed keys of $values.
+            $sets = implode(', ', array_map(static fn (string $c): string => "{$c} = :{$c}", array_keys($changed)));
+            App::db()->prepare("UPDATE users SET {$sets} WHERE id = :id")->execute($changed + ['id' => $uid]);
         }
         if ($changed === []) {
             Session::flash('info', __('Nothing changed.'));

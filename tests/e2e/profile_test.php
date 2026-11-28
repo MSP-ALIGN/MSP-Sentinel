@@ -25,8 +25,14 @@ return [
             Assert::contains($want, $page);
         }
         Assert::notContains(' style="', (string) preg_replace('/<svg\b.*?<\/svg>/s', '', $page), 'no inline styles (strict CSP)');
+        // Without JavaScript every tab shows (nojs.css), so nothing is out of reach.
+        Assert::contains('<noscript><link rel="stylesheet" href="', $page);
+        Assert::contains('.tab-content > .tab-pane { display: block', (string) file_get_contents(SENTINEL_ROOT . '/public/assets/css/nojs.css'));
     },
     'profile (1.67): preferences save together, only what changed, all-or-nothing; audited' => function (TestContext $ctx): void {
+        if ((int) $ctx->db->query("SELECT COUNT(*) FROM users WHERE username = 'profiletech'")->fetchColumn() === 0) {
+            $ctx->createUser('profiletech', 'technician', 'Profiletech-Pass-01!'); // when run on its own
+        }
         $c = $ctx->login('profiletech', 'Profiletech-Pass-01!');
         $row = static fn (): array => $ctx->db->query("SELECT alert_email, ui_theme, timezone FROM users WHERE username = 'profiletech'")->fetch(PDO::FETCH_ASSOC);
         $res = $c->submit('/profile', '/profile/preferences', ['alert_email' => 'digest', 'ui_theme' => 'light', 'timezone' => 'America/New_York']);
@@ -43,9 +49,13 @@ return [
         Assert::contains('Choose a time zone from the list', $c->get('/profile')->body);
         $c->submit('/profile', '/profile/preferences', ['alert_email' => 'everything', 'ui_theme' => '"><script>', 'timezone' => '']);
         Assert::same('digest', $row()['alert_email']);
-        // Nothing changed.
+        Assert::contains('Choose dark or light.', $c->get('/profile')->body, 'the bad theme is explained');
+        // Nothing changed: nothing written, nothing audited.
+        $audits = static fn (): int => (int) $ctx->db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'user.preferences' AND username = 'profiletech'")->fetchColumn();
+        $before = $audits();
         $c->submit('/profile', '/profile/preferences', ['alert_email' => 'digest', 'ui_theme' => 'light', 'timezone' => '']);
         Assert::contains('Nothing changed.', $c->get('/profile')->body);
+        Assert::same($before, $audits(), 'no audit entry when nothing changed');
         Assert::status(400, $c->post('/profile/preferences', ['alert_email' => 'none', 'ui_theme' => 'dark', 'timezone' => '']), 'CSRF-checked');
         $c->submit('/profile', '/profile/preferences', ['alert_email' => 'immediate', 'ui_theme' => 'dark', 'timezone' => '']);
     },

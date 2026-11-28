@@ -143,7 +143,7 @@ final class SsoController extends Controller
             }
             App::audit()->log('user.sso_linked', (int) $me['id'], (string) $me['username'], 'user', (int) $me['id'], ['email' => $who['email']], $request->ip());
             // Tell the user in-app too, so a link they didn't make is noticed.
-            $db->prepare("INSERT INTO notifications (user_id, kind, severity, title, body, link, created_at) VALUES (:u, 'security', 'warn', :t, :b, '/profile', UTC_TIMESTAMP())")
+            $db->prepare("INSERT INTO notifications (user_id, kind, severity, title, body, link, created_at) VALUES (:u, 'security', 'warn', :t, :b, '/profile#security', UTC_TIMESTAMP())")
                 ->execute(['u' => (int) $me['id'], 't' => mb_substr(__('A Microsoft account was linked to your Sentinel user'), 0, 300),
                            'b' => mb_substr(__('{who} can now sign in as you. If this wasn\'t you, unlink it under My profile and tell an admin.', ['who' => $label]), 0, 2000)]);
             $limiter->clear($bucket);

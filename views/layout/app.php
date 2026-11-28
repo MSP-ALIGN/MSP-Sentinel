@@ -62,6 +62,7 @@ try {
     <link rel="icon" href="<?= e(asset('img/favicon.svg')) ?>" type="image/svg+xml">
     <link rel="stylesheet" href="<?= e(asset('vendor/adminlte/adminlte.min.css')) ?>">
     <link rel="stylesheet" href="<?= e(asset('css/theme.css')) ?>">
+    <noscript><link rel="stylesheet" href="<?= e(asset('css/nojs.css')) ?>"></noscript>
     <link rel="stylesheet" href="<?= e(asset('css/sentinel.css')) ?>">
 </head>
 <body class="layout-fixed sidebar-expand-lg bg-body-tertiary">

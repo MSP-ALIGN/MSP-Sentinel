@@ -12,6 +12,7 @@ All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` 
 - **One Save for preferences.** Change any of them and click **Save changes** once. The confirmation lists what
   changed, and nothing is saved if one value is wrong.
 - The tabs follow the address (`/profile#security`), and the page works on phones.
+- With JavaScript off, every tab's settings show one after another, on My profile and on Settings.
 
 ### 1.66.0 (2026-11-28): Not in RMM by design
 

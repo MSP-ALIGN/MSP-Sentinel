@@ -1,0 +1,6 @@
+/*
+ * Loaded only when JavaScript is off (1.67.1, from a <noscript> in the page head): tabbed pages (My profile, Settings)
+ * show every tab's content one after another, so every setting stays reachable. The tab buttons do nothing then.
+ */
+.tab-content > .tab-pane { display: block !important; opacity: 1 !important; margin-bottom: 1rem; }
+[data-hash-tabs] { display: none !important; }
