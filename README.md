@@ -126,8 +126,8 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
   technician moves a Sentinel ticket to that status, Sentinel marks every open finding on the ticket, adds a note
   and resolves the ticket.
 - **Or resolve with a tag.** Optionally, a ticket resolved with a reply that starts with `False positive:` or
-  `Accept risk:` works the same way, and the rest of the reply becomes the reason. Only replies written by ITFlow
-  users count, never a client's emailed reply. Without a tag, a resolved ticket is checked again, as before.
+  `Accept risk:` works the same way, and the rest of the reply becomes the reason. Only the reply written when the
+  ticket is resolved counts, and only one by an ITFlow user, never a client's emailed reply. Without a tag, a resolved ticket is checked again, as before.
 - **Recorded honestly.** The finding's history and the audit log say which ticket and status decided it ("Marked
   false positive from ITFlow ticket TCK-1234 (status: False positive)"). Undo it in Sentinel at any time.
 - Both are off until you fill them in. ITFlow can't list its statuses, so type the name as it is in ITFlow.

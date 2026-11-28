@@ -394,22 +394,48 @@ final class ItflowClient
         return mb_substr(trim((string) preg_replace('/[^\P{C}]/u', '', is_string($t['ticket_status_name'] ?? null) ? $t['ticket_status_name'] : '')), 0, 200);
     }
 
+    /** Seconds a resolving reply may be written before ITFlow records the ticket as resolved (same request). */
+    private const REPLY_GRACE = 120;
+
     /**
-     * The newest reply a technician wrote on a ticket (Internal or Public), as plain text, or '' when there is none
-     * (1.68). Client replies (from the client's email) are never returned: anyone who can email the help desk writes
-     * those, so they must never decide anything in Sentinel.
+     * The newest reply a technician wrote on a resolved or closed ticket since it was resolved (1.68), as plain text,
+     * or '' when there is none.
+     *
+     * - Only Internal and Public replies count. Client replies (from the client's email) are never returned: anyone who
+     *   can email the help desk writes those, so they must never decide anything in Sentinel.
+     * - Only replies written when the ticket was resolved (from REPLY_GRACE seconds before ticket_resolved_at, or
+     *   ticket_closed_at when it was closed straight away) count. An older note, such as "False positive: checking
+     *   with the vendor" written while the ticket was open, or one of Sentinel's own notes posted before the
+     *   technician resolved it, never decides a later resolve (1.68 review).
+     * - The newest is the highest ticket_reply_id: ITFlow lists them oldest first, but the order is not relied on.
      *
      * Untrusted: the text is ITFlow's HTML with the tags stripped and entities decoded; the caller only compares its
      * start and stores the rest as a note (escaped wherever it is shown).
      */
     public function latestStaffReply(int $ticketId): string
     {
+        if ($this->lastTicket === null || $this->lastTicket[0] !== $ticketId) {
+            $this->ticketStatus($ticketId);
+        }
+        $t = $this->lastTicket[1] ?? null;
+        $stamp = static fn (mixed $v): ?int => is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $v) === 1 && !str_starts_with($v, '0000')
+            ? (int) strtotime($v . ' UTC') : null;
+        $since = is_array($t) ? ($stamp($t['ticket_resolved_at'] ?? null) ?? $stamp($t['ticket_closed_at'] ?? null)) : null;
+        if ($since === null) {
+            return ''; // not resolved (or ITFlow doesn't say when): nothing can be a resolving reply
+        }
         $newest = '';
+        $newestId = -1;
         for ($page = 0; $page < self::MARKER_PAGES; $page++) {
             $rows = $this->read('/api/v1/ticket_replies/read.php', ['ticket_id' => $ticketId, 'limit' => self::PAGE, 'offset' => $page * self::PAGE]);
             foreach ($rows as $r) {
-                if (is_array($r) && in_array($r['ticket_reply_type'] ?? '', ['Internal', 'Public'], true) && is_string($r['ticket_reply'] ?? null)) {
-                    $newest = $r['ticket_reply']; // oldest first: the last one wins
+                if (!is_array($r) || !in_array($r['ticket_reply_type'] ?? '', ['Internal', 'Public'], true) || !is_string($r['ticket_reply'] ?? null)) {
+                    continue;
+                }
+                $at = $stamp($r['ticket_reply_created_at'] ?? null);
+                $id = (int) ($r['ticket_reply_id'] ?? 0);
+                if ($at !== null && $at >= $since - self::REPLY_GRACE && $id > $newestId) {
+                    [$newest, $newestId] = [$r['ticket_reply'], $id];
                 }
             }
             if (count($rows) < self::PAGE) {

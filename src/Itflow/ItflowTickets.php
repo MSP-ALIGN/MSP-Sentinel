@@ -444,6 +444,11 @@ final class ItflowTickets
                 }
                 return;
             case 'awaiting_check':
+                // A tagged reply written after the close still decides (1.68 review), instead of waiting for a recheck.
+                if (!$fixedInSentinel && $status !== 'open' && ($decision = $this->ticketDecision($ticket, $status)) !== null) {
+                    $this->applyDecision($r, $group, $open, $status, $decision);
+                    return;
+                }
                 if ($fixedInSentinel) {
                     if ($status === 'resolved') {
                         $this->fixedNoteOnce($r, $group);
@@ -495,8 +500,11 @@ final class ItflowTickets
         }
     }
 
-    /** Tag at the start of a technician's resolving reply (1.68): "False positive: why" or "Accept risk: why". */
-    private const DECISION_TAG = '/^\s*(false[\s-]*positive|accept(?:ed)?[\s-]*(?:the[\s-]*)?risk|risk[\s-]*accepted)\s*[:\x{2013}\x{2014}-]\s*(.*)$/isu';
+    /**
+     * Tag at the start of a technician's resolving reply (1.68): "False positive: why" or "Accept risk: why", or the same
+     * with a spaced dash ("False positive - why"). A dash without spaces never counts ("False positive-rate ...").
+     */
+    private const DECISION_TAG = '/^\s*(false[\s-]*positive|accept(?:ed)?[\s-]*(?:the[\s-]*)?risk|risk[\s-]*accepted)(?:\s*:|\s+[\x{2013}\x{2014}-]\s)\s*(.*)$/isu';
 
     /**
      * A decision made in ITFlow for a ticket (1.68), or null:
@@ -581,6 +589,9 @@ final class ItflowTickets
                 error_log('[msp-sentinel] finding.triaged event failed: ' . $ex->getMessage());
             }
         }
+        if ($marked === []) {
+            return; // every target was resolved or decided meanwhile: the usual steps tell and resolve the ticket
+        }
         $this->n['decided'] += count($marked);
         if ($status !== 'closed') {
             $names = implode('', array_map(static fn (array $g): string => '<li>' . self::h($g['target']) . '</li>', array_slice($marked, 0, 100)));
@@ -639,7 +650,9 @@ final class ItflowTickets
             }
             $html = $isOpen
                 ? '<p><strong>Seen again on ' . self::h($g['target']) . '.</strong></p>' . $this->evidenceHtml($g)
-                : '<p><strong>' . self::h($g['target']) . ':</strong> ' . match ((string) $g['f_status']) {
+                // Every Sentinel note starts with fixed text, never a target name (1.68.1 review): a device named
+                // "False-positive" must not be read back as a technician's decision tag.
+                : '<p><strong>Target ' . self::h($g['target']) . ':</strong> ' . match ((string) $g['f_status']) {
                     'resolved' => self::notFixed($g) ? self::notFixedText($g) : 'verified fixed by Sentinel (no longer seen since ' . self::h($g['f_resolved_at']) . ' UTC).',
                     'accepted' => 'marked as an accepted risk in Sentinel.' . ((string) $g['triage_note'] !== '' ? ' Reason: ' . self::h($g['triage_note']) : ''),
                     'false_positive' => 'marked as a false positive in Sentinel.' . ((string) $g['triage_note'] !== '' ? ' Reason: ' . self::h($g['triage_note']) : ''),

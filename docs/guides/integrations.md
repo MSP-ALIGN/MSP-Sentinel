@@ -47,7 +47,8 @@ Keeps Sentinel's clients in step with ITFlow and puts security work on the ITFlo
    finding on the ticket as a false positive or an accepted risk, adds a note and resolves the ticket. Tick **Also
    when a ticket is resolved with a reply that starts with "False positive:" or "Accept risk:"** to let a resolving
    reply decide too; the rest of the reply becomes the reason. Only replies written by ITFlow users count, never a
-   client's emailed reply, and only the newest reply is read. Resolving replaces a custom status in ITFlow, so a
+   client's emailed reply, and only the newest one written when the ticket was resolved (an older note such as "False
+   positive: checking with the vendor" never decides a later resolve). The tag needs a colon or a spaced dash. Resolving replaces a custom status in ITFlow, so a
    ticket resolved without a tag is checked again as before. The finding's history and the audit log name the ticket
    and status; reopen the finding in Sentinel to undo it.
 8. **Leave one client out**: on the client's **Edit** page, tick **Don't sync with ITFlow**. The sync then never

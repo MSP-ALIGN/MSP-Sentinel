@@ -62,7 +62,7 @@ $eventLabels = [
                     <?php if ((int) $finding['reopened_count'] > 0): ?><dt class="col-sm-4"><?= e(__('Reopened')) ?></dt><dd class="col-sm-8"><?= e(__('{n} time(s)', ['n' => $finding['reopened_count']])) ?></dd><?php endif; ?>
                     <?php if ($finding['triage_note'] !== null): ?>
                     <dt class="col-sm-4"><?= e(__('Last triage note')) ?></dt>
-                    <dd class="col-sm-8 text-pre-line"><?= e($finding['triage_note']) ?><div class="text-body-secondary"><?= e(__('{user}, {date}', ['user' => $finding['triaged_by_username'] ?? ($finding['triaged_by'] === null ? __('automatic') : '?'), 'date' => when($finding['triaged_at'])])) ?></div></dd>
+                    <dd class="col-sm-8 text-pre-line"><?= e($finding['triage_note']) ?><div class="text-body-secondary"><?= e(__('{user}, {date}', ['user' => $finding['triaged_by_username'] ?? ($finding['triaged_by'] === null ? (str_contains((string) $finding['triage_note'], 'from ITFlow ticket') ? __('ITFlow') : __('automatic')) : '?'), 'date' => when($finding['triaged_at'])])) ?></div></dd>
                     <?php endif; ?>
                 </dl>
             </div>

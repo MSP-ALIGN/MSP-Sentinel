@@ -69,11 +69,13 @@ final class ItflowProvider implements TicketingProvider, TicketBoards, ClientDir
         return $this->client->ticketStatusName(self::id($ticketId));
     }
 
+    /** {@inheritDoc} Only replies written since the ticket was resolved, never a client's (ItflowClient::latestStaffReply). */
     public function latestStaffReply(int|string $ticketId): string
     {
         return $this->client->latestStaffReply(self::id($ticketId));
     }
 
+    /** {@inheritDoc} */
     public function resolveTicket(int|string $clientId, int|string $ticketId): void
     {
         $this->client->resolveTicket(self::id($clientId), self::id($ticketId));

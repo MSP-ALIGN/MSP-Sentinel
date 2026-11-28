@@ -148,7 +148,7 @@ if ($sub === '/api/v1/ticket_replies/create.php' && $_SERVER['REQUEST_METHOD'] =
     if ($state['tickets'][$i]['status'] === 'closed') {
         $refuse('That ticket is closed');
     }
-    $state['replies'][] = $body;
+    $state['replies'][] = $body + ['created_at' => gmdate('Y-m-d H:i:s')];
     $save();
     echo json_encode(['success' => 'True', 'count' => '1', 'data' => [['insert_id' => count($state['replies'])]]]);
     exit;
@@ -160,7 +160,7 @@ if ($sub === '/api/v1/tickets/read.php') {
         // A custom status (1.68): tests set "status_name" on an open ticket, as a tech moving it to "False positive".
         'ticket_status' => $t['status'] === 'open' && isset($t['status_name']) ? 9 : (['open' => 2, 'resolved' => 4, 'closed' => 5][$t['status']] ?? 2),
         'ticket_status_name' => $t['status'] === 'open' ? ($t['status_name'] ?? 'Open') : ucfirst((string) $t['status']),
-        'ticket_resolved_at' => in_array($t['status'], ['resolved', 'closed'], true) ? '2026-11-20 10:00:00' : null,
+        'ticket_resolved_at' => in_array($t['status'], ['resolved', 'closed'], true) ? ($t['resolved_at'] ?? '2026-11-20 10:00:00') : null,
         'ticket_closed_at' => $t['status'] === 'closed' ? '2026-11-20 11:00:00' : null];
     if (isset($_GET['ticket_id'])) {
         $i = $find((int) $_GET['ticket_id']);
@@ -181,7 +181,7 @@ if ($sub === '/api/v1/ticket_replies/read.php') {
     foreach ($state['replies'] as $n => $rp) {
         if ((int) ($rp['ticket_id'] ?? 0) === (int) ($_GET['ticket_id'] ?? -1)) {
             $rows[] = ['ticket_reply_id' => $n + 1, 'ticket_reply' => (string) ($rp['ticket_reply'] ?? ''), 'ticket_reply_type' => (string) ($rp['ticket_reply_type'] ?? 'Internal'),
-                'ticket_reply_created_at' => '2026-11-20 10:00:00', 'ticket_reply_ticket_id' => (int) $rp['ticket_id']];
+                'ticket_reply_created_at' => (string) ($rp['created_at'] ?? '2026-11-20 10:00:00'), 'ticket_reply_ticket_id' => (int) $rp['ticket_id']];
         }
     }
     $rows = array_slice($rows, max(0, (int) ($_GET['offset'] ?? 0)), max(1, (int) ($_GET['limit'] ?? 50)));
@@ -208,6 +208,9 @@ if (in_array($sub, ['/api/v1/tickets/resolve.php', '/api/v1/tickets/reopen.php']
     }
     $state['tickets'][$i]['status'] = $sub === '/api/v1/tickets/resolve.php' ? 'resolved' : 'open';
     unset($state['tickets'][$i]['status_name']); // resolving replaces a custom status, as in ITFlow
+    if ($sub === '/api/v1/tickets/resolve.php') {
+        $state['tickets'][$i]['resolved_at'] = gmdate('Y-m-d H:i:s');
+    }
     $state['log'][] = basename($sub, '.php') . ':' . $state['tickets'][$i]['id'];
     $save();
     echo json_encode(['success' => 'True', 'count' => 1]);

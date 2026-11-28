@@ -16,6 +16,9 @@ interface TicketDecisions
     /** The name of the ticket's custom status, or '' for the PSA's own statuses (new, open, resolved, closed ...). */
     public function ticketStatusName(int|string $ticketId): string;
 
-    /** The newest reply a technician wrote on the ticket, as plain text ('' when none). Never a client's reply. */
+    /**
+     * The newest reply a technician wrote on a resolved or closed ticket since it was resolved, as plain text ('' when
+     * none). Never a client's reply, and never one written before the ticket was resolved.
+     */
     public function latestStaffReply(int|string $ticketId): string;
 }

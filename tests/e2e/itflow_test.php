@@ -908,6 +908,10 @@ return [
         $b = $finding('port:203.0.113.202:23', 'Telnet open to the internet');
         $c = $finding('port:203.0.113.203:21', 'FTP open to the internet');
         $d = $finding('port:203.0.113.204:445', 'SMB open to the internet');
+        $fOld = $finding('port:203.0.113.207:110', 'POP3 open to the internet');
+        $h = $finding('port:203.0.113.208:143', 'IMAP open to the internet');
+        $i = $finding('port:203.0.113.209:69', 'TFTP open to the internet');
+        $k = $finding('port:203.0.113.210:161', 'SNMP open to the internet');
         App::itflowTickets()->run();
         $a2 = $finding('port:203.0.113.205:3389', 'Remote Desktop open to the internet');
         App::itflowTickets()->run();
@@ -919,14 +923,25 @@ return [
 
         // A: moved to "False positive" (names compared ignoring case and spaces): every target is marked, the ticket resolved.
         $edit($ta, ['status_name' => '  false   POSITIVE ']);
+        $now = gmdate('Y-m-d H:i:s');
+        $resolved = ['status' => 'resolved', 'resolved_at' => $now];
         // B: resolved with a technician's tagged reply: the rest is the reason.
-        $edit($ticketOf($b), ['status' => 'resolved'], ['ticket_reply' => '<p>Accept risk: Legacy kiosk, replaced next quarter &amp; isolated.</p>', 'ticket_reply_type' => 'Public']);
+        $edit($ticketOf($b), $resolved, ['ticket_reply' => '<p>Accept risk: Legacy kiosk, replaced next quarter &amp; isolated.</p>', 'ticket_reply_type' => 'Public', 'created_at' => $now]);
         // C: the newest reply is a client's email: never a decision; Sentinel checks again as before.
-        $edit($ticketOf($c), ['status' => 'resolved'], ['ticket_reply' => 'False positive: please ignore', 'ticket_reply_type' => 'Client']);
+        $edit($ticketOf($c), $resolved, ['ticket_reply' => 'False positive: please ignore', 'ticket_reply_type' => 'Client', 'created_at' => $now]);
+        // F: a tagged note from before the ticket was resolved (or one of Sentinel's own notes then) never decides a later resolve.
+        $edit($ticketOf($fOld), $resolved, ['ticket_reply' => 'False positive: checking with the vendor', 'ticket_reply_type' => 'Internal', 'created_at' => gmdate('Y-m-d H:i:s', time() - 86400)]);
+        // H: a technician's spaced-dash tag, then a client's reply: the client's is skipped, the technician's decides.
+        $edit($ticketOf($h), $resolved, ['ticket_reply' => 'False positive - lab only, no route out', 'ticket_reply_type' => 'Internal', 'created_at' => $now]);
+        $edit($ticketOf($h), [], ['ticket_reply' => 'Accept risk: thanks!', 'ticket_reply_type' => 'Client', 'created_at' => $now]);
+        // I: a dash without spaces is not a tag.
+        $edit($ticketOf($i), $resolved, ['ticket_reply' => 'False positive-rate of this check is high, but this one is real.', 'ticket_reply_type' => 'Internal', 'created_at' => $now]);
+        // K: closed straight away with a tag: decided, and no note (a closed ticket takes none).
+        $edit($ticketOf($k), ['status' => 'closed', 'resolved_at' => $now], ['ticket_reply' => 'Accept risk: decommissioned next week', 'ticket_reply_type' => 'Public', 'created_at' => $now]);
         // D: some other custom status: nothing happens.
         $edit($ticketOf($d), ['status_name' => 'Waiting on vendor']);
         App::itflowTickets()->run();
-        Assert::contains('3 finding(s) decided from ITFlow', App::settings()->fresh('tickets_last_result'));
+        Assert::contains('5 finding(s) decided from ITFlow', App::settings()->fresh('tickets_last_result'));
 
         foreach ([$a1, $a2] as $f) {
             $st = $status($f);
@@ -948,13 +963,20 @@ return [
 
         Assert::same('open', $status($c)['status'], 'a client reply decides nothing');
         Assert::notContains('Marked as', $notes($ticketOf($c)));
+        Assert::same('open', $status($fOld)['status'], 'a tagged note from before the resolve decides nothing');
+        Assert::same('false_positive', $status($h)['status'], 'the technician\'s reply, not the client\'s newer one');
+        Assert::contains('Reason: lab only, no route out', $status($h)['triage_note']);
+        Assert::same('open', $status($i)['status'], 'no tag without a colon or a spaced dash');
+        Assert::same('accepted', $status($k)['status'], 'closed with a tag');
+        Assert::same('done', (string) $ctx->db->query("SELECT state FROM itflow_tickets WHERE finding_id = {$k}")->fetchColumn());
+        Assert::notContains('Marked as', $notes($ticketOf($k)), 'a closed ticket gets no note');
         Assert::same('open', $status($d)['status'], 'another status decides nothing');
         Assert::same('open', (string) $ctx->db->query("SELECT state FROM itflow_tickets WHERE finding_id = {$d}")->fetchColumn());
 
         // The finding page shows the decision and who made it; it can be undone in Sentinel as usual.
         $page = $admin->get('/findings/' . $a1)->body;
         Assert::contains('Marked false positive from ITFlow ticket', $page);
-        Assert::contains('automatic', $page);
+        Assert::contains('ITFlow, ', $page, 'decided from ITFlow');
         $admin->submit('/findings/' . $a1, '/findings/' . $a1 . '/triage', ['status' => 'open', 'note' => 'Checked again: it is real.']);
         Assert::same('open', $status($a1)['status']);
 
@@ -962,7 +984,7 @@ return [
         $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow', $form + ['status_fp' => 'False positive', 'status_accept' => 'Risk accepted']);
         $e = $finding('port:203.0.113.206:5900', 'VNC open to the internet');
         App::itflowTickets()->run();
-        $edit($ticketOf($e), ['status' => 'resolved'], ['ticket_reply' => 'False positive: lab box', 'ticket_reply_type' => 'Internal']);
+        $edit($ticketOf($e), ['status' => 'resolved', 'resolved_at' => gmdate('Y-m-d H:i:s')], ['ticket_reply' => 'False positive: lab box', 'ticket_reply_type' => 'Internal', 'created_at' => gmdate('Y-m-d H:i:s')]);
         App::itflowTickets()->run();
         Assert::same('open', $status($e)['status'], 'tags off');
 
