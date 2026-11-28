@@ -377,6 +377,7 @@ return [
             'date' => '2026-11-28',
             'items' => [
                 'My profile has a header and three tabs (Account, Sign-in & security, Preferences); email alerts, appearance and time zone save together with one button.',
+                'Integrations shows one card per integration with its status; click a card for its settings page.',
             ],
         ],
         [

@@ -119,7 +119,7 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
-### 1.67.0 (2026-11-28): A tidier My profile
+### 1.67.0 (2026-11-28): A tidier My profile and Integrations page
 
 - **My profile is organized.** A header shows your initials, name, role, clients, two-factor status and Microsoft
   link. Side tabs split the rest:
@@ -130,6 +130,11 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
   changed, and nothing is saved if one value is wrong.
 - The tabs follow the address (`/profile#security`), and the page works on phones.
 - With JavaScript off, every tab's settings show one after another, on My profile and on Settings.
+- **Integrations as cards.** Administration → Integrations shows one card per integration: ITFlow, NinjaOne, MSP
+  Align, Breach monitoring and Sign in with Microsoft. Each card shows a status (On, Off, Needs attention or Not set
+  up) and a key fact, such as the clients synced, the users linked or the last check.
+- **A settings page per integration.** Click a card to open that integration's own page
+  (`/admin/integrations/itflow`, ...), with a link back to all integrations.
 
 ### 1.66.0 (2026-11-28): Not in RMM by design
 

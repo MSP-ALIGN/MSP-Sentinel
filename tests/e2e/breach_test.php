@@ -51,14 +51,14 @@ return [
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
         @unlink(dirname($ctx->feedsLog) . '/xon-mode.txt');
         $brData($ctx, $brAll);
-        $admin->submit('/admin/integrations', '/admin/integrations/breach', ['api_key' => 'not a key!', 'enabled' => '1']);
-        Assert::contains('look like an XposedOrNot API key', $admin->get('/admin/integrations')->body);
-        $admin->submit('/admin/integrations', '/admin/integrations/breach', ['api_key' => $brKey, 'enabled' => '1']);
-        $page = $admin->get('/admin/integrations')->body;
+        $admin->submit('/admin/integrations/breach', '/admin/integrations/breach', ['api_key' => 'not a key!', 'enabled' => '1']);
+        Assert::contains('look like an XposedOrNot API key', $admin->get('/admin/integrations/breach')->body);
+        $admin->submit('/admin/integrations/breach', '/admin/integrations/breach', ['api_key' => $brKey, 'enabled' => '1']);
+        $page = $admin->get('/admin/integrations/breach')->body;
         Assert::notContains($brKey, $page, 'the key is never shown');
         Assert::notContains($brKey, json_encode($ctx->db->query("SELECT * FROM settings")->fetchAll()), 'stored encrypted');
-        $admin->submit('/admin/integrations', '/admin/integrations/breach/check', []);
-        $page = $admin->get('/admin/integrations')->body;
+        $admin->submit('/admin/integrations/breach', '/admin/integrations/breach/check', []);
+        $page = $admin->get('/admin/integrations/breach')->body;
         Assert::contains('breached address(es)', $page);
         Assert::contains('branch.example, unrelated.example', $page, 'verified domains in no register are listed, and ignored');
         $alice = $finding($ctx, $cid, 'alice@breachco.example');
@@ -81,8 +81,8 @@ return [
         $id = App::reportService()->generate(App::clients()->find($cid), 'technical', gmdate('Y-m-d'), gmdate('Y-m-d'), null, 'Test');
         Assert::contains('multi-factor sign-in', (string) $ctx->db->query("SELECT html FROM reports WHERE id = {$id}")->fetchColumn(), 'guidance in reports');
         // Check now at most once an hour; viewers and technicians can't change it.
-        $admin->submit('/admin/integrations', '/admin/integrations/breach/check', []);
-        Assert::contains('less than an hour ago', $admin->get('/admin/integrations')->body);
+        $admin->submit('/admin/integrations/breach', '/admin/integrations/breach/check', []);
+        Assert::contains('less than an hour ago', $admin->get('/admin/integrations/breach')->body);
         if ((int) $ctx->db->query("SELECT COUNT(*) FROM users WHERE username = 'brview'")->fetchColumn() === 0) {
             $ctx->createUser('brview', 'technician', 'Brview-Pass-0001!');
         }

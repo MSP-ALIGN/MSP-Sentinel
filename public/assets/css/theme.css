@@ -464,3 +464,11 @@ a.kpi:hover { background: rgba(var(--st-ember-rgb), .07); }
   .profile-rows .list-group-item { grid-template-columns: 1fr; }
   .profile-rows .pr-action, .profile-rows .pr-detail { justify-self: start; grid-column: auto; }
 }
+
+/* Integrations overview (1.67): one clickable card per integration. */
+.integration-card { color: inherit; text-decoration: none; transition: border-color .15s ease, transform .15s ease; }
+.integration-card:hover, .integration-card:focus-visible { border-color: var(--bs-primary); transform: translateY(-1px); }
+.integration-card .card-footer { color: var(--bs-primary); }
+.integration-icon { display: inline-flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; border-radius: .5rem;
+  background: color-mix(in srgb, var(--bs-primary) 16%, transparent); color: var(--bs-primary); font-size: 1.1rem; }
+@media (prefers-reduced-motion: reduce) { .integration-card { transition: none; } .integration-card:hover { transform: none; } }

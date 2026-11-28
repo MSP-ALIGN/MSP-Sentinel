@@ -32,21 +32,21 @@ return [
     },
     'MSP Align: admins connect it; the key is encrypted, never shown, and its permissions are checked' => function (TestContext $ctx) use ($alignBase, $goodKey): void {
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
-        Assert::contains('id="mspalign"', $admin->get('/admin/integrations')->body);
-        $admin->submit('/admin/integrations', '/admin/integrations/mspalign', ['url' => 'ftp://align.example', 'api_key' => $goodKey, 'enabled' => '1']);
-        Assert::contains('must be an https:// address', $admin->get('/admin/integrations')->body);
-        $admin->submit('/admin/integrations', '/admin/integrations/mspalign', ['url' => $alignBase($ctx), 'api_key' => 'not-a-key', 'enabled' => '1']);
-        Assert::contains('That is not an MSP Align API key', $admin->get('/admin/integrations')->body);
+        Assert::contains('id="mspalign"', $admin->get('/admin/integrations/mspalign')->body);
+        $admin->submit('/admin/integrations/mspalign', '/admin/integrations/mspalign', ['url' => 'ftp://align.example', 'api_key' => $goodKey, 'enabled' => '1']);
+        Assert::contains('must be an https:// address', $admin->get('/admin/integrations/mspalign')->body);
+        $admin->submit('/admin/integrations/mspalign', '/admin/integrations/mspalign', ['url' => $alignBase($ctx), 'api_key' => 'not-a-key', 'enabled' => '1']);
+        Assert::contains('That is not an MSP Align API key', $admin->get('/admin/integrations/mspalign')->body);
         // A key with only clients:read: the test says what's missing.
-        $admin->submit('/admin/integrations', '/admin/integrations/mspalign', ['url' => $alignBase($ctx) . '/api/v1', 'api_key' => 'msa_NOSCOPE1_' . str_repeat('b', 32), 'enabled' => '1']);
+        $admin->submit('/admin/integrations/mspalign', '/admin/integrations/mspalign', ['url' => $alignBase($ctx) . '/api/v1', 'api_key' => 'msa_NOSCOPE1_' . str_repeat('b', 32), 'enabled' => '1']);
         Assert::same($alignBase($ctx), App::settings()->fresh('mspalign_url'), 'a pasted API address becomes the app address');
-        $admin->submit('/admin/integrations', '/admin/integrations/mspalign/test', []);
-        Assert::contains('missing compliance:read', $admin->get('/admin/integrations')->body);
-        $admin->submit('/admin/integrations', '/admin/integrations/mspalign', ['url' => $alignBase($ctx), 'api_key' => $goodKey, 'enabled' => '1']);
+        $admin->submit('/admin/integrations/mspalign', '/admin/integrations/mspalign/test', []);
+        Assert::contains('missing compliance:read', $admin->get('/admin/integrations/mspalign')->body);
+        $admin->submit('/admin/integrations/mspalign', '/admin/integrations/mspalign', ['url' => $alignBase($ctx), 'api_key' => $goodKey, 'enabled' => '1']);
         $raw = (string) $ctx->db->query("SELECT value FROM settings WHERE name = 'mspalign_api_key'")->fetchColumn();
         Assert::true($raw !== '' && !str_contains($raw, $goodKey), 'key stored encrypted');
-        $admin->submit('/admin/integrations', '/admin/integrations/mspalign/test', []);
-        $page = $admin->get('/admin/integrations')->body;
+        $admin->submit('/admin/integrations/mspalign', '/admin/integrations/mspalign/test', []);
+        $page = $admin->get('/admin/integrations/mspalign')->body;
         Assert::contains('Connected to MSP Align 2.41.0 as &quot;MSP Sentinel&quot;; the key can see 5 client(s)', $page);
         Assert::notContains($goodKey, $page, 'key never shown');
         Assert::notContains($goodKey, implode("\n", $ctx->db->query('SELECT details FROM audit_log')->fetchAll(PDO::FETCH_COLUMN)), 'key never audited');
@@ -111,6 +111,6 @@ return [
         Assert::contains('Unlinked from MSP Align', $ctx->clientSection($admin, $cid, 'compliance'));
         Assert::same(0, (int) $ctx->db->query("SELECT COUNT(*) FROM align_cache WHERE client_id = {$cid}")->fetchColumn(), 'cache cleared');
         // Turn it off again for the other tests.
-        $admin->submit('/admin/integrations', '/admin/integrations/mspalign', ['url' => '', 'clear_key' => '1', 'enabled' => '0']);
+        $admin->submit('/admin/integrations/mspalign', '/admin/integrations/mspalign', ['url' => '', 'clear_key' => '1', 'enabled' => '0']);
     },
 ];

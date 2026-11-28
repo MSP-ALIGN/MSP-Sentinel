@@ -193,6 +193,10 @@ $router->add('POST', '/admin/roles/{id}/delete', [\Sentinel\Controllers\RoleCont
 $router->add('GET', '/admin', [AdminController::class, 'index'], $anyAdmin);
 $router->add('GET', '/admin/audit', [AdminController::class, 'auditLog'], ['perm' => 'audit.view', 'all_clients' => true]);
 $router->add('GET', '/admin/integrations', [IntegrationsController::class, 'index'], ['perm' => 'integrations.manage', 'all_clients' => true]);
+// 1.67: each integration has its own settings page, opened from its card on the overview.
+foreach (array_merge(['itflow', 'mspalign', 'breach', 'sso'], array_keys(\Sentinel\Inventory\Sources::types())) as $integration) {
+    $router->add('GET', '/admin/integrations/' . $integration, [IntegrationsController::class, 'show'], ['perm' => 'integrations.manage', 'all_clients' => true]);
+}
 // Inventory sources (1.52): one save and test route per registered source, e.g. /admin/integrations/ninjaone.
 foreach (array_keys(\Sentinel\Inventory\Sources::types()) as $sourceName) {
     $router->add('POST', '/admin/integrations/' . $sourceName, [IntegrationsController::class, 'saveInventory'], ['perm' => 'integrations.manage', 'all_clients' => true]);
