@@ -421,7 +421,9 @@ final class Runner
             if (is_array($creds)) {
                 $read = 0;
                 foreach ($found as $ip => $h) {
-                    if (($h['scanned'] ?? false) !== true || $read >= self::SNMP_MAX_DEVICES || $shouldStop()) {
+                    // Only the devices listed for the site (signed): the credentials never go to any other host.
+                    if (($h['scanned'] ?? false) !== true || $read >= self::SNMP_MAX_DEVICES || $shouldStop()
+                        || !\Sentinel\Agent\InternalRanges::allWithin([(string) $ip], $job['snmp_targets'] ?? [])) {
                         continue;
                     }
                     $read++;

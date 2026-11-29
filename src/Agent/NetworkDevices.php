@@ -81,8 +81,11 @@ final class NetworkDevices
                 $model = $descr;
         }
         $ticks = isset($v['uptime']) && ctype_digit((string) $v['uptime']) ? (int) $v['uptime'] : null;
+        // SNMPv3's engine time (seconds since the last boot, 31 bits) is preferred: sysUpTime wraps after about 497 days.
+        $uptime = isset($v['engine_time']) && ctype_digit((string) $v['engine_time']) && strlen((string) $v['engine_time']) <= 10 ? (int) $v['engine_time']
+            : ($ticks === null ? null : intdiv($ticks, 100));
         return ['vendor' => $vendor, 'model' => self::clean($model, 100), 'firmware' => self::clean($firmware, 100),
-            'uptime_s' => $ticks === null ? null : intdiv($ticks, 100), 'name' => self::clean($v['name'] ?? '', 100), 'descr' => $descr, 'object_id' => $oid,
+            'uptime_s' => $uptime, 'name' => self::clean($v['name'] ?? '', 100), 'descr' => $descr, 'object_id' => $oid,
             'version' => $version === '3' ? '3' : '2c'];
     }
 

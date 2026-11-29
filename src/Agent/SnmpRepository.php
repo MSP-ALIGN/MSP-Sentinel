@@ -22,6 +22,10 @@ final class SnmpRepository
     public const AUTH = ['SHA' => 'SHA-1', 'SHA256' => 'SHA-256'];
     /** SNMPv3 privacy protocols offered. */
     public const PRIV = ['AES' => 'AES-128', 'NONE' => 'None'];
+    /** The first agent version that keeps SNMP credentials (older ones ignore the box). */
+    public const AGENT_SINCE = '1.71.0';
+    /** Device addresses or ranges per site at most. */
+    public const MAX_TARGETS = 64;
 
     public function __construct(private readonly PDO $db)
     {
@@ -42,20 +46,27 @@ final class SnmpRepository
      *
      * @return list<string>
      */
-    public function saveSettings(int $siteId, int $clientId, string $version, string $username, string $auth, string $priv, int $userId): array
+    public function saveSettings(int $siteId, int $clientId, string $version, string $username, string $auth, string $priv, string $targets, int $userId): array
     {
         $old = $this->find($siteId);
         if ($old === null) {
-            $this->db->prepare("INSERT INTO site_snmp (site_id, client_id, version, username, auth, priv, updated_by, updated_at) VALUES (:s, :c, :v, :u, :a, :p, :by, UTC_TIMESTAMP())")
-                ->execute(['s' => $siteId, 'c' => $clientId, 'v' => $version, 'u' => $username, 'a' => $auth, 'p' => $priv, 'by' => $userId]);
-            return ['version', 'username', 'auth', 'priv'];
+            $this->db->prepare("INSERT INTO site_snmp (site_id, client_id, version, username, targets, auth, priv, updated_by, updated_at) VALUES (:s, :c, :v, :u, :t, :a, :p, :by, UTC_TIMESTAMP())")
+                ->execute(['s' => $siteId, 'c' => $clientId, 'v' => $version, 'u' => $username, 't' => $targets, 'a' => $auth, 'p' => $priv, 'by' => $userId]);
+            return ['version', 'username', 'targets', 'auth', 'priv'];
         }
-        $changed = array_keys(array_filter(['version' => $version, 'username' => $username, 'auth' => $auth, 'priv' => $priv], static fn ($v, $k): bool => (string) $old[$k] !== $v, ARRAY_FILTER_USE_BOTH));
+        $changed = array_keys(array_filter(['version' => $version, 'username' => $username, 'targets' => $targets, 'auth' => $auth, 'priv' => $priv],
+            static fn ($v, $k): bool => (string) $old[$k] !== $v, ARRAY_FILTER_USE_BOTH));
         if ($changed !== []) {
-            $this->db->prepare('UPDATE site_snmp SET version = :v, username = :u, auth = :a, priv = :p, updated_by = :by, updated_at = UTC_TIMESTAMP() WHERE site_id = :s')
-                ->execute(['s' => $siteId, 'v' => $version, 'u' => $username, 'a' => $auth, 'p' => $priv, 'by' => $userId]);
+            $this->db->prepare('UPDATE site_snmp SET version = :v, username = :u, targets = :t, auth = :a, priv = :p, updated_by = :by, updated_at = UTC_TIMESTAMP() WHERE site_id = :s')
+                ->execute(['s' => $siteId, 'v' => $version, 'u' => $username, 't' => $targets, 'a' => $auth, 'p' => $priv, 'by' => $userId]);
         }
         return $changed;
+    }
+
+    /** The device addresses to read (canonical CIDRs, one per line), or [] when none are set. @return list<string> */
+    public static function targets(?array $row): array
+    {
+        return $row === null ? [] : array_values(array_filter(explode("\n", (string) ($row['targets'] ?? '')), static fn (string $l): bool => $l !== ''));
     }
 
     /** Turn SNMP reads off for a site (the agent is told to delete what it holds). */

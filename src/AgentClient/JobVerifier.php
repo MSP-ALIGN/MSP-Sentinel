@@ -213,7 +213,22 @@ final class JobVerifier
         }
         // 1.71: read devices over SNMP with the held credentials (full scans that may send to UDP 161 only).
         $snmpRead = ($job['snmp_read'] ?? false) === true && $job['kind'] === 'full' && in_array(161, $udp, true);
+        // The device addresses the credentials may go to: inside the signed authorization, at most 64.
+        $snmpTargets = [];
+        if ($snmpRead) {
+            $list = $job['snmp_targets'] ?? null;
+            if (!is_array($list) || $list === [] || count($list) > 64) {
+                return 'invalid SNMP targets';
+            }
+            foreach ($list as $t) {
+                $p = is_string($t) ? \Sentinel\Agent\InternalRanges::parse($t) : ['error' => ''];
+                if (!isset($p['cidr']) || !\Sentinel\Agent\InternalRanges::allWithin([$p['cidr']], $ranges)) {
+                    return 'invalid SNMP targets';
+                }
+                $snmpTargets[] = $p['cidr'];
+            }
+        }
         return ['job_id' => $jobId, 'kind' => (string) $job['kind'], 'targets' => $targets, 'ports' => array_values($ports), 'udp_ports' => array_values($udp), 'ranges' => $ranges,
-                'directory' => $directory, 'listen' => $listen, 'timing' => $timing, 'engagement' => $engagement, 'snmp_read' => $snmpRead];
+                'directory' => $directory, 'listen' => $listen, 'timing' => $timing, 'engagement' => $engagement, 'snmp_read' => $snmpRead, 'snmp_targets' => $snmpTargets];
     }
 }

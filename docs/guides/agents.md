@@ -74,14 +74,18 @@ Since 1.71 the agent can read your firewalls, switches and access points over SN
 1. On your devices, create a **read-only** SNMP account: SNMPv3 with SHA (or SHA-256) authentication and AES
    encryption is best; an SNMPv2c community works too.
 2. On the client's **Agents** page, open **Network devices (SNMP)** for the site and enter the version, user name,
-   protocols and passwords (or the community). Your browser seals them for the site's agent before anything is sent:
-   Sentinel only relays them and can't read them.
-3. At the next full scan, the agent sends one read-only request to each device it found. Each device's page then shows
+   protocols and passwords (or the community), and the **addresses of your network devices** (one address or range
+   per line, inside the site's internal authorization). Your browser seals the secrets for the site's agent before
+   anything is sent: Sentinel only relays them and can't read them. The agent needs version 1.71 or newer.
+3. At the next full scan, the agent sends one read-only request to each listed device it found. The credentials only
+   ever go to those addresses, never to other computers on the network. Each device's page then shows
    its brand, model, firmware and uptime, and the Agents page shows how many devices answered (and why others didn't).
 
 Fortinet (FortiOS), SonicWall (SonicOS), Ubiquiti UniFi, Cisco (IOS and IOS XE) and Meraki are recognized; Meraki
 devices are cloud managed and don't report their firmware. New findings: **SNMPv2c in use** and **Not restarted for
-over a year**. SNMP's uptime counter wraps after about 497 days, so very long uptimes can show smaller than they are.
+over a year** (from SNMPv3's engine time; with SNMPv2c, the device's uptime counter wraps after about 497 days, so very
+long uptimes can show smaller than they are). Changing the version, user name or protocols needs the credentials
+again, since the agent takes them from the sealed box.
 **Turn off** clears what the devices reported and tells the agent to delete the credentials.
 
 ## Devices the agent finds

@@ -94,6 +94,19 @@ return [
         Assert::same('USW-24-POE, 6.5.59.14762, Linux 3.6.5', $client->get('10.93.0.52', ['version' => '2c', 'community' => 'Made-Up-Community-3'])['values']['descr'] ?? '');
         Assert::same(false, $client->get('10.93.0.52', ['version' => '2c', 'community' => 'public'])['ok'], 'a wrong community gets no answer');
         Assert::contains('Not allowed', $client->get('10.93.0.99', $v3)['error'], 'unmapped addresses are refused in test mode');
+        // SHA-256 authentication without privacy.
+        $r = $client->get('10.93.0.53', ['version' => '3', 'user' => 'sentinel-256', 'auth' => 'SHA256', 'auth_pass' => 'Made-Up-Auth-Pass-4', 'priv' => 'NONE']);
+        Assert::true($r['ok'] && str_contains($r['values']['descr'] ?? '', 'CAT9K_IOSXE'), 'SHA-256: ' . $r['error']);
+        Assert::true(ctype_digit($r['values']['engine_time'] ?? ''), 'SNMPv3 engine time for the uptime');
+        // A malformed answer (negative engine boots) fails cleanly instead of breaking anything.
+        [$msg] = SnmpClient::v3Message(7, 0x00, "\x80\x00\x1f\x88\x01", 0, 0, '', 0, '', \Sentinel\Directory\Ber::seq(\Sentinel\Directory\Ber::str(''), \Sentinel\Directory\Ber::str(''), SnmpClient::getPdu(1, [])));
+        $bad = str_replace("\x02\x01\x00\x02\x01\x00", "\x02\x01\xFF\x02\x01\x00", $msg);
+        try {
+            SnmpClient::parseV3($bad, null, 'sha1', 0);
+            Assert::true(false, 'negative boots refused');
+        } catch (\Sentinel\Snmp\SnmpException $ex) {
+            Assert::contains('engine boots or time', $ex->getMessage());
+        }
     },
     'network (1.71): sealed SNMPv3 credentials reach the agent; a full scan reads model, firmware and uptime; findings' => function (TestContext $ctx) use ($netSetup, $netRun, $netSubmit, $netScan, $netAgentDir): void {
         [$cid, $site] = $netSetup($ctx);
@@ -103,13 +116,22 @@ return [
         Assert::contains('Network devices (SNMP)', $page);
         Assert::contains('data-seal-json', $page);
         Assert::notContains('name="auth_pass"', $page, 'secret fields have no name: the browser never sends them');
-        $fields = ['version' => '3', 'username' => 'sentinel-ro', 'auth' => 'SHA', 'priv' => 'AES'];
+        $fields = ['version' => '3', 'username' => 'sentinel-ro', 'auth' => 'SHA', 'priv' => 'AES', 'targets' => "10.93.0.50\n10.93.0.51\n10.93.0.52"];
         $secret = ['version' => '3', 'user' => 'sentinel-ro', 'auth' => 'SHA', 'auth_pass' => 'Made-Up-Auth-Pass-1', 'priv' => 'AES', 'priv_pass' => 'Made-Up-Priv-Pass-2'];
         // Validation: protocols from the lists; new settings need credentials; a box bound to another name is refused.
         $netSubmit($ctx, $admin, $cid, $site, ['auth' => 'MD5'] + $fields, $secret);
         Assert::contains('Choose the authentication and privacy protocols', $ctx->clientSection($admin, $cid, 'agents'));
         $netSubmit($ctx, $admin, $cid, $site, $fields, null);
         Assert::contains('Enter the SNMP credentials', $ctx->clientSection($admin, $cid, 'agents'));
+        $netSubmit($ctx, $admin, $cid, $site, ['targets' => ''] + $fields, $secret);
+        Assert::contains('List the addresses of the network devices', $ctx->clientSection($admin, $cid, 'agents'));
+        $netSubmit($ctx, $admin, $cid, $site, ['targets' => '10.94.0.1'] + $fields, $secret);
+        Assert::contains('must be inside the site', $ctx->clientSection($admin, $cid, 'agents'));
+        // An agent older than 1.71 would ignore the box: refused up front.
+        $ctx->db->exec("UPDATE agents SET version = '1.70.0' WHERE site_id = {$site}");
+        $netSubmit($ctx, $admin, $cid, $site, $fields, $secret);
+        Assert::contains('too old to read network devices', $ctx->clientSection($admin, $cid, 'agents'));
+        $netRun($ctx); // reports its real version again
         Assert::same(null, App::snmpSettings()->find($site));
         // Technicians can't set them.
         if ((int) $ctx->db->query("SELECT COUNT(*) FROM users WHERE username = 'nettech'")->fetchColumn() === 0) {
@@ -155,7 +177,11 @@ return [
     'network (1.71): SNMPv2c reads the switch and is flagged; turning SNMP off tells the agent and clears the findings' => function (TestContext $ctx) use ($netSetup, $netRun, $netSubmit, $netScan, $netAgentDir): void {
         [$cid, $site] = $netSetup($ctx);
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
-        $netSubmit($ctx, $admin, $cid, $site, ['version' => '2c'], ['version' => '2c', 'community' => 'Made-Up-Community-3']);
+        // Changing the protocol alone needs the credentials again (the agent takes them from the sealed box).
+        $netSubmit($ctx, $admin, $cid, $site, ['version' => '3', 'username' => 'sentinel-ro', 'auth' => 'SHA256', 'priv' => 'AES', 'targets' => "10.93.0.50\n10.93.0.51\n10.93.0.52"], null);
+        Assert::contains('Enter the SNMP credentials', $ctx->clientSection($admin, $cid, 'agents'));
+        // Only the listed devices get the credentials: with just the switch listed, nothing else is read.
+        $netSubmit($ctx, $admin, $cid, $site, ['version' => '2c', 'targets' => '10.93.0.52'], ['version' => '2c', 'community' => 'Made-Up-Community-3']);
         Assert::same('2c', App::snmpSettings()->find($site)['version']);
         $netRun($ctx);
         Assert::same('held', App::snmpSettings()->find($site)['cred_state']);
@@ -164,6 +190,10 @@ return [
         Assert::same(['Ubiquiti', 'USW-24-POE', 'UniFi 6.5.59.14762', '2c'], [$unifi['vendor'] ?? '', $unifi['model'] ?? '', $unifi['firmware'] ?? '', $unifi['version'] ?? '']);
         App::findingsEngine()->refreshClient($cid);
         Assert::true((int) $ctx->db->query("SELECT COUNT(*) FROM findings WHERE client_id = {$cid} AND status = 'open' AND title LIKE 'SNMPv2c in use%'")->fetchColumn() >= 1, 'SNMPv2c flagged');
+        $mockLog = (string) @file_get_contents(dirname($ctx->feedsLog) . '/mock-snmp.log');
+        Assert::notContains('Made-Up-Community-3', $mockLog);
+        Assert::same(1, substr_count((string) App::snmpSettings()->find($site)['last_result'], 'answered'), 'one read: ' . App::snmpSettings()->find($site)['last_result']);
+        Assert::contains('1 device(s) answered.', (string) App::snmpSettings()->find($site)['last_result'], 'only the listed switch was read');
         // Off: settings and what devices reported go; the agent deletes what it holds.
         $admin->submit('/clients/' . $cid . '/agents', '/clients/' . $cid . '/sites/' . $site . '/snmp/remove', []);
         Assert::same(null, App::snmpSettings()->find($site));

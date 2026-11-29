@@ -510,7 +510,7 @@ final class InventoryRepository
      */
     public function mergedInto(int $clientId, int $deviceId): array
     {
-        $stmt = $this->db->prepare('SELECT id, name, dns_name, ip_addresses, merge_state, site_id, checks FROM devices
+        $stmt = $this->db->prepare('SELECT id, name, dns_name, ip_addresses, merge_state, site_id, checks, snmp, snmp_seen_at FROM devices
                                     WHERE merged_into = :d AND client_id = :c AND removed_at IS NULL ORDER BY id');
         $stmt->execute(['d' => $deviceId, 'c' => $clientId]);
         return $stmt->fetchAll();

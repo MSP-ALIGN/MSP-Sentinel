@@ -213,8 +213,12 @@ final class AgentService
             }
             $extra['listen'] = max(0, min(300, $this->listenSeconds));
             // 1.71: read the devices' model, firmware and uptime over SNMP, once this agent holds the site's credentials.
-            if (in_array(161, $udp, true) && (new SnmpRepository($this->db))->ready((int) $job['site_id'], (int) $agent['id'])) {
+            $snmpRepo = new SnmpRepository($this->db);
+            $snmpTargets = array_values(array_filter(SnmpRepository::targets($snmpRepo->find((int) $job['site_id'])),
+                static fn (string $r): bool => InternalRanges::allWithin([$r], $auth['ranges_list'])));
+            if (in_array(161, $udp, true) && $snmpTargets !== [] && $snmpRepo->ready((int) $job['site_id'], (int) $agent['id'])) {
                 $extra['snmp_read'] = true;
+                $extra['snmp_targets'] = $snmpTargets; // the only addresses the credentials are sent to (signed)
             }
         }
         // The site's scan gentleness (an nmap timing profile; never faster than -T3), signed like the targets.
@@ -262,6 +266,10 @@ final class AgentService
         }
         $stats = ['accepted' => 0, 'rejected' => 0, 'new_devices' => 0, 'status' => $status];
         $snmpSeen = ['ok' => 0, 'failed' => 0, 'error' => '']; // 1.71: the SNMP read's summary for the Agents page
+        // Only while SNMP is still on for the site, and only for its listed devices (a scan running while it was turned off
+        // must not bring the data back).
+        $snmpSettings = (new SnmpRepository($this->db))->find($siteId);
+        $snmpTargets = $snmpSettings !== null && $snmpSettings['cred_state'] === 'held' ? SnmpRepository::targets($snmpSettings) : [];
         $hadDevices = (int) $this->db->query("SELECT COUNT(*) FROM devices WHERE source = 'agent' AND site_id = {$siteId}")->fetchColumn() > 0;
         $knownIps = $this->knownElsewhereIps($clientId);
         $new = [];
@@ -305,7 +313,9 @@ final class AgentService
                         // An undecided (or skipped) check keeps the earlier answer: no answer is not evidence of a fix.
                         $this->db->prepare('UPDATE devices SET checks = :c WHERE id = :id')->execute(['c' => self::checks($snmp, ['snmp_public', 'snmp_private'], (string) $prev->fetchColumn()), 'id' => $deviceId]);
                         $this->saveOsGuess($deviceId, is_array($h['ntlm'] ?? null) ? $h['ntlm'] : null);
-                        $snmpSeen = $this->saveSnmp($deviceId, $h['snmp_info'] ?? null, $snmpSeen);
+                        if ($snmpTargets !== [] && InternalRanges::allWithin([$ip], $snmpTargets)) {
+                            $snmpSeen = $this->saveSnmp($deviceId, $h['snmp_info'] ?? null, $snmpSeen);
+                        }
                     }
                     $stats['accepted']++;
                 }
@@ -873,7 +883,7 @@ final class AgentService
         }
         $values = [];
         foreach (array_slice($info['values'], 0, 20, true) as $k => $v) {
-            if (is_string($k) && isset(\Sentinel\Snmp\SnmpClient::OIDS[$k]) && (is_string($v) || is_int($v))) {
+            if (is_string($k) && (isset(\Sentinel\Snmp\SnmpClient::OIDS[$k]) || $k === 'engine_time') && (is_string($v) || is_int($v))) {
                 $values[$k] = mb_substr((string) $v, 0, 255);
             }
         }

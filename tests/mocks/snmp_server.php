@@ -21,7 +21,8 @@ use Sentinel\Snmp\SnmpClient;
 $dev = json_decode((string) file_get_contents($file), true);
 $engine = hex2bin((string) $dev['engine_id']);
 $boots = 3;
-$start = time() - 1000;
+// The engine time follows the device's uptime (sysUpTime in hundredths of a second), as a real device's does.
+$start = time() - (isset($dev['values']['1.3.6.1.2.1.1.3.0'][1]) ? intdiv((int) $dev['values']['1.3.6.1.2.1.1.3.0'][1], 100) : 1000);
 $sock = stream_socket_server("udp://127.0.0.1:{$port}", $errno, $errstr, STREAM_SERVER_BIND);
 
 /** The GetResponse varbinds for the requested OIDs (noSuchObject for unknown ones). */

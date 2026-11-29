@@ -239,6 +239,7 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                 <?php if ($snmp !== null): ?>
                 <ul class="list-unstyled small mb-2">
                     <li><strong><?= e(__('Version:')) ?></strong> <?= e($snmp['version'] === '3' ? 'SNMPv3 · ' . __('user') . ' ' . $snmp['username'] . ' · ' . (\Sentinel\Agent\SnmpRepository::AUTH[$snmp['auth']] ?? $snmp['auth']) . ' / ' . (\Sentinel\Agent\SnmpRepository::PRIV[$snmp['priv']] ?? $snmp['priv']) : 'SNMPv2c') ?></li>
+                    <li><strong><?= e(__('Devices:')) ?></strong> <span class="font-monospace"><?= e(implode(', ', \Sentinel\Agent\SnmpRepository::targets($snmp))) ?></span></li>
                     <li><strong><?= e(__('Credentials:')) ?></strong>
                         <?php if ($snmp['cred_state'] === 'held'): ?><span class="text-success"><i class="bi bi-shield-lock me-1" aria-hidden="true"></i><?= e(__('held by the agent (sealed), confirmed {t}', ['t' => when($snmp['cred_confirmed_at'])])) ?></span>
                         <?php elseif ($snmp['cred_state'] === 'waiting'): ?><span class="text-warning"><?= e(__('sealed and waiting for the agent to collect them (set {t})', ['t' => when($snmp['cred_set_at'])])) ?></span>
@@ -278,6 +279,9 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                         <select class="form-select form-select-sm" id="snmp-priv-<?= $sid ?>" name="priv">
                             <?php foreach (\Sentinel\Agent\SnmpRepository::PRIV as $k => $label): ?><option value="<?= e($k) ?>"<?= ($snmp['priv'] ?? 'AES') === $k ? ' selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
                         </select></div>
+                    <div class="col-12"><label class="form-label" for="snmp-targets-<?= $sid ?>"><?= e(__('Network device addresses (one address or range per line)')) ?></label>
+                        <textarea class="form-control form-control-sm font-monospace" id="snmp-targets-<?= $sid ?>" name="targets" rows="3" required placeholder="10.0.0.1&#10;10.0.0.240/28"><?= e(implode("\n", \Sentinel\Agent\SnmpRepository::targets($snmp))) ?></textarea>
+                        <div class="form-text"><?= e(__('Your firewalls, switches and access points, inside the site\'s internal authorization. The credentials are only ever sent to these addresses, never to other computers on the network.')) ?></div></div>
                     <div class="col-md-4"><label class="form-label" for="snmp-authpass-<?= $sid ?>"><?= e(__('Authentication password')) ?></label>
                         <input class="form-control form-control-sm" id="snmp-authpass-<?= $sid ?>" type="password" data-seal-part="auth_pass" autocomplete="new-password"></div>
                     <div class="col-md-4"><label class="form-label" for="snmp-privpass-<?= $sid ?>"><?= e(__('Privacy password')) ?></label>

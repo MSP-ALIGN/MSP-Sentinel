@@ -215,8 +215,8 @@ try {
         $redirects[$target] = $p;
     }
     // Mock network devices over SNMP (1.71, 10.93.0.x): a FortiGate and a SonicWall answering one SNMPv3 user (SHA/AES),
-    // and a UniFi switch answering only an SNMPv2c community.
-    foreach (['10.93.0.50:161' => 'fortigate', '10.93.0.51:161' => 'sonicwall', '10.93.0.52:161' => 'unifi'] as $target => $deviceFile) {
+    // a UniFi switch answering only an SNMPv2c community, and a Cisco switch with SHA-256 and no privacy.
+    foreach (['10.93.0.50:161' => 'fortigate', '10.93.0.51:161' => 'sonicwall', '10.93.0.52:161' => 'unifi', '10.93.0.53:161' => 'cisco'] as $target => $deviceFile) {
         $p = $freePort();
         $mocks[] = proc_open([PHP_BINARY, __DIR__ . '/mocks/snmp_server.php', (string) $p, __DIR__ . '/fixtures/snmp/' . $deviceFile . '.json'],
             [0 => ['file', '/dev/null', 'r'], 1 => ['file', $outDir . '/mock-snmp.log', 'a'], 2 => ['file', $outDir . '/mock-snmp.log', 'a']], $pipes);

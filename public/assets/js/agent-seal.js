@@ -131,6 +131,10 @@
                     return;
                 }
                 if (form.hasAttribute('data-seal-json')) {
+                    var ranJson = form.querySelector('input[name=seal_js]');
+                    if (ranJson) {
+                        ranJson.value = '1'; // this script ran: empty secret fields mean "keep the current ones"
+                    }
                     sealJson(form, say, function () { busy = false; }, function () { busy = true; });
                     return;
                 }

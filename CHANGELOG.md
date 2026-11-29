@@ -5,8 +5,9 @@ All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` 
 ### 1.71.0 (2026-11-29): Network devices over SNMP
 
 - **See your firewalls, switches and access points.** On a client's Agents page, each site now has **Network devices
-  (SNMP)**. Enter read-only SNMP credentials (SNMPv3 recommended, SNMPv2c supported), and during each full scan the
-  agent reads every device's **brand, model, firmware and uptime**, shown on the device's page.
+  (SNMP)**. Enter read-only SNMP credentials (SNMPv3 recommended, SNMPv2c supported) and the addresses of your
+  network devices, and during each full scan the agent reads each one's **brand, model, firmware and uptime**, shown
+  on the device's page. The credentials only ever go to the addresses you list.
 - **Fortinet, SonicWall, Ubiquiti UniFi and Cisco/Meraki** are recognized, with the FortiOS, SonicOS, UniFi and Cisco
   IOS/IOS XE firmware version. Other devices show what they report about themselves.
 - **New checks:** a device still using **SNMPv2c** (its community string travels in clear text), and one **not restarted

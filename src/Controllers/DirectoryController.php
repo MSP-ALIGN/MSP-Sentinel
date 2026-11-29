@@ -125,10 +125,20 @@ final class DirectoryController extends Controller
         $nonce = $request->input('nonce');
         $repo = App::snmpSettings();
         $old = $repo->find((int) $site['id']);
-        $rebound = $old === null || (string) $old['version'] !== $version || (string) $old['username'] !== $username;
+        // The agent takes the version, user and protocols from the sealed box: any change to them needs a new box.
+        $rebound = $old === null || (string) $old['version'] !== $version || (string) $old['username'] !== $username
+            || (string) $old['auth'] !== $auth || (string) $old['priv'] !== $priv;
+        // The devices to read (1.71 review): the credentials only ever go to these addresses, inside the site's authorization.
+        $auth0 = App::agents()->activeAuthorisation((int) $site['id'], ScopeService::today((string) $client['timezone']));
+        $parsedTargets = \Sentinel\Agent\InternalRanges::parseLines($request->input('targets'));
+        $targetList = array_values(array_unique($parsedTargets['ranges']));
         $error = match (true) {
             (int) ($client['is_demo'] ?? 0) === 1 => __('This is a demo client with made-up data: it is never scanned.'),
-            App::agents()->activeAuthorisation((int) $site['id'], ScopeService::today((string) $client['timezone'])) === null => __('This site has no valid internal authorization.'),
+            $auth0 === null => __('This site has no valid internal authorization.'),
+            $parsedTargets['errors'] !== [] => __('Device addresses: {e}', ['e' => implode(' ', array_slice($parsedTargets['errors'], 0, 3))]),
+            $targetList === [] => __('List the addresses of the network devices to read (one address or range per line).'),
+            count($targetList) > \Sentinel\Agent\SnmpRepository::MAX_TARGETS => __('At most {n} addresses or ranges.', ['n' => \Sentinel\Agent\SnmpRepository::MAX_TARGETS]),
+            !\Sentinel\Agent\InternalRanges::allWithin($targetList, $auth0['ranges_list']) => __('The device addresses must be inside the site\'s internal authorization ({ranges}).', ['ranges' => implode(', ', $auth0['ranges_list'])]),
             $version === '3' && ($username === '' || strlen($username) > 32 || preg_match('/^[!-~]+$/', $username) !== 1) => __('Enter the SNMPv3 user name (up to 32 characters, no spaces).'),
             $version === '3' && (!isset(\Sentinel\Agent\SnmpRepository::AUTH[$auth]) || !isset(\Sentinel\Agent\SnmpRepository::PRIV[$priv])) => __('Choose the authentication and privacy protocols from the lists.'),
             $sealed === '' && $rebound => __('Enter the SNMP credentials: they are new, or the version or user name changed.'),
@@ -138,7 +148,8 @@ final class DirectoryController extends Controller
             $agent = $this->siteAgent((int) $site['id']);
             $error = match (true) {
                 $agent === null => __('This site has no active agent to send the credentials to.'),
-                (string) $agent['box_public_key'] === '' => __('The site\'s agent is too old to receive credentials: update it first.'),
+                (string) $agent['box_public_key'] === '' || \Sentinel\System\ReleaseManifest::newer(\Sentinel\Agent\SnmpRepository::AGENT_SINCE, (string) $agent['version'])
+                    => __('The site\'s agent is too old to read network devices: update it to {v} or newer first.', ['v' => \Sentinel\Agent\SnmpRepository::AGENT_SINCE]),
                 (string) $agent['box_key_pending'] !== '' => __('The site\'s agent reported a new key: approve it on the Agents page first.'),
                 (int) $request->input('agent_id') !== (int) $agent['id'] => __('The site\'s agent changed while you were typing. Enter the credentials again.'),
                 preg_match('/^[0-9a-f]{32}$/', $nonce) !== 1 || !self::sealedShape($sealed) || $request->input('bind_name') !== \Sentinel\Agent\SnmpRepository::bindName($version, $username)
@@ -153,7 +164,7 @@ final class DirectoryController extends Controller
             Session::flash('danger', $error);
             return $back;
         }
-        $changed = $repo->saveSettings((int) $site['id'], (int) $client['id'], $version, $username, $auth, $priv, (int) $this->user()['id']);
+        $changed = $repo->saveSettings((int) $site['id'], (int) $client['id'], $version, $username, $auth, $priv, implode("\n", $targetList), (int) $this->user()['id']);
         if ($sealed !== '') {
             App::directory()->createDrop((int) $this->siteAgent((int) $site['id'])['id'], (int) $site['id'], $nonce, \Sentinel\Agent\SnmpRepository::bindName($version, $username),
                 $sealed, (int) $this->user()['id'], 'snmp');

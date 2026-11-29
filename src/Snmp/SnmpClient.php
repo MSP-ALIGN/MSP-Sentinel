@@ -57,6 +57,9 @@ final class SnmpClient
             $values = $version === '3' ? $this->getV3($ip, $c) : $this->getV2c($ip, (string) ($c['community'] ?? ''));
         } catch (SnmpException | BerException $ex) {
             return ['ok' => false, 'version' => $version, 'values' => [], 'error' => $ex->getMessage()];
+        } catch (\Throwable) {
+            // Anything else a malformed answer could cause: this device fails, the scan goes on.
+            return ['ok' => false, 'version' => $version, 'values' => [], 'error' => 'The device sent an answer that could not be read.'];
         }
         return ['ok' => true, 'version' => $version, 'values' => $values, 'error' => ''];
     }
@@ -90,8 +93,8 @@ final class SnmpClient
         [$hash, $macLen] = self::AUTH[$auth];
         // Discovery: an unauthenticated request; the device reports its engine ID, boots and time.
         $engine = $this->discover($ip);
-        $authKey = self::localizeKey(self::passwordToKey((string) $c['auth_pass'], $hash), $engine['engine_id'], $hash);
-        $privKey = $priv === 'AES' ? substr(self::localizeKey(self::passwordToKey((string) $c['priv_pass'], $hash), $engine['engine_id'], $hash), 0, 16) : '';
+        $authKey = self::localizeKey($this->masterKey((string) $c['auth_pass'], $hash), $engine['engine_id'], $hash);
+        $privKey = $priv === 'AES' ? substr(self::localizeKey($this->masterKey((string) $c['priv_pass'], $hash), $engine['engine_id'], $hash), 0, 16) : '';
         for ($attempt = 0; $attempt < 2; $attempt++) {
             $id = random_int(1, 0x7FFFFFFF);
             $msgId = random_int(1, 0x7FFFFFFF);
@@ -132,9 +135,21 @@ final class SnmpClient
             if (($r['flags'] & 0x01) === 0) {
                 throw new SnmpException('The device answered without authentication.');
             }
-            return self::response($pdu, $id);
+            if ($priv === 'AES' && ($r['flags'] & 0x02) === 0) {
+                throw new SnmpException('The device answered without encryption although privacy was requested.');
+            }
+            // snmpEngineTime (seconds since the engine last booted, 31 bits) doesn't wrap like the 32-bit sysUpTime.
+            return self::response($pdu, $id) + ['engine_time' => (string) $r['time']];
         }
         throw new SnmpException('The device clock could not be matched.');
+    }
+
+    /** Password-to-key results of this scan (the 1 MB expansion is done once per password, not per device). @var array<string,string> */
+    private array $masterKeys = [];
+
+    private function masterKey(string $password, string $hash): string
+    {
+        return $this->masterKeys[$hash . "\0" . hash('sha256', $password)] ??= self::passwordToKey($password, $hash);
     }
 
     /** @return array{engine_id:string, boots:int, time:int, at:int} */
@@ -212,8 +227,13 @@ final class SnmpClient
                 throw new SnmpException('The answer did not authenticate (wrong authentication password or protocol).');
             }
         }
-        return ['msg_id' => Ber::toInt($global[0]['value']), 'flags' => $flags, 'engine_id' => $sec[0]['value'], 'boots' => Ber::toInt($sec[1]['value']),
-            'time' => Ber::toInt($sec[2]['value']), 'user' => $sec[3]['value'], 'salt' => $sec[5]['value'],
+        $boots = Ber::toInt($sec[1]['value']);
+        $time = Ber::toInt($sec[2]['value']);
+        if ($boots < 0 || $boots > 0x7FFFFFFF || $time < 0 || $time > 0x7FFFFFFF) {
+            throw new SnmpException('Bad SNMPv3 engine boots or time.'); // RFC 3414: 0..2147483647
+        }
+        return ['msg_id' => Ber::toInt($global[0]['value']), 'flags' => $flags, 'engine_id' => $sec[0]['value'], 'boots' => $boots,
+            'time' => $time, 'user' => $sec[3]['value'], 'salt' => $sec[5]['value'],
             // Encrypted: the ciphertext (the OCTET STRING's content); plain: the whole scoped PDU (SEQUENCE).
             'data' => ($flags & 0x02) !== 0 ? $parts[3]['value'] : substr($top['value'], $parts[2]['end'], $parts[3]['end'] - $parts[2]['end'])];
     }

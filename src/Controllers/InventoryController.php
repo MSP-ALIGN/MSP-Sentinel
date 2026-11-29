@@ -196,6 +196,16 @@ final class InventoryController extends Controller
             $checks = array_replace($checks, json_decode((string) ($m['checks'] ?? ''), true) ?: []);
         }
         $ruleDevice = $device;
+        // 1.71 review: an agent device merged into this one keeps what it reported over SNMP visible here.
+        if (($device['snmp'] ?? null) === null) {
+            foreach ($merged as $m) {
+                if (($m['snmp'] ?? null) !== null) {
+                    $device['snmp'] = $ruleDevice['snmp'] = $m['snmp'];
+                    $device['snmp_seen_at'] = $ruleDevice['snmp_seen_at'] = $m['snmp_seen_at'];
+                    break;
+                }
+            }
+        }
         if ($checks !== []) {
             $ruleDevice['checks'] = (string) json_encode(array_replace($checks, json_decode((string) ($device['checks'] ?? ''), true) ?: []));
         }
