@@ -187,6 +187,9 @@ try {
         '203.0.113.190:443' => ['modern', $certs['good'], __DIR__ . '/fixtures/sites/bad-https.json'],
         '203.0.113.191:80' => ['plain', '-', __DIR__ . '/fixtures/sites/good-http.json'],
         '203.0.113.191:443' => ['modern', $certs['good'], __DIR__ . '/fixtures/sites/good-https.json'],
+        // Prospect scans (1.69): a well configured prospect website (190 serves the badly configured one).
+        '203.0.113.192:80' => ['plain', '-', __DIR__ . '/fixtures/sites/good-http.json'],
+        '203.0.113.192:443' => ['modern', $certs['prospect'], __DIR__ . '/fixtures/sites/good-https.json'],
         // Internal devices for the on-premises agent tests (reached only through these redirects; nothing real is contacted).
         '10.90.0.10:443' => ['legacy', $certs['weak'], $page('nas', '<html><head><title>Example NAS Login</title></head><body><form><input type="password"></form></body></html>')],
         '10.90.0.20:80' => ['plain', '-', $page('printer', '<html><head><title>Example Printer Status</title></head><body>Toner OK</body></html>')],

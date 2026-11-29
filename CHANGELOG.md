@@ -2,6 +2,23 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.69.0 (2026-11-29): Prospect scans
+
+- **Scan a company that isn't a client yet.** **Prospect scans** in the menu: type the company name and its domain,
+  and in under a minute Sentinel grades it A to F from what anyone on the internet can see:
+  - **Email:** who hosts it, and whether SPF, DMARC and DKIM stop others sending email in its name.
+  - **Website:** one ordinary visit to the home page, as a browser makes: HTTPS and the redirect to it, the
+    certificate, the encryption version, security headers, cookies, and visible software versions.
+  - **Public footprint:** how many names under the domain appear in public certificate logs.
+- **Safe by design.** No port scans, no probing of other pages, nothing that needs the company's permission. A domain
+  that points at a private address is never visited.
+- **A one-page branded report** to print or save as PDF: the grade, the top issues in plain language, what's
+  already fine, and your contact details with an invitation to a full assessment. Sentinel never emails prospects.
+- **Kept apart from clients.** No findings, tickets or alerts. Scans are deleted after 90 days. **Make a client**
+  starts a new client with the company name; scanning it still needs an authorization.
+- **Who can use it:** admins, and anyone given the new **Run prospect scans** permission (Users → Roles). Each person
+  can run 20 scans an hour, and every scan, report and deletion is in the audit log.
+
 ### 1.68.0 (2026-11-28): Decide findings from ITFlow
 
 - **Mark a finding from its ticket.** On the ITFlow settings page, choose one of your own ITFlow statuses for

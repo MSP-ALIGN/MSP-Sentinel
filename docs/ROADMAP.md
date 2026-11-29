@@ -176,10 +176,11 @@ These cost little in v1.0 and avoid redesigning later:
 
 From a comparison with similar MSP security tools. Each is designed with the owner first, as usual.
 
-1. **Prospect scan (sales tool).** A quick external scan of a domain that isn't a client yet, with a one-page branded
-   report to open a conversation. Safe, public checks only (DNS and email records, certificates, website headers,
-   breach exposure, what public sources already show), never port scans or anything that needs an authorization. It
-   is kept apart from clients: no findings, tickets or alerts, and it is removed after a set time.
+1. **Prospect scan (sales tool), done in 1.69.0** ([guide](guides/prospect-scans.md)). A quick external scan of a domain that isn't a client yet, with a one-page branded
+   report to open a conversation. Safe, public checks only (DNS and email records, public certificate logs, one visit
+   to the home page), never port scans or anything that needs an authorization. Breach exposure was left out: the
+   breach service only covers domains verified in the MSP's own account. Kept apart from clients (no findings,
+   tickets or alerts) and deleted after 90 days.
 2. **Configuration change tracking.** Alerts when something security-relevant changes rather than only when it is
    wrong: a new admin account in Active Directory or a new local admin on a device, a new port or service exposed,
    a protection turned off in the RMM data, a DNS or email security record changed. Each change is a finding or an

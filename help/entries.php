@@ -88,6 +88,18 @@ return [
         ],
         [
             'section' => 'tasks',
+            'title' => 'Prospect scans',
+            'paragraphs' => [
+                'Prospect scans (1.69) give a quick grade for a company that is not a client yet, for a one-page report you can send them. Prospect scans in the left menu → type the company name and its domain → Scan now. It takes up to a minute.',
+                'What it checks: the email records (who hosts the email, SPF, DMARC and DKIM), one ordinary visit to the website\'s home page (HTTPS and the redirect to it, the certificate, the encryption version, security headers, cookies, visible software versions), and how many names under the domain appear in public certificate logs. No port scans, no other pages, nothing that needs the company\'s permission. A domain that points at a private address is never visited. Breach exposure is not included: the breach service only covers domains verified in your own account.',
+                'The grade: every check starts from 100 and each problem takes points off (a missing DMARC policy 20, a website not forced to HTTPS 15, and so on); 90 and up is A, 80 B, 70 C, 60 D, below that F.',
+                'Open the one-page report to print it or save it as PDF: your branding, the grade, the top five issues in plain language, what is already fine, and your contact details with an invitation to a full assessment. Sentinel never emails prospects.',
+                'Prospect scans are kept apart from clients: no findings, tickets or alerts. They are deleted after 90 days. Make a client opens the Add client form with the company name and a note; scanning the new client still needs an authorization.',
+                'Who can use it: admins, and anyone whose role has Run prospect scans (Users → Roles). Each person can run 20 scans an hour. Every scan, report view and deletion is in the audit log.',
+            ],
+        ],
+        [
+            'section' => 'tasks',
             'title' => 'Reports',
             'paragraphs' => [
                 'To create a report: Reports in the left menu → Create a report, pick the client, the kind and the period, then Create. Or open the client\'s own Reports page (Manage → Reports). Technicians and admins create reports; everyone can read them.',
@@ -374,6 +386,13 @@ return [
         ],
     ],
     'releases' => [
+        [
+            'version' => '1.69.0',
+            'date' => '2026-11-29',
+            'items' => [
+                'Prospect scans: grade a company that is not a client yet from public checks (email records, one visit to its home page, public certificate logs) and print a one-page branded report. Kept 90 days, apart from clients. Admins, and anyone given the Run prospect scans permission.',
+            ],
+        ],
         [
             'version' => '1.68.0',
             'date' => '2026-11-28',

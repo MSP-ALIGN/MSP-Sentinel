@@ -34,6 +34,7 @@ hides it for everyone.
 | [Findings](guides/findings.md) | Fail and Warning, triage, owners and due dates, verify fix, grades |
 | [Search](guides/search.md) | The top-bar search and the filters on each list |
 | [Reports](guides/reports.md) | Executive and technical reports, monthly reports, PDF and CSV |
+| [Prospect scans](guides/prospect-scans.md) | Grade a company that isn't a client yet and print a one-page report |
 | [Pen-test engagements](guides/engagements.md) | Create, approve, run, stop, report and retest |
 | [On-premises agents](guides/agents.md) | Internal scans, enrollment, updates, Active Directory checks |
 | [Agent in Docker](guides/docker-agent.md) | Run the agent as a container on a Linux Docker host |

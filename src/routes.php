@@ -96,6 +96,12 @@ $router->add('POST', '/sites/{id}', [ClientController::class, 'updateSite'], ['p
 $router->add('GET', '/engagements/new', [\Sentinel\Controllers\EngagementController::class, 'newFor'], ['perm' => 'engagements.run']);
 $router->add('GET', '/clients/{id}/engagements/new', [\Sentinel\Controllers\EngagementController::class, 'create'], ['perm' => 'engagements.run']);
 $router->add('POST', '/clients/{id}/engagements', [\Sentinel\Controllers\EngagementController::class, 'store'], ['perm' => 'engagements.run']);
+// Prospect scans (1.69): quick public checks of domains that are not clients yet.
+$router->add('GET', '/prospects', [\Sentinel\Controllers\ProspectController::class, 'index'], ['perm' => 'prospects.scan']);
+$router->add('POST', '/prospects', [\Sentinel\Controllers\ProspectController::class, 'scan'], ['perm' => 'prospects.scan']);
+$router->add('GET', '/prospects/{id}', [\Sentinel\Controllers\ProspectController::class, 'show'], ['perm' => 'prospects.scan']);
+$router->add('GET', '/prospects/{id}/report', [\Sentinel\Controllers\ProspectController::class, 'report'], ['perm' => 'prospects.scan']);
+$router->add('POST', '/prospects/{id}/delete', [\Sentinel\Controllers\ProspectController::class, 'delete'], ['perm' => 'prospects.scan']);
 $router->add('GET', '/engagements', [\Sentinel\Controllers\EngagementController::class, 'index']);
 $router->add('GET', '/engagements/{id}', [\Sentinel\Controllers\EngagementController::class, 'show'], ['client' => 'engagement']);
 $router->add('GET', '/engagements/{id}/document', [\Sentinel\Controllers\EngagementController::class, 'document'], ['perm' => ['engagements.run', 'engagements.approve'], 'client' => 'engagement']);

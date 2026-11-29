@@ -43,6 +43,8 @@ final class TlsFixtures
         $out['smtp'] = self::server($dir, 'smtp', $write, ['localhost'], 2048, 30, $caCert, $caKey);
         // Wrong name: CA-signed but for another name
         $out['wrongname'] = self::server($dir, 'wrongname', $write, ['other-name.example'], 2048, 300, $caCert, $caKey);
+        // Prospect scans (1.69): CA-signed for a made-up prospect's website.
+        $out['prospect'] = self::server($dir, 'prospect', $write, ['prospect-good.example', 'www.prospect-good.example'], 2048, 200, $caCert, $caKey);
         return $out;
     }
 

@@ -7,7 +7,7 @@
 **Self-hosted security monitoring for MSPs.** Find what attackers can see and reach, across every client,
 inside and outside the network, and get it fixed on time.
 
-![Version 1.68.0](https://img.shields.io/badge/version-1.68.0-ff5a1f?style=flat-square)
+![Version 1.69.0](https://img.shields.io/badge/version-1.69.0-ff5a1f?style=flat-square)
 ![License AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue?style=flat-square)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777bb4?style=flat-square&logo=php&logoColor=white)
 ![MariaDB](https://img.shields.io/badge/MariaDB-10.6%2B-003545?style=flat-square&logo=mariadb&logoColor=white)
@@ -119,6 +119,23 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
+### 1.69.0 (2026-11-29): Prospect scans
+
+- **Scan a company that isn't a client yet.** **Prospect scans** in the menu: type the company name and its domain,
+  and in under a minute Sentinel grades it A to F from what anyone on the internet can see:
+  - **Email:** who hosts it, and whether SPF, DMARC and DKIM stop others sending email in its name.
+  - **Website:** one ordinary visit to the home page, as a browser makes: HTTPS and the redirect to it, the
+    certificate, the encryption version, security headers, cookies, and visible software versions.
+  - **Public footprint:** how many names under the domain appear in public certificate logs.
+- **Safe by design.** No port scans, no probing of other pages, nothing that needs the company's permission. A domain
+  that points at a private address is never visited.
+- **A one-page branded report** to print or save as PDF: the grade, the top issues in plain language, what's
+  already fine, and your contact details with an invitation to a full assessment. Sentinel never emails prospects.
+- **Kept apart from clients.** No findings, tickets or alerts. Scans are deleted after 90 days. **Make a client**
+  starts a new client with the company name; scanning it still needs an authorization.
+- **Who can use it:** admins, and anyone given the new **Run prospect scans** permission (Users → Roles). Each person
+  can run 20 scans an hour, and every scan, report and deletion is in the audit log.
+
 ### 1.68.0 (2026-11-28): Decide findings from ITFlow
 
 - **Mark a finding from its ticket.** On the ITFlow settings page, choose one of your own ITFlow statuses for
@@ -148,20 +165,6 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
   up) and a key fact, such as the clients synced, the users linked or the last check.
 - **A settings page per integration.** Click a card to open that integration's own page
   (`/admin/integrations/itflow`, ...), with a link back to all integrations.
-
-### 1.66.0 (2026-11-28): Not in RMM by design
-
-- **For computers that can't be in NinjaOne**, such as a lab machine without internet, a kiosk or a vendor-managed
-  PC. Mark one from its device page, or tick several under **Unmanaged computers** on the Devices page, and say why
-  (a note is required).
-- **What marking does.** Marked computers are no longer reported as unmanaged. Their finding closes as exempt, and
-  reports don't count that as a fix. They're listed under **Not in RMM by design** with the note and who marked
-  them.
-- **Undo** with **Check it again**. Anyone who may triage findings can mark or undo, and every change is audited.
-- Fixes from review:
-  - ITFlow tickets for marked computers get an honest "not a fix" note.
-  - Undoing a mark doesn't show the finding as reappeared.
-  - Marking and undoing send the usual alerts and events.
 
 
 Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).

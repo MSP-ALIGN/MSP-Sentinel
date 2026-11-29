@@ -58,6 +58,8 @@ final class Retention
                 ['DELETE FROM reports WHERE id IN (%s)']
             );
         }
+        // Prospect scans (1.69) are kept 90 days, whatever the settings above say.
+        $counts['prospects'] = (new \Sentinel\Prospects\ProspectRepository($this->db))->purgeExpired();
         if (array_sum($counts) > 0) {
             $this->audit->log('retention.deleted', null, 'system', null, null, $counts);
         }

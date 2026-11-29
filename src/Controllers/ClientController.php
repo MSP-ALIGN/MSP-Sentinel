@@ -57,10 +57,18 @@ final class ClientController extends Controller
     /** GET /clients/new */
     public function create(Request $request): Response
     {
+        // From a prospect scan (1.69): its company name, and a note naming the scan. Only for people who may see prospect
+        // scans; nothing else is copied (no domain in scope: scanning a client still needs an authorization).
+        [$name, $notes] = ['', ''];
+        $pid = $request->query('prospect');
+        if (ctype_digit($pid) && can('prospects.scan') && ($p = App::prospects()->find((int) $pid)) !== null) {
+            $name = (string) $p['company'];
+            $notes = __('From the prospect scan of {d} on {date} (grade {g}).', ['d' => $p['domain'], 'date' => substr((string) $p['created_at'], 0, 10), 'g' => $p['grade']]);
+        }
         // New clients start in the organisation's time zone (1.48).
         return $this->page('clients/form', __('Add client'), [
             'mode' => 'create',
-            'values' => ['name' => '', 'itflow_client_id' => '', 'timezone' => App::settings()->get('display_timezone'), 'scan_window_start' => '22:00', 'scan_window_end' => '06:00', 'notes' => '',
+            'values' => ['name' => $name, 'itflow_client_id' => '', 'timezone' => App::settings()->get('display_timezone'), 'scan_window_start' => '22:00', 'scan_window_end' => '06:00', 'notes' => $notes,
                          'ports_extra' => '', 'ports_excluded' => '', 'itflow_sync_off' => '0'],
             'errors' => [],
         ]);

@@ -204,6 +204,27 @@ final class App
      * Scope entry parser. Documentation ranges and example domains are only
      * accepted when the config sets testing.allow_documentation_ranges (test suite only).
      */
+    /** Stored prospect scans (1.69). */
+    public static function prospects(): \Sentinel\Prospects\ProspectRepository
+    {
+        return new \Sentinel\Prospects\ProspectRepository(self::db());
+    }
+
+    /** The prospect scanner (1.69): DNS, public certificate logs and one visit to the website (test suite: local mocks only). */
+    public static function prospectScanner(): \Sentinel\Prospects\ProspectScanner
+    {
+        $config = self::config();
+        $connector = Connector::fromConfig($config);
+        $caFile = (string) $config->get('tls.ca_file', '');
+        try {
+            $dns = DnsClient::fromConfig($config);
+        } catch (\Sentinel\Discovery\DnsException) {
+            $dns = null; // no resolver: the scan says so instead of failing
+        }
+        return new \Sentinel\Prospects\ProspectScanner($dns, CrtShClient::fromConfig($config),
+            new TlsChecker($connector, $caFile === '' ? null : $caFile, 5.0), new HttpProbe($connector, 8), self::scopeParser());
+    }
+
     public static function scopeParser(): ScopeParser
     {
         return new ScopeParser((bool) self::config()->get('testing.allow_documentation_ranges', false));
