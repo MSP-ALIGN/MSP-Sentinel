@@ -172,9 +172,39 @@ These cost little in v1.0 and avoid redesigning later:
    changing the job format.
 5. **A global and per-client kill switch** exists from v1.0. It pauses all scanning straight away.
 
+## Next up (agreed 2026-11-29, details agreed before each is built)
+
+From a comparison with similar MSP security tools. Each is designed with the owner first, as usual.
+
+1. **Prospect scan (sales tool).** A quick external scan of a domain that isn't a client yet, with a one-page branded
+   report to open a conversation. Safe, public checks only (DNS and email records, certificates, website headers,
+   breach exposure, what public sources already show), never port scans or anything that needs an authorization. It
+   is kept apart from clients: no findings, tickets or alerts, and it is removed after a set time.
+2. **Configuration change tracking.** Alerts when something security-relevant changes rather than only when it is
+   wrong: a new admin account in Active Directory or a new local admin on a device, a new port or service exposed,
+   a protection turned off in the RMM data, a DNS or email security record changed. Each change is a finding or an
+   event with before and after, and can be marked expected.
+3. **Firewall and network device checks.** Firewalls, switches and access points found on the network: firmware age
+   and known vulnerabilities, end-of-life hardware, admin pages or SSH reachable from the internet or guest networks,
+   default community strings. Read-only, through SNMP (v3 preferred) or the vendor's API with read-only credentials
+   relayed through the agent like the Active Directory ones.
+4. **Mac and Linux coverage.** Better identification of macOS and Linux computers from the agent's network checks
+   and the RMM data, so unmanaged-computer findings and the inventory cover more than Windows, without flagging
+   appliances (NAS boxes, phone systems, printers) as computers.
+
+## Covered by MSP Align, so not planned here
+
+Microsoft 365 security checks, compliance framework mapping (CIS, NIST CSF, HIPAA, CMMC), the cyber insurance
+readiness report, backup and EDR coverage checks, and the client portal. Sentinel's findings reach Align through the
+API and outbound events.
+
+## On hold
+
+- More PSAs and RMMs (ConnectWise, Autotask, HaloPSA, Datto RMM, N-able): the adapter layers for them exist
+  (`src/Psa`, the RMM source registry); held until there is a need.
+
 ## Parked ideas (not planned yet)
 
-- Client portal: read-only logins for client contacts to see their own reports
 - SIEM / syslog (CEF) export of findings
 - Multi-MSP hosting (multi-tenancy). Deliberately left out: each MSP self-hosts.
 
