@@ -200,10 +200,6 @@ final class App
         return new ScopeService(self::authorisations(), self::settings(), self::clients());
     }
 
-    /**
-     * Scope entry parser. Documentation ranges and example domains are only
-     * accepted when the config sets testing.allow_documentation_ranges (test suite only).
-     */
     /** Stored prospect scans (1.69). */
     public static function prospects(): \Sentinel\Prospects\ProspectRepository
     {
@@ -225,6 +221,10 @@ final class App
             new TlsChecker($connector, $caFile === '' ? null : $caFile, 5.0), new HttpProbe($connector, 8), self::scopeParser());
     }
 
+    /**
+     * Scope entry parser. Documentation ranges and example domains are only
+     * accepted when the config sets testing.allow_documentation_ranges (test suite only).
+     */
     public static function scopeParser(): ScopeParser
     {
         return new ScopeParser((bool) self::config()->get('testing.allow_documentation_ranges', false));

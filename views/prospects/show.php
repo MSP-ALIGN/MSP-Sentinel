@@ -11,15 +11,16 @@ $r = $p['result'];
 $areas = ['email' => __('Email'), 'website' => __('Website'), 'footprint' => __('Public footprint')];
 $marks = ['fail' => ['bi-x-octagon text-danger', __('Problem')], 'warn' => ['bi-exclamation-triangle text-warning', __('Worth fixing')],
           'ok' => ['bi-check-circle text-success', __('Good')], 'info' => ['bi-info-circle text-body-secondary', __('Note')]];
-$gradeClass = ['A' => 'text-bg-success', 'B' => 'text-bg-success', 'C' => 'text-bg-warning', 'D' => 'text-bg-warning'][$p['grade']] ?? 'text-bg-danger';
+$gradeClass = ['A' => 'text-bg-success', 'B' => 'text-bg-success', 'C' => 'text-bg-warning', 'D' => 'text-bg-warning', '-' => 'text-bg-secondary'][$p['grade']] ?? 'text-bg-danger';
+$noGrade = $p['grade'] === '-';
 ?>
 <p class="mb-3"><a href="<?= e(url('/prospects')) ?>"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i><?= e(__('All prospect scans')) ?></a></p>
 <div class="card mb-4">
     <div class="card-body d-flex flex-wrap align-items-center gap-3">
-        <span class="badge fs-3 <?= e($gradeClass) ?>" aria-label="<?= e(__('Grade {g}', ['g' => $p['grade']])) ?>"><?= e($p['grade']) ?></span>
+        <span class="badge fs-3 <?= e($gradeClass) ?>" aria-label="<?= e($noGrade ? __('No grade') : __('Grade {g}', ['g' => $p['grade']])) ?>"><?= e($noGrade ? '?' : $p['grade']) ?></span>
         <div class="me-auto">
             <div class="h5 mb-0"><?= e($p['company']) ?></div>
-            <div class="text-body-secondary"><?= e($p['domain']) ?> · <?= e(__('score {s} of 100', ['s' => (int) $p['score']])) ?> · <?= e(when((string) $p['created_at'])) ?><?= $p['username'] !== null ? ' · ' . e($p['username']) : '' ?></div>
+            <div class="text-body-secondary"><?= e($p['domain']) ?> · <?= e($noGrade ? __('too little to grade') : __('score {s} of 100', ['s' => (int) $p['score']])) ?> · <?= e(when((string) $p['created_at'])) ?><?= $p['username'] !== null ? ' · ' . e($p['username']) : '' ?></div>
         </div>
         <a class="btn btn-primary" href="<?= e(url('/prospects/' . (int) $p['id'] . '/report')) ?>" target="_blank" rel="noopener"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i><?= e(__('Open the one-page report')) ?></a>
         <?php if (can('clients.manage')): ?>

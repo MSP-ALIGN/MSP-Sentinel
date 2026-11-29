@@ -6,7 +6,7 @@
  */
 use Sentinel\Core\Csrf;
 
-$gradeClass = static fn (string $g): string => ['A' => 'text-bg-success', 'B' => 'text-bg-success', 'C' => 'text-bg-warning', 'D' => 'text-bg-warning'][$g] ?? 'text-bg-danger';
+$gradeClass = static fn (string $g): string => ['A' => 'text-bg-success', 'B' => 'text-bg-success', 'C' => 'text-bg-warning', 'D' => 'text-bg-warning', '-' => 'text-bg-secondary'][$g] ?? 'text-bg-danger';
 ?>
 <div class="row g-4">
     <div class="col-lg-5">
@@ -46,7 +46,7 @@ $gradeClass = static fn (string $g): string => ['A' => 'text-bg-success', 'B' =>
                         <tr>
                             <td><a href="<?= e(url('/prospects/' . (int) $s['id'])) ?>"><?= e($s['company']) ?></a></td>
                             <td><?= e($s['domain']) ?></td>
-                            <td><span class="badge <?= e($gradeClass((string) $s['grade'])) ?>"><?= e(__('Grade {g}', ['g' => $s['grade']])) ?></span></td>
+                            <td><span class="badge <?= e($gradeClass((string) $s['grade'])) ?>"><?= e($s['grade'] === '-' ? __('No grade') : __('Grade {g}', ['g' => $s['grade']])) ?></span></td>
                             <td class="small"><?= e(when((string) $s['created_at'])) ?><?php if ($s['username'] !== null): ?><div class="text-body-secondary"><?= e($s['username']) ?></div><?php endif; ?></td>
                         </tr>
                     <?php endforeach; ?>

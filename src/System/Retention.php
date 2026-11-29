@@ -30,7 +30,7 @@ final class Retention
     /**
      * Run if due (or $force). Returns counts of deleted rows, or null if not due.
      *
-     * @return array{scans:int, findings:int, reports:int}|null
+     * @return array{scans:int, findings:int, reports:int, prospects:int}|null
      */
     public function run(bool $force = false): ?array
     {

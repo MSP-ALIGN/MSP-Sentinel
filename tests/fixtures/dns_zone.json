@@ -336,6 +336,37 @@
       "TXT": [
         "v=DMARC1; p=none"
       ]
+    },
+    "shop.prospect-good.example": {
+      "MX": [
+        "prospect-good-example.mail.protection.outlook.com"
+      ],
+      "TXT": [
+        "v=spf1 include:spf.protection.outlook.com -all"
+      ]
+    },
+    "prospect-loop.example": {
+      "A": [
+        "127.0.0.1"
+      ]
+    },
+    "www.prospect-loop.example": {
+      "A": [
+        "169.254.169.254"
+      ]
+    },
+    "xn--bcher-kva.example": {
+      "MX": [
+        "mx.mailhost.example"
+      ],
+      "TXT": [
+        "v=spf1 -all"
+      ]
+    },
+    "_dmarc.xn--bcher-kva.example": {
+      "TXT": [
+        "v=DMARC1; p=quarantine"
+      ]
     }
   },
   "behaviours": {

@@ -10,7 +10,8 @@ you a one-page branded report to send them. It is a sales tool: quick, safe, and
 3. **Scan now.** It takes up to a minute, then the result opens.
 
 You need the **Run prospect scans** permission: admins have it, and you can add it to any role under **Users →
-Roles**. Each person can run 20 scans an hour.
+Roles**. Each person can run 20 scans an hour (deleting scans doesn't reset that), one at a time, and at most three
+scans run at once on your Sentinel. International domain names are converted automatically.
 
 ## What it checks
 
@@ -22,7 +23,8 @@ Roles**. Each person can run 20 scans an hour.
 
 Nothing else: no port scans, no other pages or files, no logins, nothing that needs the company's permission. The
 site is tried on the domain itself, then on `www.`. A domain that points at a private or reserved address is never
-visited; only its DNS records are read. Breach exposure isn't included, because the breach service only covers
+visited; only its DNS records are read. A public address is visited whoever it belongs to, so only give the
+permission to people you trust with it. Breach exposure isn't included, because the breach service only covers
 domains verified in your own account.
 
 ## The grade
@@ -39,7 +41,9 @@ Each check starts from 100 and every problem takes points off, for example:
 | No content security policy | 3 |
 
 90 and up is **A**, 80 **B**, 70 **C**, 60 **D**, below that **F**. Notes (visible software versions, names in the
-certificate logs) don't change the grade.
+certificate logs) don't change the grade. When neither email nor a website could be checked (a typo, a parked or
+unknown domain), there is **no grade** rather than an A for knowing nothing. A subdomain uses its organization's
+DMARC policy, as mail servers do.
 
 ## The report
 

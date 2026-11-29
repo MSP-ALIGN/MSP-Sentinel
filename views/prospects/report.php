@@ -17,7 +17,9 @@ usort($problems, static fn (array $x, array $y): int => $y['points'] <=> $x['poi
 $good = array_values(array_filter($checks, static fn (array $c): bool => $c['status'] === 'ok'));
 $notes = array_values(array_filter($checks, static fn (array $c): bool => $c['status'] === 'info' && in_array($c['key'], ['names', 'software_versions', 'server_version'], true)));
 $grade = (string) $p['grade'];
+$noGrade = $grade === '-';
 $verdict = match ($grade) {
+    '-' => [__('Too little could be checked to give a grade'), 'attention'],
     'A' => [__('Well protected from the outside'), 'good'],
     'B' => [__('Mostly well protected, a few gaps'), 'good'],
     'C' => [__('Several gaps worth closing'), 'attention'],
@@ -53,12 +55,13 @@ $footLine = $b['name'] . ' · ' . $company . ' · ' . $title;
 
 <div class="glance">
     <div>
-        <div class="grade g-<?= e($verdict[1]) ?>" role="img" aria-label="<?= e(__('Grade {g}', ['g' => $grade])) ?>"><?= e($grade) ?></div>
-        <div class="grade-cap"><?= e(mb_strtoupper(__('Grade {g} · score {s} of 100', ['g' => $grade, 's' => (int) $p['score']]))) ?></div>
+        <div class="grade g-<?= e($verdict[1]) ?>" role="img" aria-label="<?= e($noGrade ? __('No grade') : __('Grade {g}', ['g' => $grade])) ?>"><?= e($noGrade ? '?' : $grade) ?></div>
+        <div class="grade-cap"><?= e(mb_strtoupper($noGrade ? __('No grade') : __('Grade {g} · score {s} of 100', ['g' => $grade, 's' => (int) $p['score']]))) ?></div>
     </div>
     <div>
         <p class="verdict verdict-<?= e($verdict[1]) ?>"><?= e($verdict[0]) ?></p>
-        <p><?= e(__('We looked at what anyone on the internet can see about {d}: its email security records, its website and its public footprint. We found {n} issue(s) worth fixing.', ['d' => $p['domain'], 'n' => count($problems)])) ?></p>
+        <p><?= e($noGrade ? __('We looked for what anyone on the internet can see about {d}, but found neither email nor a website to check.', ['d' => $p['domain']])
+            : __('We looked at what anyone on the internet can see about {d}: its email security records, its website and its public footprint. We found {n} issue(s) worth fixing.', ['d' => $p['domain'], 'n' => count($problems)])) ?></p>
     </div>
 </div>
 

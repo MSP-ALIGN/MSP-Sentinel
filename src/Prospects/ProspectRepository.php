@@ -19,6 +19,8 @@ final class ProspectRepository
     public const KEEP_DAYS = 90;
     /** Scans one user may run per hour (keeps it a sales tool, not a mass scanner). */
     public const PER_HOUR = 20;
+    /** Prospect scans running at once on this Sentinel at most. */
+    public const SLOTS = 3;
 
     public function __construct(private readonly PDO $db)
     {
@@ -51,7 +53,11 @@ final class ProspectRepository
         if ($row === false) {
             return null;
         }
-        $row['result'] = json_decode((string) $row['result'], true) ?: [];
+        $result = json_decode((string) $row['result'], true);
+        if (!is_array($result) || !is_array($result['checks'] ?? null)) {
+            return null; // unreadable: treated as gone rather than shown as an empty grade
+        }
+        $row['result'] = $result;
         return $row;
     }
 
@@ -62,12 +68,51 @@ final class ProspectRepository
         return $stmt->rowCount() > 0;
     }
 
-    /** Scans this user ran in the last hour. */
+    /**
+     * Scans this user started in the last hour, counted from the audit log (1.69 review), so deleting scans never resets
+     * the limit. Each scan is audited as 'prospect.started' before it runs.
+     */
     public function lastHour(int $userId): int
     {
-        $stmt = $this->db->prepare('SELECT COUNT(*) FROM prospect_scans WHERE created_by = :u AND created_at > UTC_TIMESTAMP() - INTERVAL 1 HOUR');
+        $stmt = $this->db->prepare("SELECT COUNT(*) FROM audit_log WHERE user_id = :u AND action = 'prospect.started' AND created_at > UTC_TIMESTAMP() - INTERVAL 1 HOUR");
         $stmt->execute(['u' => $userId]);
         return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * Take a scan slot (1.69 review): one scan at a time per user, and at most SLOTS at a time on this Sentinel, so a few
+     * people can't tie up every PHP worker. Database locks, released by release() or when the connection ends.
+     *
+     * @return list<string>|string The lock names to release, or 'busy_user' / 'busy'.
+     */
+    public function acquire(int $userId): array|string
+    {
+        $db = $this->db->quote('msp_sentinel_prospect_user_' . $userId . '_' . $this->dbTag());
+        if ((int) $this->db->query("SELECT GET_LOCK({$db}, 0)")->fetchColumn() !== 1) {
+            return 'busy_user';
+        }
+        for ($i = 1; $i <= self::SLOTS; $i++) {
+            $slot = $this->db->quote('msp_sentinel_prospect_slot_' . $i . '_' . $this->dbTag());
+            if ((int) $this->db->query("SELECT GET_LOCK({$slot}, 0)")->fetchColumn() === 1) {
+                return [$db, $slot];
+            }
+        }
+        $this->db->query("SELECT RELEASE_LOCK({$db})");
+        return 'busy';
+    }
+
+    /** Release what acquire() took. @param list<string> $locks */
+    public function release(array $locks): void
+    {
+        foreach ($locks as $l) {
+            $this->db->query("SELECT RELEASE_LOCK({$l})");
+        }
+    }
+
+    /** A short tag of this database, so two Sentinels on one database server don't share locks. */
+    private function dbTag(): string
+    {
+        return substr(hash('sha256', (string) $this->db->query('SELECT DATABASE()')->fetchColumn()), 0, 12);
     }
 
     /** Remove expired scans. Returns how many. */

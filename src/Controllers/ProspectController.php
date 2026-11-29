@@ -40,7 +40,8 @@ final class ProspectController extends Controller
         $company = trim($request->input('company'));
         $domainIn = $request->input('domain');
         $errors = [];
-        if ($company === '' || mb_strlen($company) > 150 || preg_match('/\p{C}/u', $company) === 1) {
+        // Invalid UTF-8 is refused here (1.69 review): preg_match fails on it, and the database would refuse it after the scan.
+        if ($company === '' || !mb_check_encoding($company, 'UTF-8') || mb_strlen($company) > 150 || preg_match('/\p{C}/u', $company) !== 0) {
             $errors['company'] = __('Enter the company name (up to 150 characters).');
         }
         $scanner = App::prospectScanner();
@@ -56,11 +57,25 @@ final class ProspectController extends Controller
             return $this->page('prospects/index', __('Prospect scans'), ['scans' => App::prospects()->recent(), 'errors' => $errors,
                 'values' => ['company' => $company, 'domain' => $domainIn]], 422);
         }
-        @set_time_limit(90); // DNS, the certificate logs (10 s at most) and one website visit
-        $result = $scanner->scan($valid['domain']);
-        $id = App::prospects()->create($company, $result, $me);
+        $locks = App::prospects()->acquire($me);
+        if (is_string($locks)) {
+            $errors['domain'] = $locks === 'busy_user' ? __('Your previous prospect scan is still running. Wait for it to finish.')
+                : __('Several prospect scans are running right now. Try again in a minute.');
+            return $this->page('prospects/index', __('Prospect scans'), ['scans' => App::prospects()->recent(), 'errors' => $errors,
+                'values' => ['company' => $company, 'domain' => $domainIn]], 429);
+        }
+        try {
+            // Audited before it runs, so the hourly limit counts every scan started, even one that fails.
+            $this->audit($request, 'prospect.started', 'prospect', null, ['domain' => $valid['domain']]);
+            @set_time_limit(90); // DNS, the certificate logs (10 s at most) and one website visit
+            $result = $scanner->scan($valid['domain']);
+            $id = App::prospects()->create($company, $result, $me);
+        } finally {
+            App::prospects()->release($locks);
+        }
         $this->audit($request, 'prospect.scanned', 'prospect', $id, ['company' => mb_substr($company, 0, 150), 'domain' => $valid['domain'], 'grade' => $result['grade']]);
-        Session::flash('success', __('Scan finished: {d} gets a {g}.', ['d' => $valid['domain'], 'g' => $result['grade']]));
+        Session::flash('success', $result['grade'] === '-' ? __('Scan finished: too little could be read about {d} to grade it.', ['d' => $valid['domain']])
+            : __('Scan finished: {d} gets a {g}.', ['d' => $valid['domain'], 'g' => $result['grade']]));
         return Response::redirect('/prospects/' . $id);
     }
 

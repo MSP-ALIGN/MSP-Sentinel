@@ -17,7 +17,10 @@ All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` 
 - **Kept apart from clients.** No findings, tickets or alerts. Scans are deleted after 90 days. **Make a client**
   starts a new client with the company name; scanning it still needs an authorization.
 - **Who can use it:** admins, and anyone given the new **Run prospect scans** permission (Users → Roles). Each person
-  can run 20 scans an hour, and every scan, report and deletion is in the audit log.
+  can run 20 scans an hour, one at a time, and every scan, report and deletion is in the audit log.
+- Fixes from review: a domain with nothing to check gets no grade instead of an A; subdomains use their
+  organization's DMARC policy; website checks no longer contradict each other; outdated encryption is reported
+  correctly; international domain names work; the hourly limit can't be reset or raced.
 
 ### 1.68.0 (2026-11-28): Decide findings from ITFlow
 

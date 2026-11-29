@@ -20,8 +20,9 @@ use Sentinel\Web\WebsiteChecker;
  * What it does, and nothing more:
  * - DNS only: MX and NS records, the email records (SPF, DMARC, DKIM on common selectors) through EmailChecker.
  * - Public certificate logs (crt.sh): the names issued certificates under the domain, counted.
- * - One ordinary visit to the website, as a browser makes: "/" over HTTP (does it redirect to HTTPS?), the TLS
- *   handshake on 443 (certificate and protocol) and "/" over HTTPS (security headers, cookies, visible software).
+ * - One ordinary visit to the website, as a browser makes: "/" over HTTP (does it redirect to HTTPS?), "/" over HTTPS
+ *   (security headers, cookies, visible software) and a TLS handshake on 443 to read the certificate and protocol
+ *   (a second, unverified handshake when the first fails, so an untrusted or outdated setup can still be read).
  *   No port scan, no other paths, no file probing, no logins, no TLS protocol probing.
  *
  * Nothing is stored here: the caller stores the result (ProspectRepository). No findings, tickets or alerts.
@@ -30,7 +31,11 @@ use Sentinel\Web\WebsiteChecker;
  * - The domain is untrusted input: it is validated by ScopeParser (a public, registrable name; no IPs, wildcards,
  *   shared public suffixes or internal names) before anything is looked up.
  * - Only public addresses are contacted: each address the domain resolves to is checked with ScopeParser's reserved
- *   ranges first, so a prospect domain pointing at 10.x, 127.x or the MSP's own network is never visited.
+ *   ranges first, so a prospect domain pointing at 10.x, 127.x, 169.254.x or other private and reserved ranges is
+ *   never visited. A public address is visited whoever it belongs to (Sentinel can't tell the MSP's own public
+ *   addresses from a prospect's); the visit is one ordinary GET of "/", as any browser makes, and the user typing the
+ *   domain is a trusted Sentinel user with the prospects.scan permission. Connections are pinned to the checked
+ *   address (HttpProbe, TlsChecker), so a changed DNS answer can't redirect them; redirects are never followed.
  * - Every answer (DNS, crt.sh, the website) is untrusted: only fixed patterns are matched and stored values are short.
  *   The result is shown escaped and never contains page bodies.
  * - Connections go through the Connector (in the test suite only to local mocks).
@@ -54,18 +59,24 @@ final class ProspectScanner
      */
     public function validDomain(string $input): array|string
     {
-        $d = strtolower(trim($input));
+        $help = __('Enter the company\'s public domain name, for example prospect-company.com.');
+        $d = mb_strtolower(trim($input));
         $d = (string) preg_replace('#^https?://#', '', $d); // a pasted address becomes its domain
         $d = rtrim((string) strtok($d, '/?#'), '.');
-        if (str_starts_with($d, 'www.')) {
-            $d = substr($d, 4);
+        if ($d === '' || !mb_check_encoding($d, 'UTF-8') || str_contains($d, '*') || str_contains($d, '@') || preg_match('/^[0-9.]+$|:|\s/', $d)) {
+            return $help; // no IP addresses, wildcards, user names or ports
         }
-        if ($d === '' || str_contains($d, '*') || preg_match('/^[0-9.]+$|:/', $d)) {
-            return __('Enter a domain name, for example prospect-company.com.');
+        // International names are converted to punycode (bücher.example -> xn--bcher-kva.example).
+        if (preg_match('/[^\x00-\x7f]/', $d) && function_exists('idn_to_ascii')) {
+            $d = (string) idn_to_ascii($d, IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46);
+        }
+        if (str_starts_with($d, 'www.') && substr_count($d, '.') >= 2) {
+            $d = substr($d, 4); // www.company.com -> company.com (www.io stays as typed)
         }
         $parsed = $this->scope->parse($d);
-        if (!is_array($parsed)) {
-            return $parsed;
+        if (!is_array($parsed) || $parsed['type'] !== 'domain') {
+            // ScopeParser's messages talk about clients and scope; a prospect form needs a plain one.
+            return $help;
         }
         return ['domain' => $parsed['value']];
     }
@@ -84,10 +95,18 @@ final class ProspectScanner
         $web = $this->web($domain, $checks);
         $names = $this->names($domain, $checks);
         $score = max(0, 100 - array_sum(array_column($checks, 'points')));
+        // Too little to judge (1.69 review): neither the email records nor the website could be checked (a typo, a parked
+        // or unknown domain, a DNS failure). No grade, rather than an "A" for knowing nothing.
+        $mailJudged = ($mail['checked'] ?? false) && ($mail['error'] ?? '') === '' && ($mail['has_mx'] ?? false);
+        if (!$mailJudged && !$web['judged']) {
+            $checks[] = self::check('no_data', 'footprint', 'info', 0, __('Too little to grade'),
+                __('Neither email nor a website could be checked for {d}. Check the spelling of the domain.', ['d' => $domain]));
+            return ['domain' => $domain, 'checks' => $checks, 'mail' => $mail, 'web' => $web, 'names' => $names, 'score' => 0, 'grade' => '-'];
+        }
         return ['domain' => $domain, 'checks' => $checks, 'mail' => $mail, 'web' => $web, 'names' => $names, 'score' => $score, 'grade' => self::grade($score)];
     }
 
-    /** A to F from a score of 0-100 (100 = nothing found). */
+    /** A to F from a score of 0-100 (100 = nothing found). '-' (no grade) is set by scan() when too little could be checked. */
     public static function grade(int $score): string
     {
         return match (true) {
@@ -119,7 +138,8 @@ final class ProspectScanner
             $mx === [] => '',
             default => __('Another provider'),
         };
-        $r = (new EmailChecker($this->dns))->check($domain);
+        // A subdomain (shop.company.com) falls back to its organization's DMARC record, as receivers do.
+        $r = (new EmailChecker($this->dns))->check($domain, self::orgDomain($domain));
         $out = ['checked' => true, 'has_mx' => $r['has_mx'], 'provider' => $provider, 'spf' => $r['spf'], 'dmarc' => $r['dmarc'], 'dmarc_policy' => $r['dmarc_policy'],
             'dkim' => $r['dkim'], 'error' => $r['error']];
         if ($r['error'] !== '') {
@@ -145,7 +165,9 @@ final class ProspectScanner
         if (in_array('dmarc_missing', $issues, true)) {
             $checks[] = self::check('dmarc_missing', 'email', 'fail', 20, __('No DMARC policy'), __('Without DMARC, email pretending to be from {d} is usually delivered, the most common start of invoice fraud and phishing.', ['d' => $domain]));
         } elseif (in_array('dmarc_weak', $issues, true)) {
-            $checks[] = self::check('dmarc_weak', 'email', 'warn', 10, __('DMARC only monitors'), __('The DMARC policy is "none": reports are collected, but fake email is still delivered.'));
+            $checks[] = $r['dmarc_policy'] === 'none'
+                ? self::check('dmarc_weak', 'email', 'warn', 10, __('DMARC only monitors'), __('The DMARC policy is "none": reports are collected, but fake email is still delivered.'))
+                : self::check('dmarc_weak', 'email', 'warn', 10, __('DMARC policy not valid'), __('The DMARC record has no valid policy, so mail servers treat it as monitoring only.'));
         } else {
             $checks[] = self::check('dmarc_ok', 'email', 'ok', 0, __('DMARC blocks fake email'), __('The DMARC policy is "{p}": email pretending to be from {d} is quarantined or rejected.', ['p' => $r['dmarc_policy'], 'd' => $domain]));
         }
@@ -163,7 +185,7 @@ final class ProspectScanner
      */
     private function web(string $domain, array &$checks): array
     {
-        $out = ['checked' => false, 'host' => '', 'ip' => '', 'https' => false, 'cert' => null, 'software' => [], 'server' => ''];
+        $out = ['checked' => false, 'judged' => false, 'host' => '', 'ip' => '', 'https' => false, 'cert' => null, 'software' => [], 'server' => ''];
         if ($this->dns === null) {
             return $out;
         }
@@ -182,26 +204,37 @@ final class ProspectScanner
         $out = array_merge($out, ['checked' => true, 'host' => $host, 'ip' => $ip]);
         $plain = $this->http->request($ip, 80, 'http', $host, '/', 65536);
         $secure = $this->http->request($ip, 443, 'https', $host, '/', 262144);
-        $cert = $secure['status'] > 0 ? $this->tls->check($ip, 443, $host) : ['ok' => false];
-        if ($plain['status'] === 0 && $secure['status'] === 0) {
+        // The certificate is read whenever the site answered at all: a server that only offers outdated TLS fails the
+        // HTTPS request above but can still be read here (1.69 review).
+        $cert = $plain['status'] > 0 || $secure['status'] > 0 ? $this->tls->check($ip, 443, $host) : ['ok' => false];
+        $tlsOk = ($cert['ok'] ?? false) === true;
+        if ($plain['status'] === 0 && $secure['status'] === 0 && !$tlsOk) {
             $checks[] = self::check('site_down', 'website', 'info', 0, __('The website did not answer'), __('{h} did not answer on the usual web ports during the scan.', ['h' => $host]));
             return $out;
         }
+        $out['judged'] = true;
         $out['https'] = $secure['status'] > 0;
+        $oldTls = $tlsOk && in_array((string) $cert['protocol'], ['TLSv1', 'TLSv1.0', 'TLSv1.1', 'SSLv3'], true);
         if ($plain['status'] > 0) {
             $a = WebsiteChecker::analyse($plain, 'http');
+            $loc = strtolower((string) ($plain['headers']['location'] ?? ''));
+            $toHttps = $plain['status'] >= 300 && $plain['status'] < 400 && str_starts_with($loc, 'https://');
             if (in_array('login_over_http', $a['issues'], true)) {
                 $checks[] = self::check('login_over_http', 'website', 'fail', 25, __('Sign-in page without encryption'), __('The website asks for a password over plain HTTP, so it can be read on the way.'));
             } elseif (in_array('no_https_redirect', $a['issues'], true)) {
                 $checks[] = self::check('no_https_redirect', 'website', 'warn', 15, __('Website not forced to HTTPS'), __('Visitors who type the address land on an unencrypted page instead of being sent to the secure one.'));
-            } else {
+            } elseif ($toHttps && $out['https']) {
                 $checks[] = self::check('https_redirect', 'website', 'ok', 0, __('Visitors are sent to HTTPS'), __('The unencrypted address forwards to the secure one.'));
             }
+            // Anything else (an error page on port 80, or a redirect to an HTTPS site that isn't there) is not judged here.
         }
-        if (!$out['https']) {
+        if (!$out['https'] && !$oldTls) {
             $checks[] = self::check('no_https', 'website', 'fail', 20, __('No secure (HTTPS) website'), __('{h} has no working HTTPS, so browsers mark it "Not secure".', ['h' => $host]));
         }
-        if (($cert['ok'] ?? false) === true) {
+        if ($oldTls) {
+            // Outdated TLS forces the unverified fallback handshake, so trust can't be judged: only the protocol is reported.
+            $checks[] = self::check('old_tls', 'website', 'fail', 15, __('Outdated encryption'), __('The website only offers {p}, which current browsers refuse or warn about.', ['p' => $cert['protocol']]));
+        } elseif ($tlsOk) {
             $days = $cert['not_after'] !== null ? (int) floor((strtotime($cert['not_after'] . ' UTC') - time()) / 86400) : null;
             $out['cert'] = ['issuer' => (string) $cert['issuer'], 'not_after' => (string) $cert['not_after'], 'days' => $days, 'protocol' => (string) $cert['protocol'],
                 'trusted' => (int) $cert['chain_trusted'] === 1, 'name_ok' => (int) ($cert['hostname_match'] ?? 0) === 1];
@@ -214,11 +247,11 @@ final class ProspectScanner
             } elseif ($days !== null && $days <= 14) {
                 $checks[] = self::check('cert_expiring', 'website', 'warn', 10, __('Website certificate expires soon'), __('The certificate runs out in {n} day(s).', ['n' => $days]));
             } else {
-                $checks[] = self::check('cert_ok', 'website', 'ok', 0, __('Valid website certificate'), __('Trusted, for the right name, valid for {n} more days.', ['n' => (int) $days]));
+                $checks[] = self::check('cert_ok', 'website', 'ok', 0, __('Valid website certificate'), $days !== null
+                    ? __('Trusted, for the right name, valid for {n} more days.', ['n' => $days]) : __('Trusted and for the right name.'));
             }
-            if (in_array($out['cert']['protocol'], ['TLSv1', 'TLSv1.0', 'TLSv1.1'], true)) {
-                $checks[] = self::check('old_tls', 'website', 'warn', 10, __('Outdated encryption'), __('The website uses {p}, which browsers no longer consider safe.', ['p' => $out['cert']['protocol']]));
-            }
+        } elseif ($out['https']) {
+            $checks[] = self::check('cert_unknown', 'website', 'info', 0, __('Certificate could not be read'), __('The secure website answered, but its certificate could not be read during the scan.'));
         }
         if ($secure['status'] > 0) {
             $a = WebsiteChecker::analyse($secure, 'https');
@@ -273,6 +306,18 @@ final class ProspectScanner
                 __('Each one is a system anyone can find and try. A full assessment checks them all.'));
         }
         return ['count' => count($names), 'sample' => array_slice($names, 0, self::NAMES_KEPT), 'error' => ''];
+    }
+
+    /**
+     * The organizational domain of a subdomain, for its DMARC fallback: the last two labels, or three under a country
+     * second level such as co.uk. Null for a domain that is already its own organizational domain.
+     */
+    public static function orgDomain(string $domain): ?string
+    {
+        $labels = explode('.', $domain);
+        $two = implode('.', array_slice($labels, -2));
+        $org = ScopeParser::isPublicSuffix($two) ? implode('.', array_slice($labels, -3)) : $two;
+        return $org !== $domain && count(explode('.', $org)) < count($labels) ? $org : null;
     }
 
     /** The first public IPv4 address of a name, or null (none, a lookup error, or only private or reserved addresses). */

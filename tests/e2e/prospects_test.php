@@ -71,8 +71,32 @@ return [
         Assert::true(in_array('no_site', array_column($in['checks'], 'key'), true), 'no site');
         Assert::true(in_array('dmarc_weak', array_column($in['checks'], 'key'), true), 'dmarc none');
 
+        // A subdomain uses its organization's DMARC policy (reject), as mail servers do.
+        $admin->submit('/prospects', '/prospects', ['company' => '<b>Tag Co</b>', 'domain' => 'shop.prospect-good.example']);
+        $shop = $ctx->db->query("SELECT * FROM prospect_scans WHERE domain = 'shop.prospect-good.example'")->fetch();
+        $sr = json_decode((string) $shop['result'], true);
+        Assert::true(in_array('dmarc_ok', array_column($sr['checks'], 'key'), true), 'organization DMARC: ' . implode(',', array_column($sr['checks'], 'key')));
+        Assert::contains('&lt;b&gt;Tag Co&lt;/b&gt;', $admin->get('/prospects/' . (int) $shop['id'])->body, 'company escaped on the page');
+        $shopReport = $admin->get('/prospects/' . (int) $shop['id'] . '/report')->body;
+        Assert::contains('&lt;b&gt;Tag Co&lt;/b&gt;', $shopReport, 'and in the report');
+        Assert::notContains('<b>Tag Co</b>', $shopReport);
+
+        // Loopback and link-local addresses are never visited; with no email either, there is no grade (not an "A").
+        $admin->submit('/prospects', '/prospects', ['company' => 'Loop Co', 'domain' => 'prospect-loop.example']);
+        $loop = $ctx->db->query("SELECT * FROM prospect_scans WHERE domain = 'prospect-loop.example'")->fetch();
+        $lr = json_decode((string) $loop['result'], true);
+        Assert::same(false, $lr['web']['checked'], 'loopback and link-local not visited');
+        Assert::same('-', $loop['grade'], 'too little to grade');
+        Assert::contains('Too little could be checked', $admin->get('/prospects/' . (int) $loop['id'] . '/report')->body);
+        $admin->submit('/prospects', '/prospects', ['company' => 'Typo Co', 'domain' => 'prospect-unknown.example']);
+        Assert::same('-', (string) $ctx->db->query("SELECT grade FROM prospect_scans WHERE domain = 'prospect-unknown.example'")->fetchColumn(), 'an unknown domain gets no grade');
+        // International names become punycode.
+        $admin->submit('/prospects', '/prospects', ['company' => 'Bücher GmbH', 'domain' => 'bücher.example']);
+        Assert::same(1, (int) $ctx->db->query("SELECT COUNT(*) FROM prospect_scans WHERE domain = 'xn--bcher-kva.example'")->fetchColumn(), 'punycode');
+
         // Bad input is refused before anything is looked up.
-        foreach (['10.0.0.1', '*.prospect-bad.example', 'co.uk', 'localhost', 'not a domain'] as $bad) {
+        Assert::status(422, $admin->submit('/prospects', '/prospects', ['company' => "Bad \xff\xfe Co", 'domain' => 'prospect-good.example']), 'invalid UTF-8 refused');
+        foreach (['10.0.0.1', '*.prospect-bad.example', 'co.uk', 'localhost', 'not a domain', 'user@prospect-good.example', 'prospect-good.example:8080'] as $bad) {
             $r = $admin->submit('/prospects', '/prospects', ['company' => 'Refused Co', 'domain' => $bad]);
             Assert::status(422, $r, 'refused: ' . $bad);
         }
@@ -109,14 +133,24 @@ return [
         Assert::notContains('href="/prospects"', $tech->get('/')->body, 'not in their menu');
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
         $uid = (int) $ctx->db->query("SELECT id FROM users WHERE username = 'admin'")->fetchColumn();
-        $ctx->db->exec('DELETE FROM prospect_scans');
-        $stmt = $ctx->db->prepare("INSERT INTO prospect_scans (company, domain, grade, score, result, created_by, created_at, expires_at) VALUES ('Busy Co', 'busy.example', 'C', 75, '{}', :u, UTC_TIMESTAMP(), UTC_TIMESTAMP() + INTERVAL 90 DAY)");
+        // One scan at a time per person: a scan still running holds its lock.
+        $tag = substr(hash('sha256', (string) $ctx->db->query('SELECT DATABASE()')->fetchColumn()), 0, 12);
+        $lock = $ctx->db->quote('msp_sentinel_prospect_user_' . $uid . '_' . $tag);
+        $ctx->db->query("SELECT GET_LOCK({$lock}, 0)");
+        $busy = $admin->submit('/prospects', '/prospects', ['company' => 'Busy Co', 'domain' => 'prospect-good.example']);
+        $ctx->db->query("SELECT RELEASE_LOCK({$lock})");
+        Assert::status(429, $busy);
+        Assert::contains('still running', $busy->body);
+        // The hourly limit counts scans started (the audit log), so deleting scans doesn't reset it.
+        $ctx->db->exec("DELETE FROM audit_log WHERE action = 'prospect.started'");
+        $stmt = $ctx->db->prepare("INSERT INTO audit_log (created_at, user_id, username, action, target_type, target_id, ip, details) VALUES (UTC_TIMESTAMP(), :u, 'admin', 'prospect.started', 'prospect', NULL, '127.0.0.1', '{}')");
         for ($i = 0; $i < \Sentinel\Prospects\ProspectRepository::PER_HOUR; $i++) {
             $stmt->execute(['u' => $uid]);
         }
+        $ctx->db->exec('DELETE FROM prospect_scans');
         $r = $admin->submit('/prospects', '/prospects', ['company' => 'One Too Many', 'domain' => 'prospect-good.example']);
         Assert::status(422, $r);
         Assert::contains('in the last hour', $r->body);
-        $ctx->db->exec('DELETE FROM prospect_scans');
+        $ctx->db->exec("DELETE FROM audit_log WHERE action = 'prospect.started'");
     },
 ];
