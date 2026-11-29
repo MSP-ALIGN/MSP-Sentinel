@@ -7,7 +7,7 @@
 **Self-hosted security monitoring for MSPs.** Find what attackers can see and reach, across every client,
 inside and outside the network, and get it fixed on time.
 
-![Version 1.71.0](https://img.shields.io/badge/version-1.71.0-ff5a1f?style=flat-square)
+![Version 1.72.0](https://img.shields.io/badge/version-1.72.0-ff5a1f?style=flat-square)
 ![License AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue?style=flat-square)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777bb4?style=flat-square&logo=php&logoColor=white)
 ![MariaDB](https://img.shields.io/badge/MariaDB-10.6%2B-003545?style=flat-square&logo=mariadb&logoColor=white)
@@ -119,6 +119,17 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
+### 1.72.0 (2026-11-29): Firmware vulnerabilities and end-of-life
+
+- **Known vulnerabilities in network firmware.** The firmware Sentinel reads over SNMP is now matched against the
+  vulnerability feeds, like installed software: FortiOS, SonicOS, Cisco IOS and IOS XE. Actively exploited or critical
+  vulnerabilities are a **Fail**, high ones a **Warning**, with the usual guidance, owners and tickets.
+- **End-of-life firmware.** A new daily feed (the public endoflife.date data, no account, nothing about your clients
+  sent) says when each release line stops getting security updates. Firmware on a line that has ended becomes a
+  **Warning**, and each device's page shows its vendor support status. The feed covers **FortiOS and Cisco IOS XE**;
+  for SonicOS, UniFi, Meraki and classic Cisco IOS the page says the support status isn't known, rather than guessing.
+- UniFi firmware has no reliable product ID in the vulnerability feeds, so it isn't matched; the device page says so.
+
 ### 1.71.0 (2026-11-29): Network devices over SNMP
 
 - **See your firewalls, switches and access points.** On a client's Agents page, each site now has **Network devices
@@ -151,27 +162,6 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
   reports a port as closed; adding ports to a client's port list never reports ports that were always open; a failed
   DNS lookup never reports a record as removed), and you get one alert per client per scan.
 - The change history is kept for a year.
-
-### 1.69.0 (2026-11-29): Prospect scans
-
-- **Scan a company that isn't a client yet.** **Prospect scans** in the menu: type the company name and its domain,
-  and in under a minute Sentinel grades it A to F from what anyone on the internet can see:
-  - **Email:** who hosts it, and whether SPF, DMARC and DKIM stop others sending email in its name.
-  - **Website:** one ordinary visit to the home page, as a browser makes: HTTPS and the redirect to it, the
-    certificate, the encryption version, security headers, cookies, and visible software versions.
-  - **Public footprint:** how many names under the domain appear in public certificate logs.
-- **Safe by design.** No port scans, no probing of other pages, nothing that needs the company's permission. A domain
-  that points at a private address is never visited.
-- **A one-page branded report** to print or save as PDF: the grade, the top issues in plain language, what's
-  already fine, and your contact details with an invitation to a full assessment. Sentinel never emails prospects.
-- **Kept apart from clients.** No findings, tickets or alerts. Scans are deleted after 90 days. **Make a client**
-  starts a new client with the company name; scanning it still needs an authorization.
-- **Who can use it:** admins, and anyone given the new **Run prospect scans** permission (Users → Roles). Each person
-  can run 20 scans an hour, one at a time, and every scan, report and deletion is in the audit log.
-- Fixes from review: a domain with nothing to check gets no grade instead of an A; subdomains use their
-  organization's DMARC policy; website checks no longer contradict each other; outdated encryption is reported
-  correctly; international domain names work; the hourly limit can't be reset or raced; nothing else in the app
-  waits while a scan runs, not even the same person's other tabs.
 
 Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).
 

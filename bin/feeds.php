@@ -77,6 +77,13 @@ try {
     $sm = App::vulnMatcher()->matchSoftware(App::inventory(), null, 0);
     fwrite(STDOUT, "Installed software: {$sm['products']} products, {$sm['matches']} matches, {$sm['pending']} waiting for data\n");
     try {
+        fwrite(STDOUT, 'End-of-life: ' . App::eolFeed()->refresh() . " firmware release lines\n"); // 1.72
+    } catch (\RuntimeException $ex) {
+        fwrite(STDOUT, 'End-of-life failed: ' . $ex->getMessage() . "\n");
+        $alerts->feedFailed('eol', $ex->getMessage());
+        $exit = 1;
+    }
+    try {
         fwrite(STDOUT, 'EPSS: ' . $updater->refreshEpss() . " scores\n");
     } catch (\RuntimeException $ex) {
         fwrite(STDOUT, 'EPSS failed: ' . $ex->getMessage() . "\n");

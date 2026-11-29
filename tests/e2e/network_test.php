@@ -173,6 +173,32 @@ return [
         $devPage = $admin->get('/clients/' . $cid . '/devices/' . $fid)->body;
         Assert::contains('FortiOS 7.2.5 (build 1517)', $devPage);
         Assert::contains('30 days', $devPage);
+
+        // 1.72: the firmware is matched against the vulnerability feeds like installed software.
+        $sw = $ctx->db->query("SELECT name, version, cpe FROM device_software WHERE device_id = {$fid} AND name_hash = '" . \Sentinel\Inventory\InventoryRepository::FIRMWARE_HASH . "'")->fetch(PDO::FETCH_ASSOC);
+        Assert::same(['name' => 'FortiOS (firmware)', 'version' => '7.2.5', 'cpe' => 'cpe:/o:fortinet:fortios:7.2.5'], $sw);
+        App::vulnMatcher()->matchSoftware(App::inventory(), $cid, 5);
+        App::findingsEngine()->refreshClient($cid);
+        $vuln = $ctx->db->query("SELECT title, severity FROM findings WHERE client_id = {$cid} AND status = 'open' AND title LIKE '%FortiOS 7.2.5%'")->fetch(PDO::FETCH_ASSOC);
+        Assert::true($vuln !== false, 'firmware vulnerability finding: ' . implode(' | ', $ctx->db->query("SELECT title FROM findings WHERE client_id = {$cid}")->fetchAll(PDO::FETCH_COLUMN)));
+        Assert::same('fail', $vuln['severity'], 'critical: a Fail');
+        // The SonicWall's firmware has a product ID too; the switch's UniFi firmware has none (not matched, says so).
+        Assert::same('cpe:/o:sonicwall:sonicos:7.0.1-5145', (string) $ctx->db->query("SELECT s.cpe FROM device_software s JOIN devices d ON d.id = s.device_id WHERE d.site_id = {$site} AND d.ip_addresses LIKE '%10.93.0.51%' AND s.name_hash = '" . \Sentinel\Inventory\InventoryRepository::FIRMWARE_HASH . "'")->fetchColumn());
+        // End of life: the feed's FortiOS 7.2 line ended (made-up date in the past); the line is shown on the page.
+        $ctx->db->exec('DELETE FROM eol_cycles'); // as before the feeds job first ran
+        Assert::contains('not known yet', $admin->get('/clients/' . $cid . '/devices/' . $fid)->body, 'before the end-of-life data is loaded');
+        Assert::true(App::eolFeed()->refresh() >= 6, 'release lines loaded (the bad one skipped)');
+        Assert::same(0, (int) $ctx->db->query("SELECT COUNT(*) FROM eol_cycles WHERE cycle LIKE '%<%'")->fetchColumn(), 'invalid cycles are dropped');
+        App::findingsEngine()->refreshClient($cid);
+        Assert::true((int) $ctx->db->query("SELECT COUNT(*) FROM findings WHERE client_id = {$cid} AND status = 'open' AND title = 'Firmware no longer supported (FortiOS 7.2, support ended 2025-09-28)'")->fetchColumn() === 1, 'end-of-life finding');
+        $devPage = $admin->get('/clients/' . $cid . '/devices/' . $fid)->body;
+        Assert::contains('ended 2025-09-28 (FortiOS 7.2)', $devPage);
+        $sonicId = (int) $ctx->db->query("SELECT id FROM devices WHERE source = 'agent' AND site_id = {$site} AND ip_addresses LIKE '%10.93.0.51%'")->fetchColumn();
+        Assert::contains('not known for this firmware', $admin->get('/clients/' . $cid . '/devices/' . $sonicId)->body, 'SonicOS is not in the end-of-life feed: said so, never guessed');
+        Assert::same('7.2', App::eolFeed()->lookup('fortios', '7.2.5')['cycle']);
+        Assert::same(true, App::eolFeed()->lookup('fortios', '7.0.3')['ended'], 'ended without a date');
+        Assert::same(false, App::eolFeed()->lookup('cisco-ios-xe', '17.12.2')['ended']);
+        Assert::same(null, App::eolFeed()->lookup('fortios', '6.4.1'), 'an unlisted line is not known');
     },
     'network (1.71): SNMPv2c reads the switch and is flagged; turning SNMP off tells the agent and clears the findings' => function (TestContext $ctx) use ($netSetup, $netRun, $netSubmit, $netScan, $netAgentDir): void {
         [$cid, $site] = $netSetup($ctx);
@@ -202,6 +228,7 @@ return [
         Assert::contains('SNMP credentials deleted, as Sentinel asked', $out);
         Assert::notContains('"sealed"', (string) file_get_contents($netAgentDir($ctx) . '/snmp-credential.json'));
         App::findingsEngine()->refreshClient($cid);
-        Assert::same(0, (int) $ctx->db->query("SELECT COUNT(*) FROM findings WHERE client_id = {$cid} AND status = 'open' AND (title LIKE 'SNMPv2c in use%' OR title LIKE 'Not restarted%')")->fetchColumn(), 'findings closed');
+        Assert::same(0, (int) $ctx->db->query("SELECT COUNT(*) FROM findings WHERE client_id = {$cid} AND status = 'open' AND (title LIKE 'SNMPv2c in use%' OR title LIKE 'Not restarted%' OR title LIKE 'Firmware no longer%' OR title LIKE 'FortiOS%')")->fetchColumn(), 'findings closed');
+        Assert::same(0, (int) $ctx->db->query("SELECT COUNT(*) FROM device_software s JOIN devices d ON d.id = s.device_id WHERE d.site_id = {$site} AND s.name_hash = '" . \Sentinel\Inventory\InventoryRepository::FIRMWARE_HASH . "'")->fetchColumn(), 'firmware rows removed');
     },
 ];

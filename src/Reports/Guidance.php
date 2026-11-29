@@ -340,6 +340,10 @@ Turn off NetBIOS over TCP/IP (network adapter settings, or the DHCP option 001),
                 'meaning' => __('SNMPv2c sends its community string, which works like a password, unencrypted, so anyone on the network can capture it and read the device\'s settings.'),
                 'fix' => __('Switch the device and Sentinel\'s site settings to SNMPv3 with authentication (SHA) and encryption (AES); then turn SNMPv1 and v2c off on the device.'),
             ],
+            'firmware_eol' => [
+                'meaning' => __('The vendor no longer publishes security fixes for this firmware release line. New vulnerabilities in it will never be fixed, and firewalls and switches are favorite targets.'),
+                'fix' => __('Upgrade to a release line the vendor still supports (see the vendor\'s support lifecycle). If the hardware can\'t run one, plan to replace it.'),
+            ],
             'long_uptime' => [
                 'meaning' => __('Firmware updates for firewalls and switches need a restart. A device that hasn\'t restarted for over a year is almost certainly missing security fixes, and network devices are a favorite target.'),
                 'fix' => __('Check the vendor\'s current firmware for this model, plan a maintenance window, update and restart. Keep doing so as updates come out.'),

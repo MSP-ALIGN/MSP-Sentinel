@@ -93,6 +93,7 @@ return [
                 'Network devices (1.71): on the client\'s Agents page, open Network devices (SNMP) for a site and enter read-only SNMP credentials: SNMPv3 (user name, SHA or SHA-256 authentication, AES-128 or no encryption, and the passwords) or an SNMPv2c community, and the addresses of your firewalls, switches and access points (inside the site\'s internal authorization): the credentials only ever go to those addresses. The agent needs version 1.71 or newer. Admins (the Manage directory checks permission) set them. Your browser seals them for the site\'s agent before they are sent: Sentinel only relays them and cannot read them; the agent keeps them sealed.',
                 'At each full scan, the agent sends one read-only request to each listed device it found and reads its description, model, firmware version, name and uptime. The device\'s page shows them under Network device (SNMP). Fortinet (FortiOS), SonicWall (SonicOS), Ubiquiti UniFi, Cisco (IOS and IOS XE) and Meraki are recognized; other devices show their own description. Nothing is ever changed on a device.',
                 'Findings: SNMPv2c in use (the community string travels in clear text; switch to SNMPv3), and Not restarted for over a year (firmware updates need a restart). The Agents page shows how many devices answered at the last read and, if some did not, the first reason (for example a wrong password or an unknown user name).',
+                'Firmware (1.72): FortiOS, SonicOS, Cisco IOS and IOS XE versions are matched against the vulnerability feeds like installed software (actively exploited or critical: Fail; high: Warning). A daily end-of-life feed (endoflife.date, public data) covers FortiOS and Cisco IOS XE: firmware on a release line that no longer gets security updates is a Warning, and the device page shows Vendor support. For SonicOS, UniFi, Meraki and classic IOS the support status is shown as not known; UniFi firmware isn\'t matched against vulnerabilities (no reliable product ID).',
                 'Turn off removes the settings and what the devices reported, closes those findings, and tells the agent to delete the credentials.',
             ],
         ],
@@ -407,6 +408,13 @@ return [
         ],
     ],
     'releases' => [
+        [
+            'version' => '1.72.0',
+            'date' => '2026-11-29',
+            'items' => [
+                'Firmware vulnerabilities and end-of-life: firmware read over SNMP (FortiOS, SonicOS, Cisco IOS/IOS XE) is matched against the vulnerability feeds, and a daily end-of-life feed flags FortiOS and Cisco IOS XE release lines that no longer get security updates.',
+            ],
+        ],
         [
             'version' => '1.71.0',
             'date' => '2026-11-29',

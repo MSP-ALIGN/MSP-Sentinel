@@ -48,6 +48,8 @@ final class FindingsEngine
         private readonly ?WebsiteRepository $website = null,
         private readonly ?FixWorkflow $workflow = null,
         private readonly ?\Sentinel\Inventory\InventoryRepository $inventory = null,
+        // 1.72: firmware end-of-life (network devices read over SNMP).
+        private readonly ?\Sentinel\Vulns\EolFeed $eol = null,
     ) {
     }
 
@@ -445,7 +447,7 @@ final class FindingsEngine
             }
             // Risky internal protocols (on-premises agent): SMBv1, SMB signing, RDP without NLA, Telnet, FTP, SNMP defaults, HTTP logins.
             foreach ($this->inventory->agentDevicesWithPorts($clientId) as $d) {
-                foreach (\Sentinel\Agent\ProtocolRules::issues($d, $d['ports']) as $issue) {
+                foreach (\Sentinel\Agent\ProtocolRules::issues($d, $d['ports'], $this->eol) as $issue) {
                     foreach (explode(',', (string) ($d['ip_addresses'] ?? '')) as $pip) {
                         $protoByIp[trim($pip)][$issue['code']] = true; // pen-test findings don't repeat these (below)
                     }
@@ -553,7 +555,7 @@ final class FindingsEngine
     }
 
     /** Codes the agent's own protocol checks (ProtocolRules) judge on every sweep: newer agent data wins over a pen test. */
-    private const AGENT_PROTOCOL_CODES = ['ftp', 'http_login', 'rdp_no_nla', 'smb1', 'smb_signing', 'snmp_private', 'snmp_public', 'telnet', 'snmp_v2c', 'long_uptime'];
+    private const AGENT_PROTOCOL_CODES = ['ftp', 'http_login', 'rdp_no_nla', 'smb1', 'smb_signing', 'snmp_private', 'snmp_public', 'telnet', 'snmp_v2c', 'long_uptime', 'firmware_eol'];
 
     /**
      * Pen-test findings (1.39; rules tightened in 1.39.1 after review).

@@ -89,6 +89,28 @@ final class NetworkDevices
             'version' => $version === '3' ? '3' : '2c'];
     }
 
+    /**
+     * The firmware as a product to check (1.72): its name, version, CPE (for the vulnerability feeds; '' when there is
+     * no reliable one) and endoflife.date slug ('' when the feed doesn't cover it). null: no firmware version known.
+     * UniFi firmware has no reliable CPE in NVD, and classic Cisco IOS isn't in the end-of-life feed; those parts stay
+     * empty rather than being guessed.
+     *
+     * @param array<string,mixed> $snmp identify() output
+     * @return array{name:string, version:string, cpe:string, eol:string}|null
+     */
+    public static function firmware(array $snmp): ?array
+    {
+        $fw = (string) ($snmp['firmware'] ?? '');
+        return match (true) {
+            preg_match('/^FortiOS (\d+\.\d+\.\d+)/', $fw, $m) === 1 => ['name' => 'FortiOS', 'version' => $m[1], 'cpe' => 'cpe:/o:fortinet:fortios:' . $m[1], 'eol' => 'fortios'],
+            preg_match('/^SonicOS (\d+\.\d+\.\d+(?:-\d+)?)/', $fw, $m) === 1 => ['name' => 'SonicOS', 'version' => $m[1], 'cpe' => 'cpe:/o:sonicwall:sonicos:' . $m[1], 'eol' => ''],
+            preg_match('/^IOS XE (\d+\.\d+(?:\.\d+)?[a-z]?)/', $fw, $m) === 1 => ['name' => 'Cisco IOS XE', 'version' => $m[1], 'cpe' => 'cpe:/o:cisco:ios_xe:' . strtolower($m[1]), 'eol' => 'cisco-ios-xe'],
+            preg_match('/^IOS (\d+\.\d+\(\d+\)[A-Za-z]*\d*)/', $fw, $m) === 1 => ['name' => 'Cisco IOS', 'version' => $m[1], 'cpe' => 'cpe:/o:cisco:ios:' . strtolower($m[1]), 'eol' => ''],
+            preg_match('/^UniFi (\d+(?:\.\d+){1,3})/', $fw, $m) === 1 => ['name' => 'UniFi firmware', 'version' => $m[1], 'cpe' => '', 'eol' => ''],
+            default => null,
+        };
+    }
+
     /** Printable text, cut short. */
     private static function clean(mixed $s, int $max): string
     {

@@ -30,7 +30,7 @@ final class ProtocolRules
      * @param list<array<string,mixed>> $ports  device_ports rows (checks and web JSON).
      * @return list<array{code:string, severity:string, text:string, detail:string}>
      */
-    public static function issues(array $device, array $ports): array
+    public static function issues(array $device, array $ports, ?\Sentinel\Vulns\EolFeed $eol = null): array
     {
         $out = [];
         foreach ($ports as $p) {
@@ -70,6 +70,16 @@ final class ProtocolRules
             if (($snmp['version'] ?? '') === '2c') {
                 $out[] = ['code' => 'snmp_v2c', 'severity' => 'warn', 'text' => __('SNMPv2c in use (community string sent in clear text)'),
                           'detail' => __('The device answered the site\'s SNMPv2c community. SNMPv3 with authentication and encryption keeps it private.')];
+            }
+            // 1.72: firmware whose release line the vendor no longer supports (end-of-life feed; only covered products).
+            $fw = $eol !== null ? \Sentinel\Agent\NetworkDevices::firmware($snmp) : null;
+            $life = $fw !== null && $fw['eol'] !== '' ? $eol->lookup($fw['eol'], $fw['version']) : null;
+            if ($life !== null && $life['ended']) {
+                $out[] = ['code' => 'firmware_eol', 'severity' => 'warn',
+                          'text' => $life['eol_date'] !== null ? __('Firmware no longer supported ({fw} {c}, support ended {d})', ['fw' => $fw['name'], 'c' => $life['cycle'], 'd' => $life['eol_date']])
+                              : __('Firmware no longer supported ({fw} {c})', ['fw' => $fw['name'], 'c' => $life['cycle']]),
+                          'detail' => __('{fw} {v} gets no more security updates from the vendor. Upgrade to a supported release{latest}.',
+                              ['fw' => $fw['name'], 'v' => $fw['version'], 'latest' => $life['latest'] !== '' ? ' ' . __('(the latest in this line is {l}; check the vendor for supported lines)', ['l' => $life['latest']]) : ''])];
             }
             // sysUpTime counts hundredths of a second in 32 bits, so it wraps after about 497 days: a year is still visible.
             if (is_int($snmp['uptime_s'] ?? null) && $snmp['uptime_s'] > self::LONG_UPTIME_DAYS * 86400) {

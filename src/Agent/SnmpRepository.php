@@ -76,6 +76,8 @@ final class SnmpRepository
         $this->db->prepare('DELETE FROM site_snmp WHERE site_id = :s')->execute(['s' => $siteId]);
         // What the devices reported goes too, so its findings close (nothing reads them any more).
         $this->db->prepare('UPDATE devices SET snmp = NULL, snmp_seen_at = NULL WHERE site_id = :s')->execute(['s' => $siteId]);
+        $this->db->prepare('DELETE s FROM device_software s JOIN devices d ON d.id = s.device_id WHERE d.site_id = :s AND s.name_hash = :h')
+            ->execute(['s' => $siteId, 'h' => \Sentinel\Inventory\InventoryRepository::FIRMWARE_HASH]);
     }
 
     /**

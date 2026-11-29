@@ -1,0 +1,91 @@
+{
+ "totalResults": 2,
+ "vulnerabilities": [
+  {
+   "cve": {
+    "id": "CVE-2099-0701",
+    "vulnStatus": "Analyzed",
+    "published": "2099-02-01T10:00:00.000",
+    "lastModified": "2099-02-02T10:00:00.000",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "Made-up test vulnerability CVE-2099-0701 in FortiOS."
+     }
+    ],
+    "metrics": {
+     "cvssMetricV31": [
+      {
+       "source": "nvd",
+       "type": "Primary",
+       "cvssData": {
+        "baseScore": 9.8,
+        "baseSeverity": "CRITICAL"
+       }
+      }
+     ]
+    },
+    "configurations": [
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "negate": false,
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:o:fortinet:fortios:*:*:*:*:*:*:*:*",
+          "versionEndExcluding": "7.2.9"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2099-0702",
+    "vulnStatus": "Analyzed",
+    "published": "2099-02-01T10:00:00.000",
+    "lastModified": "2099-02-02T10:00:00.000",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "Made-up test vulnerability CVE-2099-0702 in FortiOS."
+     }
+    ],
+    "metrics": {
+     "cvssMetricV31": [
+      {
+       "source": "nvd",
+       "type": "Primary",
+       "cvssData": {
+        "baseScore": 7.5,
+        "baseSeverity": "HIGH"
+       }
+      }
+     ]
+    },
+    "configurations": [
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "negate": false,
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:o:fortinet:fortios:*:*:*:*:*:*:*:*",
+          "versionEndExcluding": "7.2.9"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

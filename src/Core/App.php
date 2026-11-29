@@ -299,6 +299,12 @@ final class App
     }
 
     /** Threat feed updater (NVD, KEV, EPSS), wired from config. */
+    /** Firmware end-of-life data (1.72): endoflife.date, or the test suite's mock (eol.base_url). */
+    public static function eolFeed(): \Sentinel\Vulns\EolFeed
+    {
+        return new \Sentinel\Vulns\EolFeed(self::db(), new \Sentinel\Vulns\FeedHttp(30), (string) self::config()->get('eol.base_url', 'https://endoflife.date'), self::vulns());
+    }
+
     public static function feedUpdater(): FeedUpdater
     {
         return FeedUpdater::fromConfig(self::config(), self::vulns());
@@ -457,7 +463,7 @@ final class App
     /** Builds findings from the current scan data. */
     public static function findingsEngine(): FindingsEngine
     {
-        return new FindingsEngine(self::db(), self::endpoints(), self::vulns(), new \Sentinel\Web\WebsiteRepository(self::db()), self::fixWorkflow(), self::inventory());
+        return new FindingsEngine(self::db(), self::endpoints(), self::vulns(), new \Sentinel\Web\WebsiteRepository(self::db()), self::fixWorkflow(), self::inventory(), self::eolFeed());
     }
 
     /**

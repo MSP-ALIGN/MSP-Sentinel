@@ -634,6 +634,31 @@ final class InventoryRepository
      *
      * @return list<array<string,mixed>> devices rows with 'ports' (device_ports rows).
      */
+    /** The name_hash of the firmware row a network device's SNMP read adds to its software (1.72). */
+    public const FIRMWARE_HASH = 'e3f8c2a1d4b5a6978869504132a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3';
+
+    /**
+     * Keep a network device's firmware as one software row (1.72), so the vulnerability feeds match it like installed
+     * software (VulnMatcher::matchSoftware) and its findings follow the usual rules. A changed CPE waits for new data
+     * (match_pending). null removes the row. Untrusted: the values came from the device (validated by NetworkDevices).
+     *
+     * @param array{name:string, version:string, cpe:string, eol:string}|null $fw
+     */
+    public function setFirmware(int $deviceId, ?array $fw): void
+    {
+        if ($fw === null) {
+            $this->db->prepare('DELETE FROM device_software WHERE device_id = :d AND name_hash = :h')->execute(['d' => $deviceId, 'h' => self::FIRMWARE_HASH]);
+            return;
+        }
+        $cpe = $fw['cpe'] !== '' && \Sentinel\Vulns\Cpe::parse($fw['cpe']) !== null ? $fw['cpe'] : '';
+        $this->db->prepare("INSERT INTO device_software (device_id, name, publisher, version, product, cpe, name_hash, match_pending, first_seen, last_seen)
+                            VALUES (:d, :n, '', :v, :p, :c, :h, :pend, UTC_TIMESTAMP(), UTC_TIMESTAMP())
+                            ON DUPLICATE KEY UPDATE name = VALUES(name), version = VALUES(version), product = VALUES(product),
+                               match_pending = IF(cpe <> VALUES(cpe), VALUES(match_pending), match_pending), cpe = VALUES(cpe), last_seen = UTC_TIMESTAMP()")
+            ->execute(['d' => $deviceId, 'n' => mb_substr($fw['name'] . ' (firmware)', 0, 255), 'v' => mb_substr($fw['version'], 0, 100), 'p' => mb_substr($fw['name'], 0, 80),
+                'c' => $cpe, 'h' => self::FIRMWARE_HASH, 'pend' => $cpe !== '' ? 1 : 0]);
+    }
+
     public function agentDevicesWithPorts(int $clientId): array
     {
         $stmt = $this->db->prepare("SELECT id, source, source_id, name, ip_addresses, checks, snmp, snmp_seen_at FROM devices WHERE client_id = :c AND source = 'agent' AND removed_at IS NULL");

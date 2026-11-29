@@ -705,7 +705,9 @@ final class AgentService
             $sw->execute(['d' => $deviceId, 'n' => $n, 'v' => $v, 'pr' => mb_substr($s['name'], 0, 80), 'cpe' => $s['cpe'], 'dist' => $s['distro'] ? 1 : 0, 'h' => hash('sha256', $n . "\0" . $v)]);
             $ids[] = (int) $this->db->lastInsertId();
         }
-        $this->db->prepare('DELETE FROM device_software WHERE device_id = ?' . ($ids === [] ? '' : ' AND id NOT IN (' . implode(',', $ids) . ')'))->execute([$deviceId]);
+        // The firmware row from the SNMP read (1.72) isn't a port: it stays until the device reports other firmware.
+        $this->db->prepare('DELETE FROM device_software WHERE device_id = ? AND name_hash <> ?' . ($ids === [] ? '' : ' AND id NOT IN (' . implode(',', $ids) . ')'))
+            ->execute([$deviceId, InventoryRepository::FIRMWARE_HASH]);
     }
 
     /**
@@ -890,6 +892,7 @@ final class AgentService
         $device = NetworkDevices::identify($values, (string) ($info['version'] ?? ''));
         $this->db->prepare('UPDATE devices SET snmp = :s, snmp_seen_at = UTC_TIMESTAMP() WHERE id = :id')
             ->execute(['s' => json_encode($device, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 'id' => $deviceId]);
+        $this->inventory->setFirmware($deviceId, NetworkDevices::firmware($device)); // 1.72: matched against the vulnerability feeds
         $seen['ok']++;
         return $seen;
     }
