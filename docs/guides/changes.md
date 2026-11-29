@@ -38,10 +38,15 @@ when stay with the change, and the audit log records it.
 
 ## How Sentinel avoids false alarms
 
-- **Quiet start:** on the first day Sentinel tracks a client, it records what it sees as the starting point, without
-  listing or alerting anything. After that, a new address with open ports or a new domain counts as a change.
-- **Only proven changes:** a port only counts as closed after a complete scan of that address; a scan that stopped
-  early can only add. A failed DNS lookup never counts as a record removed. Domain Admins changes only count when the
-  agent read the whole group.
+- **Quiet first look:** the first time Sentinel sees something (an address, a domain, an Active Directory), it records
+  it as the starting point without listing or alerting anything. So turning this on, adding scope, an address that
+  moved or a new site never floods you. New open ports on a new address still show up as findings as usual.
+- **Only proven changes:** a port only counts as closed after a complete scan of that address, and only counts as
+  opened if an earlier complete scan already looked at that port (adding ports to a client's port list doesn't report
+  ports that were always open). A failed DNS lookup or an empty mail-server answer never counts as a record removed;
+  DMARC borrowed from a parent domain, and a domain with two SPF records, can only add. Domain Admins changes only
+  count when the agent read the whole group, and each directory has one history even if several sites read it.
+- **No alert floods:** one alert per client per scan, listing all its risky changes; the same risky change within a
+  day (a port that flaps) is listed again but not alerted again.
 
-The change history is kept for a year, then removed automatically.
+The change history is kept for a year, then removed automatically, and so is what Sentinel remembers about an address or domain it hasn't seen for a year.

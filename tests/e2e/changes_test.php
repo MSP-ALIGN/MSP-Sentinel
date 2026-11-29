@@ -91,8 +91,7 @@ return [
         Assert::same(['added' => true, 'removed' => false], $types);
         // A partial observation only adds: nothing is reported removed.
         $c = $t->observe($cid, 'ports', '203.0.113.240', ['22' => '22/tcp ssh'], false);
-        Assert::same([], $c, 'ports tracking for this client starts now: the first sighting is its baseline');
-        $ctx->db->exec("UPDATE change_state SET created_at = UTC_TIMESTAMP() - INTERVAL 2 DAY WHERE client_id = {$cid} AND subject = '*'");
+        Assert::same([], $c, 'a first sighting is its starting point');
         $c = $t->observe($cid, 'ports', '203.0.113.240', ['443' => '443/tcp https'], false);
         Assert::same([['added', '443']], array_map(static fn (array $x): array => [$x['change_type'], $x['item']], $c));
         Assert::same(['22', '443'], array_map('strval', array_keys(json_decode((string) $ctx->db->query("SELECT state FROM change_state WHERE client_id = {$cid} AND kind = 'ports' AND subject = '203.0.113.240'")->fetchColumn(), true))), 'kept 22');
@@ -115,5 +114,59 @@ return [
         $ctx->db->exec("UPDATE changes SET created_at = UTC_TIMESTAMP() - INTERVAL 366 DAY WHERE id = {$id}");
         App::retention()->run(true);
         Assert::same(0, (int) $ctx->db->query("SELECT COUNT(*) FROM changes WHERE id = {$id}")->fetchColumn(), 'purged after a year');
+    },
+    'changes (1.70 review): quiet first sightings; profile growth and moved addresses never alert; one alert per scan; no flapping; no false email removals' => function (TestContext $ctx): void {
+        $ctx->db->exec("INSERT INTO clients (name, timezone, scan_window_start, scan_window_end, notes, created_at, updated_at) VALUES ('Change Noise Co', 'UTC', '22:00', '06:00', '', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
+        $cid = (int) $ctx->db->lastInsertId();
+        $t = App::changes();
+        // First complete scan covered 22 and 443; 22 is open.
+        Assert::same([], $t->observe($cid, 'ports', '203.0.113.241', ['22' => '22/tcp ssh'], true, ['22', '443']));
+        // The profile grows to include 8443, already open for years: not "opened". 443 opening now is.
+        $c = $t->observe($cid, 'ports', '203.0.113.241', ['22' => '22/tcp ssh', '443' => '443/tcp https', '8443' => '8443/tcp https-alt'], true, ['22', '443', '8443']);
+        Assert::same([['added', '443']], array_map(static fn (array $x): array => [$x['change_type'], $x['item']], $c), 'only a port covered before can open');
+        Assert::true($c[0]['alert'], 'alerted');
+        // A moved address (a new subject) is its own starting point.
+        Assert::same([], $t->observe($cid, 'ports', '203.0.113.242', ['443' => '443/tcp https', '3389' => '3389/tcp rdp'], true, ['443', '3389']));
+        // Flapping: closed, then open again within a day: recorded, not alerted twice.
+        $t->observe($cid, 'ports', '203.0.113.241', ['22' => '22/tcp ssh', '8443' => '8443/tcp https-alt'], true, ['22', '443', '8443']);
+        $c = $t->observe($cid, 'ports', '203.0.113.241', ['22' => '22/tcp ssh', '443' => '443/tcp https', '8443' => '8443/tcp https-alt'], true, ['22', '443', '8443']);
+        Assert::true($c[0]['risky'] && !$c[0]['alert'], 'recorded as risky but not alerted again within a day');
+        // One alert per scan: changes of several addresses gathered, one notification.
+        $before = (int) $ctx->db->query("SELECT COUNT(*) FROM notifications WHERE kind = 'change'")->fetchColumn();
+        $a = $t->observe($cid, 'ports', '203.0.113.242', ['443' => '443/tcp https', '3389' => '3389/tcp rdp', '22' => '22/tcp ssh'], true, ['443', '3389', '22']);
+        $t->observe($cid, 'ports', '203.0.113.241', ['22' => '22/tcp ssh', '443' => '443/tcp https', '8443' => '8443/tcp https-alt'], true, ['22', '443', '8443', '21']); // 21 covered, closed
+        $b = $t->observe($cid, 'ports', '203.0.113.241', ['22' => '22/tcp ssh', '443' => '443/tcp https', '8443' => '8443/tcp https-alt', '21' => '21/tcp ftp'], true, ['22', '443', '8443', '21']);
+        Assert::same([], $a, '22 was not covered on .242 before');
+        $t->observe($cid, 'ports', '203.0.113.242', ['443' => '443/tcp https', '3389' => '3389/tcp rdp'], true, ['443', '3389', '22']);
+        $a = $t->observe($cid, 'ports', '203.0.113.242', ['443' => '443/tcp https', '3389' => '3389/tcp rdp', '22' => '22/tcp ssh'], true, ['443', '3389', '22']);
+        $t->alert($cid, array_merge($a, $b));
+        $users = (int) $ctx->db->query("SELECT COUNT(*) FROM users WHERE is_active = 1 AND all_clients = 1")->fetchColumn();
+        Assert::same($before + $users, (int) $ctx->db->query("SELECT COUNT(*) FROM notifications WHERE kind = 'change'")->fetchColumn(), 'one notification per user for the whole scan');
+        Assert::contains('2 risky change(s) at Change Noise Co', (string) $ctx->db->query("SELECT title FROM notifications WHERE kind = 'change' ORDER BY id DESC LIMIT 1")->fetchColumn());
+
+        // Email: a domain whose MX lookup came back empty, or a failed lookup, is not observed (no false "removed").
+        $worker = App::scanWorker(static function (string $l): void {
+        });
+        $track = new ReflectionMethod($worker, 'trackEmail');
+        $track->invoke($worker, $cid, [['domain' => 'noise.example', 'error' => '', 'has_mx' => true, 'spf' => 'v=spf1 -all', 'dmarc' => 'v=DMARC1; p=reject', 'dmarc_policy' => 'reject', 'dkim' => [], 'issues' => []]]);
+        $track->invoke($worker, $cid, [['domain' => 'noise.example', 'error' => '', 'has_mx' => false, 'spf' => '', 'dmarc' => '', 'dmarc_policy' => '', 'dkim' => [], 'issues' => []]]);
+        $track->invoke($worker, $cid, [['domain' => 'noise.example', 'error' => 'timeout', 'has_mx' => false, 'spf' => '', 'dmarc' => '', 'dmarc_policy' => '', 'dkim' => [], 'issues' => []]]);
+        // DMARC borrowed from the parent domain only adds (it comes and goes with the parent's scope).
+        $track->invoke($worker, $cid, [['domain' => 'noise.example', 'error' => '', 'has_mx' => true, 'spf' => 'v=spf1 -all', 'dmarc' => '', 'dmarc_policy' => '', 'dkim' => [], 'issues' => ['dmarc_missing'], 'dmarc_from' => 'parent.example']]);
+        Assert::same(0, (int) $ctx->db->query("SELECT COUNT(*) FROM changes WHERE client_id = {$cid} AND kind = 'email'")->fetchColumn(), 'no email changes');
+        // Invalid UTF-8 from DNS is scrubbed, so it doesn't look changed every time.
+        $bad = "v=spf1 \xff -all";
+        $track->invoke($worker, $cid, [['domain' => 'utf.example', 'error' => '', 'has_mx' => true, 'spf' => $bad, 'dmarc' => '', 'dmarc_policy' => '', 'dkim' => [], 'issues' => []]]);
+        $track->invoke($worker, $cid, [['domain' => 'utf.example', 'error' => '', 'has_mx' => true, 'spf' => $bad, 'dmarc' => '', 'dmarc_policy' => '', 'dkim' => [], 'issues' => []]]);
+        Assert::same(0, (int) $ctx->db->query("SELECT COUNT(*) FROM changes WHERE client_id = {$cid} AND subject = 'utf.example'")->fetchColumn());
+
+        // A user limited to other clients sees none of these changes.
+        if ((int) $ctx->db->query("SELECT COUNT(*) FROM users WHERE username = 'changelimited'")->fetchColumn() === 0) {
+            $uid = $ctx->createUser('changelimited', 'technician', 'Changelimited-Pass-01!');
+            $ctx->db->exec("UPDATE users SET all_clients = 0 WHERE id = {$uid}");
+        }
+        $limited = $ctx->login('changelimited', 'Changelimited-Pass-01!');
+        Assert::notContains('Change Noise Co', $limited->get('/changes')->body);
+        Assert::status(404, $limited->get('/clients/' . $cid . '/changes'), 'a hidden client is not found');
     },
 ];

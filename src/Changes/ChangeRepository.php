@@ -77,9 +77,13 @@ final class ChangeRepository
         return $stmt->rowCount() > 0;
     }
 
-    /** Remove changes older than KEEP_DAYS. Returns how many. */
+    /**
+     * Remove changes older than KEEP_DAYS, and the last-seen state of anything not observed for as long (an address or
+     * domain that left scope): if it comes back, its first sighting is quiet again. Returns how many changes went.
+     */
     public function purgeOld(): int
     {
+        $this->db->exec('DELETE FROM change_state WHERE updated_at < UTC_TIMESTAMP() - INTERVAL ' . self::KEEP_DAYS . ' DAY');
         return (int) $this->db->exec('DELETE FROM changes WHERE created_at < UTC_TIMESTAMP() - INTERVAL ' . self::KEEP_DAYS . ' DAY');
     }
 
@@ -102,6 +106,9 @@ final class ChangeRepository
     public static function describe(array $c, string $siteName = ''): string
     {
         $subject = (string) $c['subject'];
+        if (str_starts_with($subject, 'ad:')) {
+            $siteName = substr($subject, 3); // the directory domain
+        }
         return match ($c['kind'] . ':' . $c['change_type']) {
             'ports:added' => __('Port {p} opened on {ip}', ['p' => $c['item'], 'ip' => $subject]),
             'ports:removed' => __('Port {p} closed on {ip}', ['p' => $c['item'], 'ip' => $subject]),

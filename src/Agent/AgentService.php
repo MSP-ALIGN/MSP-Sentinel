@@ -406,8 +406,11 @@ final class AgentService
                 foreach ($da['names'] as $n) {
                     $members[mb_strtolower((string) $n)] = (string) $n;
                 }
-                if ($clientId > 0) {
-                    \Sentinel\Core\App::changes()->observe($clientId, 'domain_admins', 'site:' . $siteId, $members);
+                // One history per directory domain, so two sites reading the same domain don't report each change twice.
+                $domain = mb_strtolower(trim((string) ($site['domain'] ?? '')));
+                if ($clientId > 0 && $domain !== '') {
+                    $tracker = \Sentinel\Core\App::changes();
+                    $tracker->alert($clientId, $tracker->observe($clientId, 'domain_admins', 'ad:' . $domain, $members));
                 }
             } catch (\Throwable $ex) {
                 error_log('[msp-sentinel] change tracking (Domain Admins) failed for site ' . $siteId . ': ' . $ex->getMessage());

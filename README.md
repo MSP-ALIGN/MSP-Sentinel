@@ -130,9 +130,10 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 - **Risky changes alert** (in the app, by email and to Teams/Slack): a newly exposed port, SPF or DMARC removed, a
   weaker DMARC policy, an SPF record that lets everyone send, or a new Domain Admin.
 - **Mark expected** with a note when you know why a change happened; who marked it and why stay on the change.
-- **Quiet start.** Sentinel records what it sees on its first day of tracking as the starting point, so turning this
-  on never floods you. Only proven changes count: a partial scan never reports a port as closed, and a failed DNS
-  lookup never reports a record as removed.
+- **Quiet start, no floods.** The first time Sentinel sees an address, domain or directory it just records it, so
+  turning this on, new scope or a moved address never floods you. Only proven changes count (a partial scan never
+  reports a port as closed; adding ports to a client's port list never reports ports that were always open; a failed
+  DNS lookup never reports a record as removed), and you get one alert per client per scan.
 - The change history is kept for a year.
 
 ### 1.69.0 (2026-11-29): Prospect scans
