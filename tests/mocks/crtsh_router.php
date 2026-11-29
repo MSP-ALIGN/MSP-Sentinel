@@ -32,6 +32,11 @@ switch ($domain) {
         }
         echo '{}]';
         exit;
+    case 'prospect-slow.example':
+        sleep(5); // a slow certificate-log answer, to check a running prospect scan holds nothing else up (1.69)
+        header('Content-Type: application/json');
+        echo '[]';
+        exit;
     case 'crtsh-html.example':
         header('Content-Type: text/html');
         echo '<html><body>Service unavailable</body></html>';

@@ -20,8 +20,9 @@ use Sentinel\Reports\ReportTheme;
  * Untrusted: the company name and domain typed by the user (validated here and by ProspectScanner::validDomain), and
  * everything the scan read (escaped in the views; the report is served with the strict report CSP and sandboxed).
  * Security assumptions: a scan only uses DNS, public certificate logs and one ordinary visit to the website's home
- * page (ProspectScanner). Each user may run ProspectRepository::PER_HOUR scans an hour; every scan, report view
- * and deletion is audited.
+ * page (ProspectScanner). Each user may run ProspectRepository::PER_HOUR scans an hour, one at a time, and at most
+ * ProspectRepository::SLOTS run at once; the session is released while a scan runs, so nothing else in the app waits
+ * for it. Every scan, report view and deletion is audited.
  */
 final class ProspectController extends Controller
 {
@@ -68,8 +69,14 @@ final class ProspectController extends Controller
             // Audited before it runs, so the hourly limit counts every scan started, even one that fails.
             $this->audit($request, 'prospect.started', 'prospect', null, ['domain' => $valid['domain']]);
             @set_time_limit(90); // DNS, the certificate logs (10 s at most) and one website visit
-            $result = $scanner->scan($valid['domain']);
-            $id = App::prospects()->create($company, $result, $me);
+            // The session is released while the scan runs (up to a minute), so the user's other tabs keep working.
+            Session::pause();
+            try {
+                $result = $scanner->scan($valid['domain']);
+                $id = App::prospects()->create($company, $result, $me);
+            } finally {
+                Session::resume();
+            }
         } finally {
             App::prospects()->release($locks);
         }

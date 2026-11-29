@@ -320,7 +320,10 @@ try {
         [0 => ['file', '/dev/null', 'r'], 1 => ['file', $logFile, 'a'], 2 => ['file', $logFile, 'a']],
         $pipes,
         $root,
+        // PHP_CLI_SERVER_WORKERS (optional, from the environment): several requests at once, as in production, to check
+        // that a long request (a prospect scan) holds nothing else up.
         ['SENTINEL_CONFIG' => $configPath, 'PATH' => getenv('PATH'), 'SENTINEL_TEST_MODE' => '1']
+            + (ctype_digit((string) getenv('PHP_CLI_SERVER_WORKERS')) ? ['PHP_CLI_SERVER_WORKERS' => (string) getenv('PHP_CLI_SERVER_WORKERS')] : [])
     );
     $baseUrl = "http://127.0.0.1:{$port}";
     for ($i = 0; $i < 50; $i++) {

@@ -38,6 +38,9 @@ return [
         Assert::same(4, (int) $result['names']['count'], 'names from the certificate logs: the domain itself and invalid names left out');
         Assert::same(90, (int) $ctx->db->query("SELECT DATEDIFF(expires_at, created_at) FROM prospect_scans WHERE id = {$id}")->fetchColumn(), 'kept 90 days');
         $show = $admin->get('/prospects/' . $id)->body;
+        // The session was released during the scan and opened again afterwards: the message still arrives, and the
+        // user is still signed in.
+        Assert::contains('Scan finished: prospect-bad.example gets a F.', $show);
         Assert::contains('Badly Configured Co', $show);
         Assert::contains('SPF allows every sender', $show);
         Assert::notContains('<b>x</b>', $show, 'names from the logs are escaped');

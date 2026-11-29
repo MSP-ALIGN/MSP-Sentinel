@@ -20,7 +20,8 @@ All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` 
   can run 20 scans an hour, one at a time, and every scan, report and deletion is in the audit log.
 - Fixes from review: a domain with nothing to check gets no grade instead of an A; subdomains use their
   organization's DMARC policy; website checks no longer contradict each other; outdated encryption is reported
-  correctly; international domain names work; the hourly limit can't be reset or raced.
+  correctly; international domain names work; the hourly limit can't be reset or raced; nothing else in the app
+  waits while a scan runs, not even the same person's other tabs.
 
 ### 1.68.0 (2026-11-28): Decide findings from ITFlow
 
