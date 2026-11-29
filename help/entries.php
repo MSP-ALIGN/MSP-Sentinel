@@ -409,6 +409,13 @@ return [
     ],
     'releases' => [
         [
+            'version' => '1.73.0',
+            'date' => '2026-11-29',
+            'items' => [
+                'Mac and Linux coverage: Macs and Linux desktops are recognized from the network card\'s maker and the services they answer on (two signs needed), count as unmanaged computers like Windows, and each device shows why its operating system was guessed. Devices by operating system on the Overview and in the technical report.',
+            ],
+        ],
+        [
             'version' => '1.72.0',
             'date' => '2026-11-29',
             'items' => [
@@ -462,7 +469,7 @@ return [
             'version' => '1.65.0',
             'date' => '2026-11-28',
             'items' => [
-                'Unmanaged computers: Windows computers the agent finds that NinjaOne doesn\'t manage become a Warning after 3 days, with a Devices filter, an Overview count and a table in the technical report.',
+                'Unmanaged computers: Windows computers the agent finds that NinjaOne doesn\'t manage become a Warning after 3 days, with a Devices filter, an Overview count and a table in the technical report. Since 1.73 also Macs and Linux desktops recognized with two signs.',
             ],
         ],
         [

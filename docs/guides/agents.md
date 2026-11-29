@@ -98,6 +98,10 @@ full, is shown but not matched against vulnerabilities, and the device page says
 
 ## Devices the agent finds
 
+Since 1.73 each device's page says how its operating system was worked out (for example "Apple network card and
+Screen Sharing answering"). Network-card makers come from the public IEEE registry, downloaded monthly with the
+feeds; nothing about your clients is sent.
+
 - **Operating system and type:** the agent works them out from the network without logging in. Windows machines give
   their exact version and build over SMB (the same read-only handshake as nmap's ntlm-info); other devices are
   recognized from their service banners and web pages (Linux distributions, NAS boxes, printers, firewalls,

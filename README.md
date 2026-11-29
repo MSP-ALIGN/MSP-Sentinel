@@ -7,7 +7,7 @@
 **Self-hosted security monitoring for MSPs.** Find what attackers can see and reach, across every client,
 inside and outside the network, and get it fixed on time.
 
-![Version 1.72.0](https://img.shields.io/badge/version-1.72.0-ff5a1f?style=flat-square)
+![Version 1.73.0](https://img.shields.io/badge/version-1.73.0-ff5a1f?style=flat-square)
 ![License AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue?style=flat-square)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777bb4?style=flat-square&logo=php&logoColor=white)
 ![MariaDB](https://img.shields.io/badge/MariaDB-10.6%2B-003545?style=flat-square&logo=mariadb&logoColor=white)
@@ -119,6 +119,22 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
+### 1.73.0 (2026-11-29): Mac and Linux coverage
+
+- **Macs and Linux desktops are recognized**, from what the on-premises agent can safely see: the network card's maker
+  (from the public IEEE registry, refreshed monthly; nothing about your clients is sent) and the services a computer
+  answers on.
+  - **macOS:** an Apple network card **and** a Mac-only service (Screen Sharing, file sharing, or Remote Login).
+    An Apple card alone could be an iPhone, iPad or Apple TV, so it shows as "Apple device".
+  - **Linux desktop:** a distribution in the SSH banner (Ubuntu, Debian, Fedora...), **and** a PC or laptop maker's
+    network card, **and** no server services. Anything less stays a Linux server, as before.
+- **Unmanaged computers** now include Macs and Linux desktops recognized this way, alongside Windows. Only when both
+  signs agree, so NAS boxes, phones and appliances don't show up.
+- **Why it was guessed.** Each device's page and the Devices list say how the operating system was worked out, for
+  example "Apple network card and Screen Sharing answering".
+- **Devices by operating system** on the client Overview and in the technical report.
+- A computer using a randomized ("private") Wi-Fi address has no maker, so it can't be recognized this way.
+
 ### 1.72.0 (2026-11-29): Firmware vulnerabilities and end-of-life
 
 - **Known vulnerabilities in network firmware.** The firmware Sentinel reads over SNMP is now matched against the
@@ -147,23 +163,6 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
   site's agent before anything is sent; Sentinel only relays them and can't read them. The agent sends one read-only
   request per device and never changes anything.
 - Known vulnerabilities and end-of-life for the firmware follow in the next release.
-
-### 1.70.0 (2026-11-29): Configuration change tracking
-
-- **See what changed, not only what's wrong.** Sentinel compares each look with the last one and lists every change
-  on a new **Changes** page per client (in its menu, with a count of risky changes to review) and across all clients
-  (**Changes** in the main menu):
-  - **Exposed ports:** a port opened or closed on a client's internet-facing address, from the regular scans.
-  - **Email records:** SPF, DMARC (record and policy) and DKIM added, removed or changed for each client domain.
-  - **Domain Admins:** someone added to or removed from Domain Admins, from the on-premises agent's directory checks.
-- **Risky changes alert** (in the app, by email and to Teams/Slack): a newly exposed port, SPF or DMARC removed, a
-  weaker DMARC policy, an SPF record that lets everyone send, or a new Domain Admin.
-- **Mark expected** with a note when you know why a change happened; who marked it and why stay on the change.
-- **Quiet start, no floods.** The first time Sentinel sees an address, domain or directory it just records it, so
-  turning this on, new scope or a moved address never floods you. Only proven changes count (a partial scan never
-  reports a port as closed; adding ports to a client's port list never reports ports that were always open; a failed
-  DNS lookup never reports a record as removed), and you get one alert per client per scan.
-- The change history is kept for a year.
 
 Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).
 

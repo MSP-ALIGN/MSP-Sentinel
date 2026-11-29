@@ -2,6 +2,22 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.73.0 (2026-11-29): Mac and Linux coverage
+
+- **Macs and Linux desktops are recognized**, from what the on-premises agent can safely see: the network card's maker
+  (from the public IEEE registry, refreshed monthly; nothing about your clients is sent) and the services a computer
+  answers on.
+  - **macOS:** an Apple network card **and** a Mac-only service (Screen Sharing, file sharing, or Remote Login).
+    An Apple card alone could be an iPhone, iPad or Apple TV, so it shows as "Apple device".
+  - **Linux desktop:** a distribution in the SSH banner (Ubuntu, Debian, Fedora...), **and** a PC or laptop maker's
+    network card, **and** no server services. Anything less stays a Linux server, as before.
+- **Unmanaged computers** now include Macs and Linux desktops recognized this way, alongside Windows. Only when both
+  signs agree, so NAS boxes, phones and appliances don't show up.
+- **Why it was guessed.** Each device's page and the Devices list say how the operating system was worked out, for
+  example "Apple network card and Screen Sharing answering".
+- **Devices by operating system** on the client Overview and in the technical report.
+- A computer using a randomized ("private") Wi-Fi address has no maker, so it can't be recognized this way.
+
 ### 1.72.0 (2026-11-29): Firmware vulnerabilities and end-of-life
 
 - **Known vulnerabilities in network firmware.** The firmware Sentinel reads over SNMP is now matched against the

@@ -192,7 +192,7 @@ From a comparison with similar MSP security tools. Each is designed with the own
    and known vulnerabilities, end-of-life hardware, admin pages or SSH reachable from the internet or guest networks,
    default community strings. Read-only, through SNMP (v3 preferred) or the vendor's API with read-only credentials
    relayed through the agent like the Active Directory ones.
-4. **Mac and Linux coverage.** Better identification of macOS and Linux computers from the agent's network checks
+4. **Mac and Linux coverage, done in 1.73.0.** Better identification of macOS and Linux computers from the agent's network checks
    and the RMM data, so unmanaged-computer findings and the inventory cover more than Windows, without flagging
    appliances (NAS boxes, phone systems, printers) as computers.
 

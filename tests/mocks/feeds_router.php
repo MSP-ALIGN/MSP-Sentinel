@@ -65,6 +65,12 @@ if ($path === '/rest/json/cves/2.0') {
     echo isset($map[$match]) ? file_get_contents($fixtures . $map[$match]) : json_encode(['totalResults' => 0, 'vulnerabilities' => []]);
     exit;
 }
+// Network-card makers (1.73): a few rows in the IEEE registry's CSV layout.
+if ($path === '/oui.csv') {
+    header('Content-Type: text/csv');
+    echo file_get_contents($fixtures . 'oui.csv');
+    exit;
+}
 // Firmware end-of-life (1.72): endoflife.date's per-product lists (made-up dates).
 if (preg_match('#^/api/(fortios|cisco-ios-xe)\.json$#', $path, $m) === 1) {
     echo file_get_contents($fixtures . 'eol_' . $m[1] . '.json');

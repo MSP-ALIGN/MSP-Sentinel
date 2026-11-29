@@ -90,6 +90,15 @@ try {
         $exit = 1;
     }
     try {
+        // 1.73: network-card makers (IEEE registry), monthly: one clue for telling Macs and PCs from appliances.
+        $oui = App::macVendors()->refreshIfDue();
+        fwrite(STDOUT, $oui === null ? "Network-card makers: up to date\n" : 'Network-card makers: ' . $oui . " prefixes\n");
+    } catch (\RuntimeException $ex) {
+        fwrite(STDOUT, 'Network-card makers failed: ' . $ex->getMessage() . "\n");
+        $alerts->feedFailed('oui', $ex->getMessage());
+        $exit = 1;
+    }
+    try {
         fwrite(STDOUT, 'EPSS: ' . $updater->refreshEpss() . " scores\n");
     } catch (\RuntimeException $ex) {
         fwrite(STDOUT, 'EPSS failed: ' . $ex->getMessage() . "\n");

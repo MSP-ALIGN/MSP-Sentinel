@@ -319,6 +319,7 @@ final class ClientController extends Controller
             'certs' => $data->certificates(30, $cid),
             // 1.65: computers the RMM doesn't manage (empty when the client has no healthy RMM link).
             'unmanaged' => count(App::inventory()->unmanaged($cid)),
+            'os_families' => App::inventory()->osFamilies($cid), // 1.73
             // null: no RMM link (no tile); '': RMM data not current (no count shown); else the RMM's name.
             'unmanaged_rmm' => App::inventory()->unmanagedRmm($cid),
             // 1.62: risk score over time (estimated for days before exact scores were recorded).

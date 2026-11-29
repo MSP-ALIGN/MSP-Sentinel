@@ -748,12 +748,14 @@ final class AgentService
         $ports = $this->db->prepare('SELECT port, product, version, extra_info, web FROM device_ports WHERE device_id = :d');
         $ports->execute(['d' => $deviceId]);
         $rows = array_map(static fn (array $r): array => array_merge($r, ['web' => json_decode((string) ($r['web'] ?? ''), true)]), $ports->fetchAll());
-        $g = \Sentinel\Inventory\OsGuess::guess($n, $rows);
+        // 1.73: the network card's maker (IEEE registry) is one clue for Macs and Linux desktops.
+        $mac = (string) $this->db->query('SELECT mac FROM devices WHERE id = ' . $deviceId)->fetchColumn();
+        $g = \Sentinel\Inventory\OsGuess::guess($n, $rows, (new \Sentinel\Inventory\MacVendors($this->db))->lookup($mac));
         // A guess without a build (banners only, e.g. one scan where the NTLM answer timed out) never replaces one with
         // a build (from NTLM): the weaker guess would flip the name back and forth between scans (1.39).
         if ($g !== null) {
-            $this->db->prepare("UPDATE devices SET os_name = :o, os_build = :b, device_class = :c WHERE id = :id AND (:b2 <> '' OR os_build = '' OR os_build IS NULL)")
-                ->execute(['o' => mb_substr($g['os_name'], 0, 255), 'b' => $g['os_build'], 'b2' => $g['os_build'], 'c' => $g['device_class'], 'id' => $deviceId]);
+            $this->db->prepare("UPDATE devices SET os_name = :o, os_build = :b, device_class = :c, os_reason = :r WHERE id = :id AND (:b2 <> '' OR os_build = '' OR os_build IS NULL)")
+                ->execute(['o' => mb_substr($g['os_name'], 0, 255), 'b' => $g['os_build'], 'b2' => $g['os_build'], 'c' => $g['device_class'], 'r' => mb_substr($g['reason'], 0, 255), 'id' => $deviceId]);
         }
         // 1.57.3: the SMB answer's names go through hostname() too (a box whose own name is localhost answers "LOCALHOST"),
         // or they would bring "localhost" back after every full scan.

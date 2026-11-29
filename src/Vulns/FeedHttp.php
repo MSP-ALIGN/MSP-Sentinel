@@ -32,6 +32,22 @@ final class FeedHttp
      */
     public function getJson(string $url, array $headers = []): array
     {
+        $data = json_decode($this->fetch($url, array_merge(['Accept: application/json'], $headers)), true, 64);
+        if (!is_array($data)) {
+            throw new \RuntimeException('Feed returned something that is not JSON.');
+        }
+        return $data;
+    }
+
+    /** A plain-text feed (1.73: the IEEE MAC address registry, CSV), with the same limits and checks as getJson(). */
+    public function getText(string $url): string
+    {
+        return $this->fetch($url, ['Accept: text/csv, text/plain']);
+    }
+
+    /** @param list<string> $headers */
+    private function fetch(string $url, array $headers): string
+    {
         $scheme = parse_url($url, PHP_URL_SCHEME);
         if (!in_array($scheme, ['https', 'http'], true)) {
             throw new \RuntimeException('Feed URL must be http(s).');
@@ -49,7 +65,7 @@ final class FeedHttp
             CURLOPT_SSL_VERIFYHOST => 2,
             CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | CURLPROTO_HTTP,
             CURLOPT_USERAGENT => 'MSP-Sentinel (self-hosted)',
-            CURLOPT_HTTPHEADER => array_merge(['Accept: application/json'], $headers),
+            CURLOPT_HTTPHEADER => $headers,
             CURLOPT_ENCODING => '', // accept gzip
             CURLOPT_NOPROXY => 'localhost,127.0.0.1,::1', // a configured proxy is used for the public feeds, never for local addresses
             CURLOPT_HEADERFUNCTION => static function ($ch, string $line) use (&$retryAfter): int {
@@ -84,10 +100,6 @@ final class FeedHttp
         if ($status !== 200) {
             throw new \RuntimeException('Feed returned HTTP ' . $status . '.');
         }
-        $data = json_decode($body, true, 64);
-        if (!is_array($data)) {
-            throw new \RuntimeException('Feed returned something that is not JSON.');
-        }
-        return $data;
+        return $body;
     }
 }

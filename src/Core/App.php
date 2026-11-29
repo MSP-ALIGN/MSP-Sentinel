@@ -298,6 +298,12 @@ final class App
         return new VulnRepository(self::db());
     }
 
+    /** Network-card makers (1.73): the IEEE registry, or the test suite's mock (oui.url). */
+    public static function macVendors(): \Sentinel\Inventory\MacVendors
+    {
+        return new \Sentinel\Inventory\MacVendors(self::db(), new \Sentinel\Vulns\FeedHttp(120), (string) self::config()->get('oui.url', 'https://standards-oui.ieee.org/oui/oui.csv'), self::vulns());
+    }
+
     /** Firmware end-of-life data (1.72): endoflife.date, or the test suite's mock (eol.base_url). */
     public static function eolFeed(): \Sentinel\Vulns\EolFeed
     {

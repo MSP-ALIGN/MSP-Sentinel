@@ -291,7 +291,7 @@ final class InventoryRepository
             return [];
         }
         $grace = DeviceRules::UNMANAGED_GRACE_DAYS;
-        $stmt = $this->db->prepare("SELECT d.id, d.name, d.source_id, d.os_name, d.ip_addresses, d.first_seen, d.last_seen, d.site_id FROM devices d
+        $stmt = $this->db->prepare("SELECT d.id, d.name, d.source_id, d.os_name, d.device_class, d.ip_addresses, d.first_seen, d.last_seen, d.site_id FROM devices d
             WHERE d.client_id = :c AND d.source = 'agent' AND d.removed_at IS NULL AND " . self::notMerged('d') . "
               AND d.rmm_exempt_at IS NULL
               AND d.first_seen <= UTC_TIMESTAMP() - INTERVAL {$grace} DAY AND d.last_seen >= UTC_TIMESTAMP() - INTERVAL {$grace} DAY
@@ -299,7 +299,7 @@ final class InventoryRepository
         $stmt->execute(['c' => $clientId]);
         $out = [];
         foreach ($stmt->fetchAll() as $d) {
-            if (DeviceRules::isComputer((string) $d['os_name'])) {
+            if (DeviceRules::isComputer((string) $d['os_name'], (string) ($d['device_class'] ?? ''))) {
                 $d['unmanaged'] = $rmm;
                 $out[] = $d;
             }
@@ -626,6 +626,24 @@ final class InventoryRepository
                 $out[] = ['device_id' => (int) $r['device_id'], 'source' => (string) $r['source'], 'source_id' => (string) $r['source_id'], 'device_name' => (string) $r['device_name'], 'port' => (int) $r['port'], 'tls' => $tls];
             }
         }
+        return $out;
+    }
+
+    /**
+     * Current devices of a client per operating-system family (1.73), most first (DeviceRules::osFamily).
+     *
+     * @return array<string,int>
+     */
+    public function osFamilies(int $clientId): array
+    {
+        $stmt = $this->db->prepare('SELECT d.os_name FROM devices d WHERE d.client_id = :c AND d.removed_at IS NULL AND ' . self::notMerged('d'));
+        $stmt->execute(['c' => $clientId]);
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $os) {
+            $f = DeviceRules::osFamily((string) $os);
+            $out[$f] = ($out[$f] ?? 0) + 1;
+        }
+        arsort($out);
         return $out;
     }
 
