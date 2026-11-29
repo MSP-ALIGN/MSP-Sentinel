@@ -148,7 +148,7 @@ if ($sub === '/api/v1/ticket_replies/create.php' && $_SERVER['REQUEST_METHOD'] =
     if ($state['tickets'][$i]['status'] === 'closed') {
         $refuse('That ticket is closed');
     }
-    $state['replies'][] = $body;
+    $state['replies'][] = $body + ['created_at' => gmdate('Y-m-d H:i:s')];
     $save();
     echo json_encode(['success' => 'True', 'count' => '1', 'data' => [['insert_id' => count($state['replies'])]]]);
     exit;
@@ -157,8 +157,10 @@ if ($sub === '/api/v1/tickets/read.php') {
     $row = static fn (array $t): array => ['ticket_id' => $t['id'], 'ticket_prefix' => 'TCK-', 'ticket_number' => $t['id'], 'ticket_client_id' => (int) $t['client_id'],
         'ticket_subject' => $t['ticket_subject'], 'ticket_vendor_ticket_number' => $t['ticket_vendor_ticket_number'] ?? '',
         'ticket_created_at' => $t['created_at'] ?? '2026-01-01 00:00:00',
-        'ticket_status' => ['open' => 2, 'resolved' => 4, 'closed' => 5][$t['status']] ?? 2,
-        'ticket_resolved_at' => in_array($t['status'], ['resolved', 'closed'], true) ? '2026-11-20 10:00:00' : null,
+        // A custom status (1.68): tests set "status_name" on an open ticket, as a tech moving it to "False positive".
+        'ticket_status' => $t['status'] === 'open' && isset($t['status_name']) ? 9 : (['open' => 2, 'resolved' => 4, 'closed' => 5][$t['status']] ?? 2),
+        'ticket_status_name' => $t['status'] === 'open' ? ($t['status_name'] ?? 'Open') : ucfirst((string) $t['status']),
+        'ticket_resolved_at' => in_array($t['status'], ['resolved', 'closed'], true) ? ($t['resolved_at'] ?? '2026-11-20 10:00:00') : null,
         'ticket_closed_at' => $t['status'] === 'closed' ? '2026-11-20 11:00:00' : null];
     if (isset($_GET['ticket_id'])) {
         $i = $find((int) $_GET['ticket_id']);
@@ -168,6 +170,20 @@ if ($sub === '/api/v1/tickets/read.php') {
     }
     $rows = array_values(array_map($row, array_filter($state['tickets'], static fn (array $t): bool => ($t['status'] ?? 'open') !== 'deleted'
         && (!isset($_GET['client_id']) || (int) $t['client_id'] === (int) $_GET['client_id']))));
+    $rows = array_slice($rows, max(0, (int) ($_GET['offset'] ?? 0)), max(1, (int) ($_GET['limit'] ?? 50)));
+    echo json_encode($rows === [] ? ['success' => 'False', 'message' => 'No resource (for this client and company) with the specified parameter(s).']
+        : ['success' => 'True', 'count' => count($rows), 'data' => $rows]);
+    exit;
+}
+if ($sub === '/api/v1/ticket_replies/read.php') {
+    // A ticket's replies, oldest first, as ITFlow's (1.68). Sentinel's notes are Internal; tests add Public and Client ones.
+    $rows = [];
+    foreach ($state['replies'] as $n => $rp) {
+        if ((int) ($rp['ticket_id'] ?? 0) === (int) ($_GET['ticket_id'] ?? -1)) {
+            $rows[] = ['ticket_reply_id' => $n + 1, 'ticket_reply' => (string) ($rp['ticket_reply'] ?? ''), 'ticket_reply_type' => (string) ($rp['ticket_reply_type'] ?? 'Internal'),
+                'ticket_reply_created_at' => (string) ($rp['created_at'] ?? '2026-11-20 10:00:00'), 'ticket_reply_ticket_id' => (int) $rp['ticket_id']];
+        }
+    }
     $rows = array_slice($rows, max(0, (int) ($_GET['offset'] ?? 0)), max(1, (int) ($_GET['limit'] ?? 50)));
     echo json_encode($rows === [] ? ['success' => 'False', 'message' => 'No resource (for this client and company) with the specified parameter(s).']
         : ['success' => 'True', 'count' => count($rows), 'data' => $rows]);
@@ -191,6 +207,10 @@ if (in_array($sub, ['/api/v1/tickets/resolve.php', '/api/v1/tickets/reopen.php']
         $refuse('That ticket is open already.');
     }
     $state['tickets'][$i]['status'] = $sub === '/api/v1/tickets/resolve.php' ? 'resolved' : 'open';
+    unset($state['tickets'][$i]['status_name']); // resolving replaces a custom status, as in ITFlow
+    if ($sub === '/api/v1/tickets/resolve.php') {
+        $state['tickets'][$i]['resolved_at'] = gmdate('Y-m-d H:i:s');
+    }
     $state['log'][] = basename($sub, '.php') . ':' . $state['tickets'][$i]['id'];
     $save();
     echo json_encode(['success' => 'True', 'count' => 1]);

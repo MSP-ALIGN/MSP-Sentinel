@@ -78,6 +78,8 @@ final class IntegrationsController extends Controller
                 // Service boards (1.44, ITFlow builds with boards); null: this ITFlow has none, or isn't reachable now.
                 'board' => $s->get('itflow_board'),
                 'priority' => $s->get('tickets_priority'), 'template' => $s->get('itflow_ticket_template'),
+                // Decisions from ITFlow (1.68).
+                'status_fp' => $s->get('itflow_status_fp'), 'status_accept' => $s->get('itflow_status_accept'), 'reply_tags' => $s->get('itflow_reply_tags') === '1',
                 // The list kept by the last sync, test or ticket run: the page never waits on ITFlow (1.44.1).
                 'boards' => (static function () use ($s): ?array {
                     $c = json_decode($s->get('itflow_boards_cache'), true);
@@ -595,6 +597,26 @@ final class IntegrationsController extends Controller
             Session::flash('danger', __('The ticket template is the template\'s number in ITFlow (Admin → Ticket Templates), or empty for none.'));
             return $back;
         }
+        // 1.68: decisions from ITFlow. Two custom status names ('' = off) and the reply tags switch. Untrusted text; an
+        // older form without these fields keeps the saved values.
+        $decisions = $request->input('decisions_form') === '1';
+        $statusFp = $decisions ? trim($request->input('status_fp')) : $s->get('itflow_status_fp');
+        $statusAccept = $decisions ? trim($request->input('status_accept')) : $s->get('itflow_status_accept');
+        $replyTags = $decisions ? $request->input('reply_tags') === '1' : $s->get('itflow_reply_tags') === '1';
+        foreach ([$statusFp, $statusAccept] as $name) {
+            if (!mb_check_encoding($name, 'UTF-8') || mb_strlen($name) > 100 || preg_match('/\p{C}/u', $name) !== 0) {
+                Session::flash('danger', __('A ticket status name can be at most 100 characters, without line breaks.'));
+                return $back;
+            }
+            if (in_array(\Sentinel\Itflow\ItflowTickets::statusKey($name), ['new', 'open', 'on hold', 'resolved', 'closed'], true)) {
+                Session::flash('danger', __('Choose one of your own ITFlow statuses, not New, Open, On Hold, Resolved or Closed.'));
+                return $back;
+            }
+        }
+        if ($statusFp !== '' && \Sentinel\Itflow\ItflowTickets::statusKey($statusFp) === \Sentinel\Itflow\ItflowTickets::statusKey($statusAccept)) {
+            Session::flash('danger', __('Use a different ITFlow status for false positive and for accept the risk.'));
+            return $back;
+        }
         $changed = [];
         // A saved key never follows a new address: a changed address needs the key entered again (so a typo, a hijacked
         // session or a rogue admin can't send the stored key to another server).
@@ -622,10 +644,11 @@ final class IntegrationsController extends Controller
             $changed['itflow_board'] = $board;
         }
         foreach (['itflow_url' => $url, 'itflow_enabled' => $enabled ? '1' : '0', 'tickets_enabled' => $tickets ? '1' : '0',
-                  'itflow_tag_filter' => $tagFilter ? '1' : '0', 'itflow_tag_name' => $tagName, 'tickets_priority' => $priority, 'itflow_ticket_template' => $template] as $key => $value) {
+                  'itflow_tag_filter' => $tagFilter ? '1' : '0', 'itflow_tag_name' => $tagName, 'tickets_priority' => $priority, 'itflow_ticket_template' => $template,
+                  'itflow_status_fp' => $statusFp, 'itflow_status_accept' => $statusAccept, 'itflow_reply_tags' => $replyTags ? '1' : '0'] as $key => $value) {
             if ($s->get($key) !== $value) {
                 $s->set($key, $value);
-                $changed[$key] = in_array($key, ['itflow_enabled', 'tickets_enabled', 'itflow_tag_filter'], true) ? $value === '1' : $value;
+                $changed[$key] = in_array($key, ['itflow_enabled', 'tickets_enabled', 'itflow_tag_filter', 'itflow_reply_tags'], true) ? $value === '1' : $value;
             }
         }
         if ($request->input('clear_key') === '1') {

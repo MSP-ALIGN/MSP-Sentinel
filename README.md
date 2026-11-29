@@ -7,7 +7,7 @@
 **Self-hosted security monitoring for MSPs.** Find what attackers can see and reach, across every client,
 inside and outside the network, and get it fixed on time.
 
-![Version 1.67.0](https://img.shields.io/badge/version-1.67.0-ff5a1f?style=flat-square)
+![Version 1.68.0](https://img.shields.io/badge/version-1.68.0-ff5a1f?style=flat-square)
 ![License AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue?style=flat-square)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777bb4?style=flat-square&logo=php&logoColor=white)
 ![MariaDB](https://img.shields.io/badge/MariaDB-10.6%2B-003545?style=flat-square&logo=mariadb&logoColor=white)
@@ -119,6 +119,19 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
+### 1.68.0 (2026-11-28): Decide findings from ITFlow
+
+- **Mark a finding from its ticket.** On the ITFlow settings page, choose one of your own ITFlow statuses for
+  **false positive** and one for **accept the risk** (for example "False positive" and "Risk accepted"). When a
+  technician moves a Sentinel ticket to that status, Sentinel marks every open finding on the ticket, adds a note
+  and resolves the ticket.
+- **Or resolve with a tag.** Optionally, a ticket resolved with a reply that starts with `False positive:` or
+  `Accept risk:` works the same way, and the rest of the reply becomes the reason. Only the reply written when the
+  ticket is resolved counts, and only one by an ITFlow user, never a client's emailed reply. Without a tag, a resolved ticket is checked again, as before.
+- **Recorded honestly.** The finding's history and the audit log say which ticket and status decided it ("Marked
+  false positive from ITFlow ticket TCK-1234 (status: False positive)"). Undo it in Sentinel at any time.
+- Both are off until you fill them in. ITFlow can't list its statuses, so type the name as it is in ITFlow.
+
 ### 1.67.0 (2026-11-28): A tidier My profile and Integrations page
 
 - **My profile is organized.** A header shows your initials, name, role, clients, two-factor status and Microsoft
@@ -150,21 +163,6 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
   - Undoing a mark doesn't show the finding as reappeared.
   - Marking and undoing send the usual alerts and events.
 
-### 1.65.0 (2026-11-28): Unmanaged computers
-
-- **Find computers your RMM doesn't manage.** When a client has both an on-premises agent and a NinjaOne link, a
-  computer the agent finds on the network that isn't in NinjaOne becomes a **Warning**: "Computer not managed by
-  NinjaOne". It counts after 3 days on the network, so visitors and new PCs aren't flagged.
-- **Windows computers only:** the ones the agent identified by their version. From the network, Linux and BSD
-  machines can't be told apart from NAS boxes, phone systems and firewalls, a bare "Windows" guess can be a NAS or
-  a printer, and Macs aren't recognized, so these are left out.
-- **Never a false flood.** Nothing is flagged unless the last NinjaOne sync succeeded in full within two days.
-  While a sync is failing, existing findings are held, not closed as fixed, and the Overview says the RMM data
-  isn't current.
-- **Decisions stick.** An accepted risk or false positive survives a new IP address or a few days away.
-- **Where it shows:** an **Unmanaged** badge and an **Unmanaged computers** filter on each client's Devices page, a
-  count on the client Overview, and a table in the technical report.
-- Managed under another name? Merge it with its NinjaOne device. Unmanaged on purpose? Accept the risk with a note.
 
 Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).
 

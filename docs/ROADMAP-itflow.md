@@ -57,6 +57,18 @@ The **ITFlow client ID** is the shared key: Sentinel stores it on each client, a
   create is found again by its marker instead of opened twice; links go to ITFlow's technician view, never the
   client guest link.
 
+## Phase 4: decisions from ITFlow (1.68.0, done)
+
+- Two custom ITFlow statuses, chosen by name under Integrations → ITFlow: a ticket moved to the one for false positive
+  or accept the risk marks every open finding on it, with a note, and the ticket is resolved. ITFlow's own statuses
+  can't be chosen.
+- Optional reply tags: a ticket resolved with a reply starting "False positive:" or "Accept risk:" does the same, the
+  rest of the reply being the reason. Only the reply written when the ticket was resolved counts, and only one by an
+  ITFlow user (never a client's emailed reply, never one of Sentinel's own notes).
+- Recorded as the ITFlow integration in the history and audit log; undone by reopening the finding in Sentinel.
+- Resolving replaces a custom status in ITFlow and its status history isn't in the API, so "which status was it
+  resolved from" can't be read; the tag covers that case.
+
 ## Not planned: Huntress and DNSFilter
 
 Decided 2026-11-23: not for now. Their events (Huntress incidents, DNSFilter blocks) don't fit Sentinel: a block is

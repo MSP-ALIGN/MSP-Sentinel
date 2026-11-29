@@ -97,3 +97,5 @@ Owners get one daily reminder of their overdue findings and those due within 2 d
   reports list them in their own section with their notes.
 - Every decision is in the finding's history and the audit log.
 - With ITFlow tickets turned on, Fail findings also become tickets: see [Integrations](integrations.md#itflow).
+  Technicians can also mark them false positive or accepted risk from the ticket in ITFlow (1.68); the history shows
+  which ticket decided it, and reopening the finding here undoes it.

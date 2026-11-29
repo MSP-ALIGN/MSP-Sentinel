@@ -227,9 +227,10 @@ final class FindingRepository
      *
      * @param string $status Validated: accepted|false_positive|open.
      * @param string $note   Required, validated by the caller.
+     * @param int|null $userId Who decided; null for an integration (a decision made in ITFlow, 1.68).
      * @return string|null The previous status, or null if nothing changed (resolved, or already that status).
      */
-    public function triage(int $id, string $status, string $note, int $userId): ?string
+    public function triage(int $id, string $status, string $note, ?int $userId): ?string
     {
         if (!in_array($status, ['accepted', 'false_positive', 'open'], true)) {
             throw new \InvalidArgumentException('Invalid triage status.');
