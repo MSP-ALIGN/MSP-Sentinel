@@ -181,7 +181,8 @@ From a comparison with similar MSP security tools. Each is designed with the own
    to the home page), never port scans or anything that needs an authorization. Breach exposure was left out: the
    breach service only covers domains verified in the MSP's own account. Kept apart from clients (no findings,
    tickets or alerts) and deleted after 90 days.
-2. **Configuration change tracking.** Alerts when something security-relevant changes rather than only when it is
+2. **Configuration change tracking, done in 1.70.0** ([guide](guides/changes.md)) for exposed ports, email records
+   and Domain Admins. Alerts when something security-relevant changes rather than only when it is
    wrong: a new admin account in Active Directory or a new local admin on a device, a new port or service exposed,
    a protection turned off in the RMM data, a DNS or email security record changed. Each change is a finding or an
    event with before and after, and can be marked expected.

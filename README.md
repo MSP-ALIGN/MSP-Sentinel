@@ -7,7 +7,7 @@
 **Self-hosted security monitoring for MSPs.** Find what attackers can see and reach, across every client,
 inside and outside the network, and get it fixed on time.
 
-![Version 1.69.0](https://img.shields.io/badge/version-1.69.0-ff5a1f?style=flat-square)
+![Version 1.70.0](https://img.shields.io/badge/version-1.70.0-ff5a1f?style=flat-square)
 ![License AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue?style=flat-square)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777bb4?style=flat-square&logo=php&logoColor=white)
 ![MariaDB](https://img.shields.io/badge/MariaDB-10.6%2B-003545?style=flat-square&logo=mariadb&logoColor=white)
@@ -119,6 +119,22 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
+### 1.70.0 (2026-11-29): Configuration change tracking
+
+- **See what changed, not only what's wrong.** Sentinel compares each look with the last one and lists every change
+  on a new **Changes** page per client (in its menu, with a count of risky changes to review) and across all clients
+  (**Changes** in the main menu):
+  - **Exposed ports:** a port opened or closed on a client's internet-facing address, from the regular scans.
+  - **Email records:** SPF, DMARC (record and policy) and DKIM added, removed or changed for each client domain.
+  - **Domain Admins:** someone added to or removed from Domain Admins, from the on-premises agent's directory checks.
+- **Risky changes alert** (in the app, by email and to Teams/Slack): a newly exposed port, SPF or DMARC removed, a
+  weaker DMARC policy, an SPF record that lets everyone send, or a new Domain Admin.
+- **Mark expected** with a note when you know why a change happened; who marked it and why stay on the change.
+- **Quiet start.** Sentinel records what it sees on its first day of tracking as the starting point, so turning this
+  on never floods you. Only proven changes count: a partial scan never reports a port as closed, and a failed DNS
+  lookup never reports a record as removed.
+- The change history is kept for a year.
+
 ### 1.69.0 (2026-11-29): Prospect scans
 
 - **Scan a company that isn't a client yet.** **Prospect scans** in the menu: type the company name and its domain,
@@ -152,24 +168,6 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 - **Recorded honestly.** The finding's history and the audit log say which ticket and status decided it ("Marked
   false positive from ITFlow ticket TCK-1234 (status: False positive)"). Undo it in Sentinel at any time.
 - Both are off until you fill them in. ITFlow can't list its statuses, so type the name as it is in ITFlow.
-
-### 1.67.0 (2026-11-28): A tidier My profile and Integrations page
-
-- **My profile is organized.** A header shows your initials, name, role, clients, two-factor status and Microsoft
-  link. Side tabs split the rest:
-  - **Account**: who you are.
-  - **Sign-in & security**: password, two-factor and recovery codes, Microsoft account.
-  - **Preferences**: email alerts, appearance, time zone.
-- **One Save for preferences.** Change any of them and click **Save changes** once. The confirmation lists what
-  changed, and nothing is saved if one value is wrong.
-- The tabs follow the address (`/profile#security`), and the page works on phones.
-- With JavaScript off, every tab's settings show one after another, on My profile and on Settings.
-- **Integrations as cards.** Administration → Integrations shows one card per integration: ITFlow, NinjaOne, MSP
-  Align, Breach monitoring and Sign in with Microsoft. Each card shows a status (On, Off, Needs attention or Not set
-  up) and a key fact, such as the clients synced, the users linked or the last check.
-- **A settings page per integration.** Click a card to open that integration's own page
-  (`/admin/integrations/itflow`, ...), with a link back to all integrations.
-
 
 Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).
 

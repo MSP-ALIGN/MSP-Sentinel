@@ -464,6 +464,7 @@ final class ScanWorker
                 continue;
             }
             $this->scans->recordHost($clientId, $siteId, (string) $ip, array_values(array_unique($hostnames)), $ports, $parsed['open'], $parsed['complete'] && $result['exit'] === 0, $jobId);
+            $this->trackPorts($clientId, (string) $ip);
             if (isset($summary['verify_probe'])) {
                 $openPorts = array_column($parsed['open'], 'port');
                 foreach ($ports as $p) {
@@ -1200,9 +1201,57 @@ final class ScanWorker
                 }
             }
             $this->websiteStore->saveEmail($clientId, $results, $inScope);
+            $this->trackEmail($clientId, $results);
             $summary['email_domains_checked'] = count($results);
         } catch (\Throwable $ex) {
             error_log('[msp-sentinel] email checks failed for client ' . $clientId . ': ' . $ex->getMessage());
+        }
+    }
+
+    /**
+     * Change tracking for one external address (1.70): its open TCP ports as stored after this scan. recordHost only
+     * closes ports a complete scan proved closed, so the stored list is always the whole truth (a partial scan can't
+     * report a port as closed). Never breaks the scan.
+     */
+    private function trackPorts(int $clientId, string $ip): void
+    {
+        try {
+            $stmt = $this->db->prepare("SELECT s.port, s.service_name, s.product, s.version FROM services s JOIN assets a ON a.id = s.asset_id
+                                        WHERE a.client_id = :c AND a.ip = :ip AND s.is_open = 1 AND s.protocol = 'tcp' ORDER BY s.port");
+            $stmt->execute(['c' => $clientId, 'ip' => $ip]);
+            $items = [];
+            foreach ($stmt->fetchAll() as $r) {
+                $items[(string) $r['port']] = trim($r['port'] . '/tcp ' . trim($r['service_name'] . ' ' . $r['product'] . ' ' . $r['version']));
+            }
+            \Sentinel\Core\App::changes()->observe($clientId, 'ports', $ip, $items);
+        } catch (\Throwable $ex) {
+            error_log('[msp-sentinel] change tracking (ports) failed for client ' . $clientId . ': ' . $ex->getMessage());
+        }
+    }
+
+    /**
+     * Change tracking for email records (1.70): SPF, DMARC record and policy, DKIM selectors of each domain checked
+     * without a DNS error (a failed lookup is no evidence of a change). Never breaks the scan.
+     *
+     * @param list<array<string,mixed>> $results EmailChecker::check() results
+     */
+    private function trackEmail(int $clientId, array $results): void
+    {
+        try {
+            foreach ($results as $r) {
+                if (($r['error'] ?? '') !== '') {
+                    continue;
+                }
+                $items = array_filter([
+                    'SPF record' => (string) ($r['spf'] ?? ''),
+                    'DMARC record' => (string) ($r['dmarc'] ?? ''),
+                    'DMARC policy' => (string) ($r['dmarc_policy'] ?? ''),
+                    'DKIM selectors' => implode(', ', (array) ($r['dkim'] ?? [])),
+                ], static fn (string $v): bool => $v !== '');
+                \Sentinel\Core\App::changes()->observe($clientId, 'email', (string) $r['domain'], $items);
+            }
+        } catch (\Throwable $ex) {
+            error_log('[msp-sentinel] change tracking (email) failed for client ' . $clientId . ': ' . $ex->getMessage());
         }
     }
 }

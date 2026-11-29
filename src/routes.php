@@ -79,7 +79,7 @@ $router->add('GET', '/clients/new', [ClientController::class, 'create'], ['perm'
 $router->add('POST', '/clients', [ClientController::class, 'store'], ['perm' => 'clients.manage']);
 $router->add('GET', '/clients/{id}', [ClientController::class, 'show']);
 // A client's pages, one per section (the overview is /clients/{id}); see ClientController::SECTIONS.
-foreach (['findings', 'scans', 'vulnerabilities', 'certificates', 'website', 'agents', 'devices', 'authorisations', 'engagements', 'discovery', 'reports', 'compliance'] as $clientSection) {
+foreach (['findings', 'scans', 'vulnerabilities', 'certificates', 'website', 'agents', 'devices', 'authorisations', 'engagements', 'discovery', 'reports', 'compliance', 'changes'] as $clientSection) {
     $router->add('GET', '/clients/{id}/' . $clientSection, [ClientController::class, 'show']);
 }
 $router->add('GET', '/clients/{id}/overview', [ClientController::class, 'overview'], ['passive' => true]);
@@ -96,6 +96,9 @@ $router->add('POST', '/sites/{id}', [ClientController::class, 'updateSite'], ['p
 $router->add('GET', '/engagements/new', [\Sentinel\Controllers\EngagementController::class, 'newFor'], ['perm' => 'engagements.run']);
 $router->add('GET', '/clients/{id}/engagements/new', [\Sentinel\Controllers\EngagementController::class, 'create'], ['perm' => 'engagements.run']);
 $router->add('POST', '/clients/{id}/engagements', [\Sentinel\Controllers\EngagementController::class, 'store'], ['perm' => 'engagements.run']);
+// Configuration changes (1.70): across clients, and marking one expected on its client's path (client-checked).
+$router->add('GET', '/changes', [\Sentinel\Controllers\ChangesController::class, 'index']);
+$router->add('POST', '/clients/{id}/changes/expected', [\Sentinel\Controllers\ChangesController::class, 'expected'], ['perm' => 'findings.triage']);
 // Prospect scans (1.69): quick public checks of domains that are not clients yet.
 $router->add('GET', '/prospects', [\Sentinel\Controllers\ProspectController::class, 'index'], ['perm' => 'prospects.scan']);
 $router->add('POST', '/prospects', [\Sentinel\Controllers\ProspectController::class, 'scan'], ['perm' => 'prospects.scan']);

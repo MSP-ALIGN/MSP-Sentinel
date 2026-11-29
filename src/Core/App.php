@@ -200,6 +200,18 @@ final class App
         return new ScopeService(self::authorisations(), self::settings(), self::clients());
     }
 
+    /** Configuration change tracking (1.70): compares what is seen now with last time; risky changes alert. */
+    public static function changes(): \Sentinel\Changes\ChangeTracker
+    {
+        return new \Sentinel\Changes\ChangeTracker(self::db(), self::alerts());
+    }
+
+    /** The change log (1.70). */
+    public static function changeLog(): \Sentinel\Changes\ChangeRepository
+    {
+        return new \Sentinel\Changes\ChangeRepository(self::db());
+    }
+
     /** Stored prospect scans (1.69). */
     public static function prospects(): \Sentinel\Prospects\ProspectRepository
     {

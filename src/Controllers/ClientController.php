@@ -103,7 +103,7 @@ final class ClientController extends Controller
      * The client's pages: one URL per section (GET /clients/{id} is the overview, /clients/{id}/findings, ...),
      * each with the client's own menu in the sidebar. Only the data the section shows is loaded.
      */
-    public const SECTIONS = ['overview', 'findings', 'scans', 'vulnerabilities', 'certificates', 'website', 'agents', 'devices', 'authorisations', 'engagements', 'discovery', 'reports', 'compliance'];
+    public const SECTIONS = ['overview', 'findings', 'scans', 'vulnerabilities', 'certificates', 'website', 'agents', 'devices', 'authorisations', 'engagements', 'discovery', 'reports', 'compliance', 'changes'];
 
     /**
      * GET /clients/{id} and /clients/{id}/{section} (any signed-in role; actions inside are role-checked by their routes).
@@ -152,6 +152,10 @@ final class ClientController extends Controller
             'discovery' => ['suggestions' => fn () => App::suggestions()->forClient($cid, 'pending'), 'dismissed' => fn () => App::suggestions()->forClient($cid, 'dismissed'),
                             'lastRun' => fn () => App::suggestions()->lastRun($cid)],
             'reports' => ['clientReports' => fn () => App::reports()->list($cid, 20)],
+            // 1.70: what changed since earlier looks. Untrusted ?show: only 'risky' filters.
+            'changes' => ['changeFilter' => fn () => $request->query('show') === 'risky' ? 'risky' : 'all',
+                          'changes' => fn () => App::changeLog()->recent($cid, null, $request->query('show') === 'risky' ? 'risky' : 'all'),
+                          'siteNames' => fn () => ChangesController::siteNames()],
             'compliance' => ['alignOn' => fn () => App::align() !== null,
                              'compliance' => fn () => (int) ($client['align_client_id'] ?? 0) > 0 ? (new \Sentinel\Compliance\AlignCompliance(App::db(), App::align()))->forClient($client) : null,
                              'alignClients' => function () use ($client): array {
@@ -206,7 +210,8 @@ final class ClientController extends Controller
             'name' => (string) $client['name'], 'id' => (int) $client['id'], 'demo' => (int) ($client['is_demo'] ?? 0) === 1, 'archived' => (int) $client['is_archived'] === 1,
             'section' => $section, 'section_label' => self::sectionLabel($section),
             'groups' => [
-                ['label' => null, 'items' => [$item('overview', 'bi-speedometer2'), $item('findings', 'bi-flag') + ['badge' => $open]]],
+                ['label' => null, 'items' => [$item('overview', 'bi-speedometer2'), $item('findings', 'bi-flag') + ['badge' => $open],
+                    $item('changes', 'bi-clock-history') + ['badge' => App::changeLog()->riskyOpen((int) $client['id'])]]],
                 ['label' => __('External'), 'items' => [$item('scans', 'bi-hdd-network'), $item('vulnerabilities', 'bi-bug'),
                     $item('certificates', 'bi-shield-lock'), $item('website', 'bi-globe')]],
                 ['label' => __('Internal'), 'items' => [$item('agents', 'bi-router'), $item('devices', 'bi-pc-display')]],
@@ -236,6 +241,7 @@ final class ClientController extends Controller
             'discovery' => __('Discovery'),
             'reports' => __('Reports'),
             'compliance' => __('Compliance'),
+            'changes' => __('Changes'),
             default => __('Overview'),
         };
     }

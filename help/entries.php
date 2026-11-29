@@ -88,6 +88,17 @@ return [
         ],
         [
             'section' => 'tasks',
+            'title' => 'Changes',
+            'paragraphs' => [
+                'Changes (1.70) lists what changed since Sentinel last looked: Changes in a client\'s menu for that client, or Changes in the main menu for every client you see. Risky changes not yet reviewed are counted next to the menu item.',
+                'What is tracked: ports opened or closed on a client\'s internet-facing addresses (from the regular scans); SPF, DMARC (record and policy) and DKIM records added, removed or changed for each client domain (from the email checks); and people added to or removed from Domain Admins (from the on-premises agent\'s directory checks, when it read the whole group).',
+                'Risky changes alert you in the app, by email (immediate or both) and on Teams/Slack: a newly exposed port, SPF or DMARC removed, a weaker DMARC policy, an SPF record that lets everyone send, or a new Domain Admin.',
+                'When you know why a change happened, enter a note and click Mark expected on the client\'s Changes page (anyone who may triage findings). The note and who marked it stay with the change, and the audit log has it too.',
+                'Quiet start: the first day Sentinel tracks a client, it records what it sees as the starting point without listing or alerting anything. After that, a new address or domain is a change like any other. Only proven changes count: a partial scan never reports a port as closed, and a failed DNS lookup never reports a record as removed. Changes are kept for a year.',
+            ],
+        ],
+        [
+            'section' => 'tasks',
             'title' => 'Prospect scans',
             'paragraphs' => [
                 'Prospect scans (1.69) give a quick grade for a company that is not a client yet, for a one-page report you can send them. Prospect scans in the left menu → type the company name and its domain → Scan now. It takes up to a minute.',
@@ -386,6 +397,13 @@ return [
         ],
     ],
     'releases' => [
+        [
+            'version' => '1.70.0',
+            'date' => '2026-11-29',
+            'items' => [
+                'Configuration change tracking: a Changes page per client and across clients lists ports opened or closed, email records changed and Domain Admins added or removed. Risky changes alert; mark a change expected with a note.',
+            ],
+        ],
         [
             'version' => '1.69.0',
             'date' => '2026-11-29',

@@ -2,6 +2,22 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.70.0 (2026-11-29): Configuration change tracking
+
+- **See what changed, not only what's wrong.** Sentinel compares each look with the last one and lists every change
+  on a new **Changes** page per client (in its menu, with a count of risky changes to review) and across all clients
+  (**Changes** in the main menu):
+  - **Exposed ports:** a port opened or closed on a client's internet-facing address, from the regular scans.
+  - **Email records:** SPF, DMARC (record and policy) and DKIM added, removed or changed for each client domain.
+  - **Domain Admins:** someone added to or removed from Domain Admins, from the on-premises agent's directory checks.
+- **Risky changes alert** (in the app, by email and to Teams/Slack): a newly exposed port, SPF or DMARC removed, a
+  weaker DMARC policy, an SPF record that lets everyone send, or a new Domain Admin.
+- **Mark expected** with a note when you know why a change happened; who marked it and why stay on the change.
+- **Quiet start.** Sentinel records what it sees on its first day of tracking as the starting point, so turning this
+  on never floods you. Only proven changes count: a partial scan never reports a port as closed, and a failed DNS
+  lookup never reports a record as removed.
+- The change history is kept for a year.
+
 ### 1.69.0 (2026-11-29): Prospect scans
 
 - **Scan a company that isn't a client yet.** **Prospect scans** in the menu: type the company name and its domain,

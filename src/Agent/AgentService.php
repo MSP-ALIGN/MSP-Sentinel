@@ -397,6 +397,22 @@ final class AgentService
         }
         $error = $bind === 'ok' ? '' : InventoryRepository::clean($d['error'] ?? '', 300);
         $this->directory->saveResults($siteId, $results, $error, $sha, $sha !== '' ? $subject : '');
+        // Change tracking (1.70): Domain Admins members, only from a fresh, complete list (the agent read every member).
+        $da = $bind === 'ok' && is_array($d['checks'] ?? null) ? ($results['domain_admins'] ?? null) : null;
+        if (is_array($da) && (int) $da['count'] === count($da['names'])) {
+            try {
+                $clientId = (int) $this->db->query('SELECT client_id FROM sites WHERE id = ' . $siteId)->fetchColumn();
+                $members = [];
+                foreach ($da['names'] as $n) {
+                    $members[mb_strtolower((string) $n)] = (string) $n;
+                }
+                if ($clientId > 0) {
+                    \Sentinel\Core\App::changes()->observe($clientId, 'domain_admins', 'site:' . $siteId, $members);
+                }
+            } catch (\Throwable $ex) {
+                error_log('[msp-sentinel] change tracking (Domain Admins) failed for site ' . $siteId . ': ' . $ex->getMessage());
+            }
+        }
     }
 
     /**

@@ -30,7 +30,7 @@ final class Retention
     /**
      * Run if due (or $force). Returns counts of deleted rows, or null if not due.
      *
-     * @return array{scans:int, findings:int, reports:int, prospects:int}|null
+     * @return array{scans:int, findings:int, reports:int, prospects:int, changes:int}|null
      */
     public function run(bool $force = false): ?array
     {
@@ -60,6 +60,8 @@ final class Retention
         }
         // Prospect scans (1.69) are kept 90 days, whatever the settings above say.
         $counts['prospects'] = (new \Sentinel\Prospects\ProspectRepository($this->db))->purgeExpired();
+        // The change log (1.70) is kept a year.
+        $counts['changes'] = (new \Sentinel\Changes\ChangeRepository($this->db))->purgeOld();
         if (array_sum($counts) > 0) {
             $this->audit->log('retention.deleted', null, 'system', null, null, $counts);
         }

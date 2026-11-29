@@ -2,6 +2,23 @@
 
 Earlier releases of MSP Sentinel, newest first. The latest ones are under [What's new](../README.md#whats-new) in the README, and every change is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.67.0 (2026-11-28): A tidier My profile and Integrations page
+
+- **My profile is organized.** A header shows your initials, name, role, clients, two-factor status and Microsoft
+  link. Side tabs split the rest:
+  - **Account**: who you are.
+  - **Sign-in & security**: password, two-factor and recovery codes, Microsoft account.
+  - **Preferences**: email alerts, appearance, time zone.
+- **One Save for preferences.** Change any of them and click **Save changes** once. The confirmation lists what
+  changed, and nothing is saved if one value is wrong.
+- The tabs follow the address (`/profile#security`), and the page works on phones.
+- With JavaScript off, every tab's settings show one after another, on My profile and on Settings.
+- **Integrations as cards.** Administration → Integrations shows one card per integration: ITFlow, NinjaOne, MSP
+  Align, Breach monitoring and Sign in with Microsoft. Each card shows a status (On, Off, Needs attention or Not set
+  up) and a key fact, such as the clients synced, the users linked or the last check.
+- **A settings page per integration.** Click a card to open that integration's own page
+  (`/admin/integrations/itflow`, ...), with a link back to all integrations.
+
 ### 1.66.0 (2026-11-28): Not in RMM by design
 
 - **For computers that can't be in NinjaOne**, such as a lab machine without internet, a kiosk or a vendor-managed

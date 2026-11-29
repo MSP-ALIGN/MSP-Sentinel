@@ -32,6 +32,7 @@ hides it for everyone.
 |---|---|
 | [Your first client](guides/first-client.md) | Add a client, scan window, authorization, discovery, first scan |
 | [Findings](guides/findings.md) | Fail and Warning, triage, owners and due dates, verify fix, grades |
+| [Changes](guides/changes.md) | What changed since the last look: ports, email records, Domain Admins |
 | [Search](guides/search.md) | The top-bar search and the filters on each list |
 | [Reports](guides/reports.md) | Executive and technical reports, monthly reports, PDF and CSV |
 | [Prospect scans](guides/prospect-scans.md) | Grade a company that isn't a client yet and print a one-page report |
