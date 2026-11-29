@@ -231,4 +231,43 @@ return [
         Assert::same(0, (int) $ctx->db->query("SELECT COUNT(*) FROM findings WHERE client_id = {$cid} AND status = 'open' AND (title LIKE 'SNMPv2c in use%' OR title LIKE 'Not restarted%' OR title LIKE 'Firmware no longer%' OR title LIKE 'FortiOS%')")->fetchColumn(), 'findings closed');
         Assert::same(0, (int) $ctx->db->query("SELECT COUNT(*) FROM device_software s JOIN devices d ON d.id = s.device_id WHERE d.site_id = {$site} AND s.name_hash = '" . \Sentinel\Inventory\InventoryRepository::FIRMWARE_HASH . "'")->fetchColumn(), 'firmware rows removed');
     },
+    'network (1.72 review): firmware versions are read whole; ASA and NX-OS are not IOS; a read without firmware keeps the row; upgrades clear old matches' => function (TestContext $ctx): void {
+        $fw = static fn (string $descr): ?array => \Sentinel\Agent\NetworkDevices::firmware(\Sentinel\Agent\NetworkDevices::identify(['descr' => $descr], '3'));
+        Assert::same('', $fw('Cisco Adaptive Security Appliance Version 9.12(4)26')['cpe'], 'ASA: no IOS product ID');
+        Assert::same('Cisco ASA', $fw('Cisco Adaptive Security Appliance Version 9.12(4)26')['name']);
+        Assert::same('Cisco NX-OS', $fw('Cisco NX-OS(tm) n9000, Software (n9000-dk9), Version 9.3(8), RELEASE SOFTWARE')['name']);
+        Assert::same('cpe:/o:cisco:ios_xe:16.9.4', $fw('Cisco IOS Software [Fuji], ISR Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), Version 16.9.4, RELEASE SOFTWARE')['cpe'], 'ISR on IOS XE');
+        Assert::same('cpe:/o:cisco:ios_xe:3.6.6e', $fw('Cisco IOS XE Software, Version 03.06.06E - Extended Support Release')['cpe'], 'NVD form: no leading zeros, lower case');
+        Assert::same('', $fw('Cisco IOS Software, C2960 Software (C2960-LANBASEK9-M), Version 15.2(7)E0a, RELEASE SOFTWARE')['cpe'], 'classic IOS shown, not matched');
+        $sonic = static fn (string $f): string => \Sentinel\Agent\NetworkDevices::firmware(['firmware' => $f])['cpe'];
+        Assert::same('cpe:/o:sonicwall:sonicos:6.5.4.15-110n', $sonic('SonicOS 6.5.4.15-110n'), 'SonicOS 6: the whole four-part version');
+        Assert::same('cpe:/o:sonicwall:sonicos:6.5.4.4-44n', $sonic('SonicOS Enhanced 6.5.4.4-44n'));
+        Assert::same('cpe:/o:sonicwall:sonicos:7.0.1-5145', $sonic('SonicOS 7.0.1-5145-R5175'));
+        Assert::same('', $sonic('SonicOS 6.5.4'), 'a cut-short version is never matched');
+        Assert::same('', \Sentinel\Agent\NetworkDevices::firmware(['firmware' => 'FortiOS 7.2'])['cpe']);
+
+        // The firmware row: kept on a read without the firmware value; an upgrade clears the old version's matches.
+        $ctx->db->exec("INSERT INTO clients (name, timezone, scan_window_start, scan_window_end, notes, created_at, updated_at) VALUES ('Firmware Row Co', 'UTC', '22:00', '06:00', '', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
+        $cid = (int) $ctx->db->lastInsertId();
+        $ctx->db->exec("INSERT INTO sites (client_id, name, is_default, created_at, updated_at) VALUES ({$cid}, 'Main site', 1, UTC_TIMESTAMP(), UTC_TIMESTAMP())");
+        $site = (int) $ctx->db->lastInsertId();
+        $ctx->db->exec("INSERT INTO devices (client_id, site_id, source, source_id, name, ip_addresses, first_seen, last_seen) VALUES ({$cid}, {$site}, 'agent', '{$site}:10.93.0.60', 'fw-test', '10.93.0.60', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
+        $did = (int) $ctx->db->lastInsertId();
+        $inv = App::inventory();
+        $inv->setFirmware($did, ['name' => 'FortiOS', 'version' => '7.2.5', 'cpe' => 'cpe:/o:fortinet:fortios:7.2.5', 'eol' => 'fortios']);
+        $sid = (int) $ctx->db->query("SELECT id FROM device_software WHERE device_id = {$did}")->fetchColumn();
+        $ctx->db->exec("INSERT IGNORE INTO cves (cve_id, summary, cvss_score, cvss_severity, fetched_at) VALUES ('CVE-2099-0799', 'Made-up', 9.8, 'CRITICAL', UTC_TIMESTAMP())");
+        $ctx->db->exec("INSERT INTO software_vulns (software_id, cve_id, confidence, cpe, first_seen, last_seen) VALUES ({$sid}, 'CVE-2099-0799', 'confirmed', 'cpe:/o:fortinet:fortios:7.2.5', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
+        $inv->setFirmware($did, ['name' => 'FortiOS', 'version' => '7.2.5', 'cpe' => 'cpe:/o:fortinet:fortios:7.2.5', 'eol' => 'fortios']);
+        Assert::same(1, (int) $ctx->db->query("SELECT COUNT(*) FROM software_vulns WHERE software_id = {$sid}")->fetchColumn(), 'same firmware: matches kept');
+        $inv->setFirmware($did, ['name' => 'FortiOS', 'version' => '7.2.9', 'cpe' => 'cpe:/o:fortinet:fortios:7.2.9', 'eol' => 'fortios']);
+        Assert::same(0, (int) $ctx->db->query("SELECT COUNT(*) FROM software_vulns WHERE software_id = {$sid}")->fetchColumn(), 'upgrade: the old version\'s matches go at once');
+        Assert::same(['7.2.9', 1], array_values(array_map(static fn ($v) => is_numeric($v) && !str_contains((string) $v, '.') ? (int) $v : $v, $ctx->db->query("SELECT version, match_pending FROM device_software WHERE id = {$sid}")->fetch(PDO::FETCH_ASSOC))));
+        // End-of-life evidence names the release line, so a decision is reviewed when it changes.
+        $ctx->db->exec("UPDATE devices SET snmp = '" . json_encode(['vendor' => 'Fortinet', 'model' => 'FortiGate-60F', 'firmware' => 'FortiOS 7.0.12', 'version' => '3']) . "', snmp_seen_at = UTC_TIMESTAMP() - INTERVAL 60 DAY WHERE id = {$did}");
+        App::eolFeed()->refresh();
+        $issues = \Sentinel\Agent\ProtocolRules::issues($ctx->db->query("SELECT * FROM devices WHERE id = {$did}")->fetch(), [], App::eolFeed());
+        $eol = array_values(array_filter($issues, static fn (array $i): bool => $i['code'] === 'firmware_eol'));
+        Assert::same('firmware_eol|FortiOS|7.0', $eol[0]['evidence'] ?? '', 'evidence with the release line; kept even when the last read is 60 days old');
+    },
 ];

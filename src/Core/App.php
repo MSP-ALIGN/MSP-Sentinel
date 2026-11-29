@@ -298,13 +298,13 @@ final class App
         return new VulnRepository(self::db());
     }
 
-    /** Threat feed updater (NVD, KEV, EPSS), wired from config. */
     /** Firmware end-of-life data (1.72): endoflife.date, or the test suite's mock (eol.base_url). */
     public static function eolFeed(): \Sentinel\Vulns\EolFeed
     {
         return new \Sentinel\Vulns\EolFeed(self::db(), new \Sentinel\Vulns\FeedHttp(30), (string) self::config()->get('eol.base_url', 'https://endoflife.date'), self::vulns());
     }
 
+    /** Threat feed updater (NVD, KEV, EPSS), wired from config. */
     public static function feedUpdater(): FeedUpdater
     {
         return FeedUpdater::fromConfig(self::config(), self::vulns());

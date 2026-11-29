@@ -25,7 +25,13 @@ final class EolFeed
     {
     }
 
-    /** Refresh every product. Returns how many release lines are known, or throws when every product failed. */
+    /** The products that failed in the last refresh (why), for the feeds job's alert. @var list<string> */
+    public array $lastErrors = [];
+
+    /**
+     * Refresh every product. Returns how many release lines are known, or throws when every product failed; when only
+     * some failed, lastErrors says which (the feeds job alerts and retries like any other failed feed).
+     */
     public function refresh(): int
     {
         $total = 0;
@@ -51,6 +57,7 @@ final class EolFeed
                 $errors[] = $product . ': ' . mb_substr($ex->getMessage(), 0, 150);
             }
         }
+        $this->lastErrors = $errors;
         $ok = count($errors) < count(self::PRODUCTS);
         $this->repo?->feedStatus('eol', $ok && $errors === [], $total . ' firmware release lines.' . ($errors !== [] ? ' Failed: ' . implode('; ', $errors) : ''), $total);
         if (!$ok) {

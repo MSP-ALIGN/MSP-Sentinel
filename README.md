@@ -122,13 +122,15 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 ### 1.72.0 (2026-11-29): Firmware vulnerabilities and end-of-life
 
 - **Known vulnerabilities in network firmware.** The firmware Sentinel reads over SNMP is now matched against the
-  vulnerability feeds, like installed software: FortiOS, SonicOS, Cisco IOS and IOS XE. Actively exploited or critical
+  vulnerability feeds, like installed software: FortiOS, SonicOS and Cisco IOS XE. Actively exploited or critical
   vulnerabilities are a **Fail**, high ones a **Warning**, with the usual guidance, owners and tickets.
 - **End-of-life firmware.** A new daily feed (the public endoflife.date data, no account, nothing about your clients
   sent) says when each release line stops getting security updates. Firmware on a line that has ended becomes a
   **Warning**, and each device's page shows its vendor support status. The feed covers **FortiOS and Cisco IOS XE**;
   for SonicOS, UniFi, Meraki and classic Cisco IOS the page says the support status isn't known, rather than guessing.
-- UniFi firmware has no reliable product ID in the vulnerability feeds, so it isn't matched; the device page says so.
+- Only exact versions are matched: when a version can't be read in full, or the firmware has no reliable product ID in
+  the feeds (UniFi, classic Cisco IOS, Cisco ASA and NX-OS), it is shown but not matched, and the device page says so.
+  A read that doesn't include the firmware keeps the last one, and an upgrade clears the old version's matches at once.
 
 ### 1.71.0 (2026-11-29): Network devices over SNMP
 

@@ -453,7 +453,7 @@ final class FindingsEngine
                     }
                     $add("proto:{$d['source']}:{$d['source_id']}:{$issue['code']}", [
                         'type' => 'device', 'severity' => $issue['severity'], 'title' => $issue['text'], 'detail' => $issue['detail'],
-                        'target' => (string) $d['name'], 'evidence' => $issue['code'], 'source' => (string) $d['source'], 'device_id' => (int) $d['id'],
+                        'target' => (string) $d['name'], 'evidence' => (string) ($issue['evidence'] ?? $issue['code']), 'source' => (string) $d['source'], 'device_id' => (int) $d['id'],
                     ]);
                 }
             }

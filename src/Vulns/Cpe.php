@@ -40,8 +40,7 @@ final class Cpe
                 return null;
             }
         }
-        // Parentheses occur in Cisco IOS versions ("15.0(2)se11", 1.72); esc() escapes them for CPE 2.3.
-        if ($version !== '' && !preg_match('/^[a-z0-9][a-z0-9._\-~+()]{0,49}$/D', $version)) {
+        if ($version !== '' && !preg_match('/^[a-z0-9][a-z0-9._\-~+]{0,49}$/D', $version)) {
             $version = ''; // a garbled version is treated as unknown, never guessed
         }
         // Operating system and hardware CPEs without a version are too vague to be useful.

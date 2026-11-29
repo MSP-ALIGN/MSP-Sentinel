@@ -892,7 +892,12 @@ final class AgentService
         $device = NetworkDevices::identify($values, (string) ($info['version'] ?? ''));
         $this->db->prepare('UPDATE devices SET snmp = :s, snmp_seen_at = UTC_TIMESTAMP() WHERE id = :id')
             ->execute(['s' => json_encode($device, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 'id' => $deviceId]);
-        $this->inventory->setFirmware($deviceId, NetworkDevices::firmware($device)); // 1.72: matched against the vulnerability feeds
+        // 1.72: matched against the vulnerability feeds. A read without the firmware value (a restricted SNMP view, a
+        // timeout on one OID) keeps the row: missing data is no evidence of a fix.
+        $fw = NetworkDevices::firmware($device);
+        if ($fw !== null) {
+            $this->inventory->setFirmware($deviceId, $fw);
+        }
         $seen['ok']++;
         return $seen;
     }

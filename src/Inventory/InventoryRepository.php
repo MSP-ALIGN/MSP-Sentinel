@@ -629,11 +629,6 @@ final class InventoryRepository
         return $out;
     }
 
-    /**
-     * Current agent devices of a client with their open ports (for the protocol rules).
-     *
-     * @return list<array<string,mixed>> devices rows with 'ports' (device_ports rows).
-     */
     /** The name_hash of the firmware row a network device's SNMP read adds to its software (1.72). */
     public const FIRMWARE_HASH = 'e3f8c2a1d4b5a6978869504132a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3';
 
@@ -651,6 +646,10 @@ final class InventoryRepository
             return;
         }
         $cpe = $fw['cpe'] !== '' && \Sentinel\Vulns\Cpe::parse($fw['cpe']) !== null ? $fw['cpe'] : '';
+        // Other firmware (an upgrade, or no product ID any more): the old version's matches go now, not when new data
+        // arrives, so they are never shown under the new version.
+        $this->db->prepare('DELETE sv FROM software_vulns sv JOIN device_software s ON s.id = sv.software_id WHERE s.device_id = :d AND s.name_hash = :h AND (s.cpe <> :c OR s.version <> :v)')
+            ->execute(['d' => $deviceId, 'h' => self::FIRMWARE_HASH, 'c' => $cpe, 'v' => mb_substr($fw['version'], 0, 100)]);
         $this->db->prepare("INSERT INTO device_software (device_id, name, publisher, version, product, cpe, name_hash, match_pending, first_seen, last_seen)
                             VALUES (:d, :n, '', :v, :p, :c, :h, :pend, UTC_TIMESTAMP(), UTC_TIMESTAMP())
                             ON DUPLICATE KEY UPDATE name = VALUES(name), version = VALUES(version), product = VALUES(product),
@@ -659,6 +658,11 @@ final class InventoryRepository
                 'c' => $cpe, 'h' => self::FIRMWARE_HASH, 'pend' => $cpe !== '' ? 1 : 0]);
     }
 
+    /**
+     * Current agent devices of a client with their open ports (for the protocol rules).
+     *
+     * @return list<array<string,mixed>> devices rows with 'ports' (device_ports rows).
+     */
     public function agentDevicesWithPorts(int $clientId): array
     {
         $stmt = $this->db->prepare("SELECT id, source, source_id, name, ip_addresses, checks, snmp, snmp_seen_at FROM devices WHERE client_id = :c AND source = 'agent' AND removed_at IS NULL");

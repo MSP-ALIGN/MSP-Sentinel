@@ -77,7 +77,13 @@ try {
     $sm = App::vulnMatcher()->matchSoftware(App::inventory(), null, 0);
     fwrite(STDOUT, "Installed software: {$sm['products']} products, {$sm['matches']} matches, {$sm['pending']} waiting for data\n");
     try {
-        fwrite(STDOUT, 'End-of-life: ' . App::eolFeed()->refresh() . " firmware release lines\n"); // 1.72
+        $eol = App::eolFeed();
+        fwrite(STDOUT, 'End-of-life: ' . $eol->refresh() . " firmware release lines\n"); // 1.72
+        if ($eol->lastErrors !== []) {
+            // Some products failed (the others were refreshed): alert and retry like any failed feed.
+            $alerts->feedFailed('eol', implode('; ', $eol->lastErrors));
+            $exit = 1;
+        }
     } catch (\RuntimeException $ex) {
         fwrite(STDOUT, 'End-of-life failed: ' . $ex->getMessage() . "\n");
         $alerts->feedFailed('eol', $ex->getMessage());

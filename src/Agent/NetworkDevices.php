@@ -68,9 +68,16 @@ final class NetworkDevices
                 $firmware = $fw !== '' ? 'UniFi ' . $fw : '';
                 break;
             case 'Cisco':
-                $xe = stripos($descr, 'IOSXE') !== false || stripos($descr, 'IOS-XE') !== false || stripos($descr, 'IOS XE') !== false;
-                if (preg_match('/Version\s+([0-9][0-9A-Za-z.()]+)/', $descr, $m) === 1) {
-                    $firmware = ($xe ? 'IOS XE ' : 'IOS ') . $m[1];
+                // Which Cisco software (1.72 review): ASA and NX-OS are not IOS; ISR/ASR routers on IOS XE say X86_64_LINUX_IOSD.
+                $family = match (true) {
+                    stripos($descr, 'Adaptive Security Appliance') !== false => 'ASA',
+                    stripos($descr, 'NX-OS') !== false => 'NX-OS',
+                    preg_match('/IOS[- ]?XE|IOSXE|LINUX_IOSD/i', $descr) === 1 => 'IOS XE',
+                    preg_match('/Cisco IOS Software|IOS \(tm\)/i', $descr) === 1 => 'IOS',
+                    default => '',
+                };
+                if ($family !== '' && preg_match('/Version\s+([0-9][0-9A-Za-z.()]+)/', $descr, $m) === 1) {
+                    $firmware = $family . ' ' . $m[1];
                 }
                 $model = preg_match('/\(([A-Z0-9]+)-[A-Z0-9-]+-M\)|,\s*([A-Za-z0-9 ]+?) Software \(/', $descr, $m) === 1 ? trim(($m[1] ?? '') !== '' ? $m[1] : ($m[2] ?? '')) : '';
                 break;
@@ -100,15 +107,40 @@ final class NetworkDevices
      */
     public static function firmware(array $snmp): ?array
     {
-        $fw = (string) ($snmp['firmware'] ?? '');
-        return match (true) {
-            preg_match('/^FortiOS (\d+\.\d+\.\d+)/', $fw, $m) === 1 => ['name' => 'FortiOS', 'version' => $m[1], 'cpe' => 'cpe:/o:fortinet:fortios:' . $m[1], 'eol' => 'fortios'],
-            preg_match('/^SonicOS (\d+\.\d+\.\d+(?:-\d+)?)/', $fw, $m) === 1 => ['name' => 'SonicOS', 'version' => $m[1], 'cpe' => 'cpe:/o:sonicwall:sonicos:' . $m[1], 'eol' => ''],
-            preg_match('/^IOS XE (\d+\.\d+(?:\.\d+)?[a-z]?)/', $fw, $m) === 1 => ['name' => 'Cisco IOS XE', 'version' => $m[1], 'cpe' => 'cpe:/o:cisco:ios_xe:' . strtolower($m[1]), 'eol' => 'cisco-ios-xe'],
-            preg_match('/^IOS (\d+\.\d+\(\d+\)[A-Za-z]*\d*)/', $fw, $m) === 1 => ['name' => 'Cisco IOS', 'version' => $m[1], 'cpe' => 'cpe:/o:cisco:ios:' . strtolower($m[1]), 'eol' => ''],
-            preg_match('/^UniFi (\d+(?:\.\d+){1,3})/', $fw, $m) === 1 => ['name' => 'UniFi firmware', 'version' => $m[1], 'cpe' => '', 'eol' => ''],
-            default => null,
-        };
+        // The whole version token, never a part of it (1.72 review): a CPE is built only when the token has exactly the
+        // form the vulnerability feeds use; otherwise the firmware is still shown, but not matched ('' CPE).
+        if (preg_match('/^(FortiOS|SonicOS(?: Enhanced)?|IOS XE|IOS|ASA|NX-OS|UniFi) (\S+)/', (string) ($snmp['firmware'] ?? ''), $m) !== 1) {
+            return null;
+        }
+        [$family, $token] = [$m[1], rtrim($m[2], ',')];
+        switch ($family) {
+            case 'FortiOS':
+                return ['name' => 'FortiOS', 'version' => $token, 'eol' => 'fortios',
+                    'cpe' => preg_match('/^\d+\.\d+\.\d+$/D', $token) === 1 ? 'cpe:/o:fortinet:fortios:' . $token : ''];
+            case 'SonicOS':
+            case 'SonicOS Enhanced':
+                $v = strtolower((string) preg_replace('/-R\d+$/i', '', $token)); // the -R build tag isn't part of the version
+                // SonicOS 7: 7.0.1-5145; SonicOS 6: 6.5.4.15-110n (four parts and a letter).
+                $ok = preg_match('/^\d+\.\d+\.\d+-\d+$/D', $v) === 1 || preg_match('/^\d+\.\d+\.\d+\.\d+-\d+[a-z]?$/D', $v) === 1;
+                return ['name' => 'SonicOS', 'version' => $v, 'eol' => '', 'cpe' => $ok ? 'cpe:/o:sonicwall:sonicos:' . $v : ''];
+            case 'IOS XE':
+                if (preg_match('/^(\d+)\.(\d+)(?:\.(\d+)([a-z]?))?$/Di', $token, $p) !== 1) {
+                    return ['name' => 'Cisco IOS XE', 'version' => $token, 'eol' => 'cisco-ios-xe', 'cpe' => ''];
+                }
+                // NVD writes 3.6.6e, not 03.06.06E: numbers without leading zeros, letters in lower case.
+                $v = (int) $p[1] . '.' . (int) $p[2] . (isset($p[3]) && $p[3] !== '' ? '.' . (int) $p[3] . strtolower($p[4] ?? '') : '');
+                return ['name' => 'Cisco IOS XE', 'version' => $v, 'eol' => 'cisco-ios-xe', 'cpe' => 'cpe:/o:cisco:ios_xe:' . $v];
+            case 'IOS':
+                // Classic IOS versions hold parentheses ("15.2(7)E0a"); the feeds' handling of those isn't verified, so they
+                // are shown but not matched rather than risk a match that never completes.
+                return ['name' => 'Cisco IOS', 'version' => $token, 'eol' => '', 'cpe' => ''];
+            case 'ASA':
+                return ['name' => 'Cisco ASA', 'version' => $token, 'eol' => '', 'cpe' => ''];
+            case 'NX-OS':
+                return ['name' => 'Cisco NX-OS', 'version' => $token, 'eol' => '', 'cpe' => ''];
+            default:
+                return ['name' => 'UniFi firmware', 'version' => $token, 'eol' => '', 'cpe' => ''];
+        }
     }
 
     /** Printable text, cut short. */

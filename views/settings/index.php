@@ -74,7 +74,7 @@ $invalid = static fn (string $f): string => !empty($errors[$f]) ? ' is-invalid' 
         <table class="table table-sm mb-2">
             <thead><tr><th scope="col"><?= e(__('Feed')) ?></th><th scope="col"><?= e(__('Last success')) ?></th><th scope="col"><?= e(__('Last attempt')) ?></th></tr></thead>
             <tbody>
-            <?php foreach (['kev' => __('CISA Known Exploited Vulnerabilities'), 'nvd' => __('NVD (product queries)'), 'epss' => __('FIRST EPSS scores')] as $key => $label): ?>
+            <?php foreach (['kev' => __('CISA Known Exploited Vulnerabilities'), 'nvd' => __('NVD (product queries)'), 'epss' => __('FIRST EPSS scores'), 'eol' => __('Firmware end-of-life (endoflife.date)')] as $key => $label): ?>
             <?php $f = $feeds[$key] ?? null; ?>
             <tr>
                 <td><?= e($label) ?></td>

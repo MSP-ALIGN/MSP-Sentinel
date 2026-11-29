@@ -64,22 +64,28 @@ final class ProtocolRules
         } elseif (($dev['snmp_public'] ?? null) === true) {
             $out[] = ['code' => 'snmp_public', 'severity' => 'warn', 'text' => __('SNMP answers the default "public" community'), 'detail' => __('Anyone on the network can read the device\'s configuration and details.')];
         }
+        // 1.72: firmware end-of-life from the last firmware the device reported, however old the read (a device that stops
+        // answering is no evidence of an upgrade). The evidence names the release line, so a decision is reviewed when it changes.
+        $snmpAny = json_decode((string) ($device['snmp'] ?? ''), true);
+        if (is_array($snmpAny)) {
+            $snmp = $snmpAny;
+            // 1.72: firmware whose release line the vendor no longer supports (end-of-life feed; only covered products).
+            $fw = $eol !== null ? \Sentinel\Agent\NetworkDevices::firmware($snmp) : null;
+            $life = $fw !== null && $fw['eol'] !== '' ? $eol->lookup($fw['eol'], $fw['version']) : null;
+            if ($life !== null && $life['ended']) {
+                $out[] = ['code' => 'firmware_eol', 'severity' => 'warn', 'evidence' => 'firmware_eol|' . $fw['name'] . '|' . $life['cycle'],
+                          'text' => $life['eol_date'] !== null ? __('Firmware no longer supported ({fw} {c}, support ended {d})', ['fw' => $fw['name'], 'c' => $life['cycle'], 'd' => $life['eol_date']])
+                              : __('Firmware no longer supported ({fw} {c})', ['fw' => $fw['name'], 'c' => $life['cycle']]),
+                          'detail' => __('{fw} {v} gets no more security updates from the vendor. Upgrade to a supported release{latest}.',
+                              ['fw' => $fw['name'], 'v' => $fw['version'], 'latest' => $life['latest'] !== '' ? ' ' . __('(the latest in this line is {l}; check the vendor for supported lines)', ['l' => $life['latest']]) : ''])];
+            }
+        }
         // 1.71: what the device reported over SNMP with the site's credentials, while fresh (read within 30 days).
         $snmp = json_decode((string) ($device['snmp'] ?? ''), true);
         if (is_array($snmp) && isset($device['snmp_seen_at']) && strtotime($device['snmp_seen_at'] . ' UTC') > time() - 30 * 86400) {
             if (($snmp['version'] ?? '') === '2c') {
                 $out[] = ['code' => 'snmp_v2c', 'severity' => 'warn', 'text' => __('SNMPv2c in use (community string sent in clear text)'),
                           'detail' => __('The device answered the site\'s SNMPv2c community. SNMPv3 with authentication and encryption keeps it private.')];
-            }
-            // 1.72: firmware whose release line the vendor no longer supports (end-of-life feed; only covered products).
-            $fw = $eol !== null ? \Sentinel\Agent\NetworkDevices::firmware($snmp) : null;
-            $life = $fw !== null && $fw['eol'] !== '' ? $eol->lookup($fw['eol'], $fw['version']) : null;
-            if ($life !== null && $life['ended']) {
-                $out[] = ['code' => 'firmware_eol', 'severity' => 'warn',
-                          'text' => $life['eol_date'] !== null ? __('Firmware no longer supported ({fw} {c}, support ended {d})', ['fw' => $fw['name'], 'c' => $life['cycle'], 'd' => $life['eol_date']])
-                              : __('Firmware no longer supported ({fw} {c})', ['fw' => $fw['name'], 'c' => $life['cycle']]),
-                          'detail' => __('{fw} {v} gets no more security updates from the vendor. Upgrade to a supported release{latest}.',
-                              ['fw' => $fw['name'], 'v' => $fw['version'], 'latest' => $life['latest'] !== '' ? ' ' . __('(the latest in this line is {l}; check the vendor for supported lines)', ['l' => $life['latest']]) : ''])];
             }
             // sysUpTime counts hundredths of a second in 32 bits, so it wraps after about 497 days: a year is still visible.
             if (is_int($snmp['uptime_s'] ?? null) && $snmp['uptime_s'] > self::LONG_UPTIME_DAYS * 86400) {

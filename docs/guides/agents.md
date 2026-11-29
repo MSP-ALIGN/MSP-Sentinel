@@ -89,11 +89,12 @@ again, since the agent takes them from the sealed box.
 **Turn off** clears what the devices reported and tells the agent to delete the credentials.
 
 **Firmware vulnerabilities and end-of-life (1.72).** The firmware version is matched against the vulnerability feeds
-like installed software (FortiOS, SonicOS, Cisco IOS and IOS XE; actively exploited or critical vulnerabilities are a
+like installed software (FortiOS, SonicOS and Cisco IOS XE; actively exploited or critical vulnerabilities are a
 Fail, high ones a Warning). A daily end-of-life feed (the public endoflife.date data; nothing about your clients is
 sent) covers FortiOS and Cisco IOS XE: firmware on a release line that no longer gets security updates is a Warning,
-and the device page shows **Vendor support**. For other firmware the support status shows as not known, and UniFi
-firmware isn't matched against vulnerabilities, since the feeds have no reliable product ID for it.
+and the device page shows **Vendor support**. For other firmware the support status shows as not known. Only exact
+versions are matched: UniFi, classic Cisco IOS, Cisco ASA and NX-OS firmware, or a version that couldn't be read in
+full, is shown but not matched against vulnerabilities, and the device page says so.
 
 ## Devices the agent finds
 
