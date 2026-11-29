@@ -144,6 +144,9 @@ $router->add('POST', '/clients/{id}/sites/{site}/scan', [AgentController::class,
 $router->add('POST', '/clients/{id}/sites/{site}/directory', [\Sentinel\Controllers\DirectoryController::class, 'save'], ['perm' => 'directory.manage']);
 $router->add('POST', '/clients/{id}/sites/{site}/directory/trust', [\Sentinel\Controllers\DirectoryController::class, 'trust'], ['perm' => 'directory.manage']);
 $router->add('POST', '/clients/{id}/sites/{site}/directory/remove', [\Sentinel\Controllers\DirectoryController::class, 'remove'], ['perm' => 'directory.manage']);
+// SNMP reads of network devices (1.71): settings and sealed credentials per site, like the directory password.
+$router->add('POST', '/clients/{id}/sites/{site}/snmp', [\Sentinel\Controllers\DirectoryController::class, 'saveSnmp'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/snmp/remove', [\Sentinel\Controllers\DirectoryController::class, 'removeSnmp'], ['perm' => 'directory.manage']);
 // Internal devices (inventory sources): everyone views; technicians ask for a sync; admins link and unlink.
 $router->add('GET', '/clients/{id}/devices/{device}', [InventoryController::class, 'device']);
 $router->add('POST', '/clients/{id}/devices/{device}/merge', [InventoryController::class, 'merge'], ['perm' => 'devices.merge']);

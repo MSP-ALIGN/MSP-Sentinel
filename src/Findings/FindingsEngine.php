@@ -553,7 +553,7 @@ final class FindingsEngine
     }
 
     /** Codes the agent's own protocol checks (ProtocolRules) judge on every sweep: newer agent data wins over a pen test. */
-    private const AGENT_PROTOCOL_CODES = ['ftp', 'http_login', 'rdp_no_nla', 'smb1', 'smb_signing', 'snmp_private', 'snmp_public', 'telnet'];
+    private const AGENT_PROTOCOL_CODES = ['ftp', 'http_login', 'rdp_no_nla', 'smb1', 'smb_signing', 'snmp_private', 'snmp_public', 'telnet', 'snmp_v2c', 'long_uptime'];
 
     /**
      * Pen-test findings (1.39; rules tightened in 1.39.1 after review).

@@ -12,13 +12,17 @@ namespace Sentinel\Agent;
  *   community (usually read-write).
  * - Warning: SMB signing not required; RDP without Network Level
  *   Authentication; FTP open; SNMP answering "public"; a login page over
- *   plain HTTP.
+ *   plain HTTP; since 1.71, a network device answering SNMPv2c with the site's
+ *   credentials, and one not restarted for over a year (from its SNMP uptime).
  *
  * Only definite answers count: a check that couldn't decide (null) is never a
  * finding. Untrusted: stored check results (server-validated booleans).
  */
 final class ProtocolRules
 {
+    /** Uptime in days after which a network device counts as not updated (1.71). */
+    public const LONG_UPTIME_DAYS = 365;
+
     /**
      * Issues for one agent device.
      *
@@ -59,6 +63,21 @@ final class ProtocolRules
             $out[] = ['code' => 'snmp_private', 'severity' => 'fail', 'text' => __('SNMP answers the default "private" community'), 'detail' => __('Usually read-write: anyone on the network may change the device\'s settings.')];
         } elseif (($dev['snmp_public'] ?? null) === true) {
             $out[] = ['code' => 'snmp_public', 'severity' => 'warn', 'text' => __('SNMP answers the default "public" community'), 'detail' => __('Anyone on the network can read the device\'s configuration and details.')];
+        }
+        // 1.71: what the device reported over SNMP with the site's credentials, while fresh (read within 30 days).
+        $snmp = json_decode((string) ($device['snmp'] ?? ''), true);
+        if (is_array($snmp) && isset($device['snmp_seen_at']) && strtotime($device['snmp_seen_at'] . ' UTC') > time() - 30 * 86400) {
+            if (($snmp['version'] ?? '') === '2c') {
+                $out[] = ['code' => 'snmp_v2c', 'severity' => 'warn', 'text' => __('SNMPv2c in use (community string sent in clear text)'),
+                          'detail' => __('The device answered the site\'s SNMPv2c community. SNMPv3 with authentication and encryption keeps it private.')];
+            }
+            // sysUpTime counts hundredths of a second in 32 bits, so it wraps after about 497 days: a year is still visible.
+            if (is_int($snmp['uptime_s'] ?? null) && $snmp['uptime_s'] > self::LONG_UPTIME_DAYS * 86400) {
+                $days = intdiv($snmp['uptime_s'], 86400);
+                $out[] = ['code' => 'long_uptime', 'severity' => 'warn', 'text' => __('Not restarted for over a year ({n} days)', ['n' => $days]),
+                          'detail' => __('{what} has been running for {n} days. Firmware updates need a restart, so it is probably missing them.',
+                              ['what' => trim(($snmp['vendor'] ?? '') . ' ' . ($snmp['model'] ?? '')) ?: __('The device'), 'n' => $days])];
+            }
         }
         // One finding per code per device (several SMB ports give one finding).
         $unique = [];

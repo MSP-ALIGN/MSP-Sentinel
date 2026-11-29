@@ -2,6 +2,19 @@
 
 Earlier releases of MSP Sentinel, newest first. The latest ones are under [What's new](../README.md#whats-new) in the README, and every change is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.68.0 (2026-11-28): Decide findings from ITFlow
+
+- **Mark a finding from its ticket.** On the ITFlow settings page, choose one of your own ITFlow statuses for
+  **false positive** and one for **accept the risk** (for example "False positive" and "Risk accepted"). When a
+  technician moves a Sentinel ticket to that status, Sentinel marks every open finding on the ticket, adds a note
+  and resolves the ticket.
+- **Or resolve with a tag.** Optionally, a ticket resolved with a reply that starts with `False positive:` or
+  `Accept risk:` works the same way, and the rest of the reply becomes the reason. Only the reply written when the
+  ticket is resolved counts, and only one by an ITFlow user, never a client's emailed reply. Without a tag, a resolved ticket is checked again, as before.
+- **Recorded honestly.** The finding's history and the audit log say which ticket and status decided it ("Marked
+  false positive from ITFlow ticket TCK-1234 (status: False positive)"). Undo it in Sentinel at any time.
+- Both are off until you fill them in. ITFlow can't list its statuses, so type the name as it is in ITFlow.
+
 ### 1.67.0 (2026-11-28): A tidier My profile and Integrations page
 
 - **My profile is organized.** A header shows your initials, name, role, clients, two-factor status and Microsoft

@@ -88,6 +88,16 @@ return [
         ],
         [
             'section' => 'tasks',
+            'title' => 'Network devices (SNMP)',
+            'paragraphs' => [
+                'Network devices (1.71): on the client\'s Agents page, open Network devices (SNMP) for a site and enter read-only SNMP credentials: SNMPv3 (user name, SHA or SHA-256 authentication, AES-128 or no encryption, and the passwords) or an SNMPv2c community. Admins (the Manage directory checks permission) set them. Your browser seals them for the site\'s agent before they are sent: Sentinel only relays them and cannot read them; the agent keeps them sealed.',
+                'At each full scan, the agent sends one read-only request to every device it found and reads its description, model, firmware version, name and uptime. The device\'s page shows them under Network device (SNMP). Fortinet (FortiOS), SonicWall (SonicOS), Ubiquiti UniFi, Cisco (IOS and IOS XE) and Meraki are recognized; other devices show their own description. Nothing is ever changed on a device.',
+                'Findings: SNMPv2c in use (the community string travels in clear text; switch to SNMPv3), and Not restarted for over a year (firmware updates need a restart). The Agents page shows how many devices answered at the last read and, if some did not, the first reason (for example a wrong password or an unknown user name).',
+                'Turn off removes the settings and what the devices reported, closes those findings, and tells the agent to delete the credentials.',
+            ],
+        ],
+        [
+            'section' => 'tasks',
             'title' => 'Changes',
             'paragraphs' => [
                 'Changes (1.70) lists what changed since Sentinel last looked: Changes in a client\'s menu for that client, or Changes in the main menu for every client you see. Risky changes not yet reviewed are counted next to the menu item.',
@@ -397,6 +407,13 @@ return [
         ],
     ],
     'releases' => [
+        [
+            'version' => '1.71.0',
+            'date' => '2026-11-29',
+            'items' => [
+                'Network devices over SNMP: with read-only SNMP credentials per site (sealed for the agent), full scans read each device\'s brand, model, firmware and uptime. New checks: SNMPv2c in use, and devices not restarted for over a year.',
+            ],
+        ],
         [
             'version' => '1.70.0',
             'date' => '2026-11-29',

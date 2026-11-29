@@ -285,7 +285,8 @@ final class AgentKernel
         }
         return ApiKernel::json(['jobs' => $jobs, 'stop' => array_values(array_unique($stop)), 'paused' => $paused,
                                 'poll_seconds' => max(30, min(600, (int) ($agent['agent_poll_seconds'] ?? self::POLL_SECONDS)))] + $requests + ($update !== null ? ['update' => $update] : []) + ($move !== null ? ['move' => $move] : []) + ($keyOffer !== null ? ['release_key' => $keyOffer] : [])
-            + self::secrets($agent, ($body['holds_directory'] ?? false) === true, is_string($body['directory_username'] ?? null) ? $body['directory_username'] : null));
+            + self::secrets($agent, ($body['holds_directory'] ?? false) === true, is_string($body['directory_username'] ?? null) ? $body['directory_username'] : null,
+                ($body['holds_snmp'] ?? false) === true, is_string($body['snmp_username'] ?? null) ? $body['snmp_username'] : null));
     }
 
     /**
@@ -324,17 +325,25 @@ final class AgentKernel
      * @param array<string,mixed> $agent
      * @return array<string,mixed>
      */
-    private static function secrets(array $agent, bool $holds, ?string $heldUser): array
+    private static function secrets(array $agent, bool $holds, ?string $heldUser, bool $holdsSnmp = false, ?string $snmpUser = null): array
     {
         $out = [];
         $signer = App::agentSigner();
+        $sent = [];
         foreach (App::directory()->dropsFor((int) $agent['id']) as $d) {
-            $out['secrets'][] = $signer->sign(['v' => 1, 'type' => 'agent_secret', 'purpose' => 'directory_password', 'drop_id' => (int) $d['id'],
+            // 1.71: each box says what it is for (the directory password or the SNMP credentials); the agent keeps them apart.
+            $purpose = isset(\Sentinel\Agent\DirectoryRepository::PURPOSES[(string) $d['purpose']]) ? (string) $d['purpose'] : 'directory_password';
+            $sent[$purpose] = true;
+            $out['secrets'][] = $signer->sign(['v' => 1, 'type' => 'agent_secret', 'purpose' => $purpose, 'drop_id' => (int) $d['id'],
                 'agent_id' => (int) $agent['id'], 'site_id' => (int) $agent['site_id'], 'client_id' => (int) $agent['client_id'],
                 'nonce' => (string) $d['nonce'], 'username' => (string) $d['username'], 'sealed' => (string) $d['sealed'],
                 'expires_at' => str_replace(' ', 'T', (string) $d['expires_at']) . 'Z']);
         }
-        if ($holds && !isset($out['secrets']) && App::directory()->shouldForget((int) $agent['id'], (int) $agent['site_id'], $heldUser)) {
+        if ($holdsSnmp && !isset($sent['snmp']) && App::snmpSettings()->shouldForget((int) $agent['id'], (int) $agent['site_id'], $snmpUser)) {
+            $out['forget_snmp'] = $signer->sign(['v' => 1, 'type' => 'agent_forget', 'purpose' => 'snmp', 'agent_id' => (int) $agent['id'],
+                'site_id' => (int) $agent['site_id'], 'client_id' => (int) $agent['client_id'], 'issued_at' => gmdate('Y-m-d\TH:i:s\Z')]);
+        }
+        if ($holds && !isset($sent['directory_password']) && App::directory()->shouldForget((int) $agent['id'], (int) $agent['site_id'], $heldUser)) {
             $out['forget'] = $signer->sign(['v' => 1, 'type' => 'agent_forget', 'purpose' => 'directory_password', 'agent_id' => (int) $agent['id'],
                 'site_id' => (int) $agent['site_id'], 'client_id' => (int) $agent['client_id'], 'issued_at' => gmdate('Y-m-d\TH:i:s\Z')]);
         }
@@ -401,10 +410,12 @@ final class AgentKernel
     {
         $body = self::body(4096) ?? [];
         $ok = ($body['ok'] ?? false) === true;
-        if (!App::directory()->acknowledge((int) $agent['id'], $dropId, $ok, self::short($body['error'] ?? '', 200))) {
+        $purpose = App::directory()->acknowledge((int) $agent['id'], $dropId, $ok, self::short($body['error'] ?? '', 200));
+        if ($purpose === null) {
             return ApiKernel::error(404, 'Not found.');
         }
-        App::audit()->log($ok ? 'agent.directory_password_received' : 'agent.directory_password_refused', null, null, 'agent', (int) $agent['id'], ['client_id' => (int) $agent['client_id'], 'site_id' => (int) $agent['site_id']]);
+        $what = $purpose === 'snmp' ? 'snmp_credentials' : 'directory_password';
+        App::audit()->log('agent.' . $what . ($ok ? '_received' : '_refused'), null, null, 'agent', (int) $agent['id'], ['client_id' => (int) $agent['client_id'], 'site_id' => (int) $agent['site_id']]);
         return ApiKernel::json(['ok' => true]);
     }
 

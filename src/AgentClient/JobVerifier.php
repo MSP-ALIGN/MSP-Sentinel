@@ -49,7 +49,7 @@ final class JobVerifier
      *
      * @param list<int> $doneIds Jobs this agent already ran.
      * @return array{job_id:int, kind:string, targets:list<string>, ports:list<int>, udp_ports:list<int>, ranges:list<string>,
-     *               directory:?array{domain:string, dc_ip:string, cert_trusted:string}, listen:int, timing:string,
+     *               directory:?array{domain:string, dc_ip:string, cert_trusted:string}, listen:int, timing:string, snmp_read:bool,
      *               engagement:?array{id:int, tests:list<string>, exclusions:list<string>, ends_at:int, creds_done:array<string,true>, creds_retest:?array<string,array<string,string>>}}|string The job, or why it was refused.
      */
     public function verify(string $payload, string $signature, array $doneIds, ?int $now = null): array|string
@@ -211,7 +211,9 @@ final class JobVerifier
         if (!is_int($listen) || $listen < 0 || $listen > self::MAX_LISTEN || ($listen > 0 && $job['kind'] !== 'full')) {
             return 'invalid listening time';
         }
+        // 1.71: read devices over SNMP with the held credentials (full scans that may send to UDP 161 only).
+        $snmpRead = ($job['snmp_read'] ?? false) === true && $job['kind'] === 'full' && in_array(161, $udp, true);
         return ['job_id' => $jobId, 'kind' => (string) $job['kind'], 'targets' => $targets, 'ports' => array_values($ports), 'udp_ports' => array_values($udp), 'ranges' => $ranges,
-                'directory' => $directory, 'listen' => $listen, 'timing' => $timing, 'engagement' => $engagement];
+                'directory' => $directory, 'listen' => $listen, 'timing' => $timing, 'engagement' => $engagement, 'snmp_read' => $snmpRead];
     }
 }

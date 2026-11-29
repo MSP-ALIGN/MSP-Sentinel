@@ -186,7 +186,9 @@ From a comparison with similar MSP security tools. Each is designed with the own
    wrong: a new admin account in Active Directory or a new local admin on a device, a new port or service exposed,
    a protection turned off in the RMM data, a DNS or email security record changed. Each change is a finding or an
    event with before and after, and can be marked expected.
-3. **Firewall and network device checks.** Firewalls, switches and access points found on the network: firmware age
+3. **Firewall and network device checks, first part done in 1.71.0** (SNMP reads of model, firmware and uptime;
+   SNMPv2c and uptime checks; [guide](guides/agents.md#read-network-devices-over-snmp)). Next: known vulnerabilities
+   and end-of-life for the firmware. Firewalls, switches and access points found on the network: firmware age
    and known vulnerabilities, end-of-life hardware, admin pages or SSH reachable from the internet or guest networks,
    default community strings. Read-only, through SNMP (v3 preferred) or the vendor's API with read-only credentials
    relayed through the agent like the Active Directory ones.

@@ -212,6 +212,10 @@ final class AgentService
                 $extra['directory'] = ['domain' => (string) $dir['domain'], 'dc_ip' => (string) $dir['dc_ip'], 'cert_trusted' => (string) $dir['cert_trusted']];
             }
             $extra['listen'] = max(0, min(300, $this->listenSeconds));
+            // 1.71: read the devices' model, firmware and uptime over SNMP, once this agent holds the site's credentials.
+            if (in_array(161, $udp, true) && (new SnmpRepository($this->db))->ready((int) $job['site_id'], (int) $agent['id'])) {
+                $extra['snmp_read'] = true;
+            }
         }
         // The site's scan gentleness (an nmap timing profile; never faster than -T3), signed like the targets.
         $timing = (string) ($agent['agent_timing'] ?? 'gentle');
@@ -257,6 +261,7 @@ final class AgentService
             return ['accepted' => 0, 'rejected' => count((array) ($data['hosts'] ?? [])), 'new_devices' => 0, 'status' => 'cancelled'];
         }
         $stats = ['accepted' => 0, 'rejected' => 0, 'new_devices' => 0, 'status' => $status];
+        $snmpSeen = ['ok' => 0, 'failed' => 0, 'error' => '']; // 1.71: the SNMP read's summary for the Agents page
         $hadDevices = (int) $this->db->query("SELECT COUNT(*) FROM devices WHERE source = 'agent' AND site_id = {$siteId}")->fetchColumn() > 0;
         $knownIps = $this->knownElsewhereIps($clientId);
         $new = [];
@@ -300,6 +305,7 @@ final class AgentService
                         // An undecided (or skipped) check keeps the earlier answer: no answer is not evidence of a fix.
                         $this->db->prepare('UPDATE devices SET checks = :c WHERE id = :id')->execute(['c' => self::checks($snmp, ['snmp_public', 'snmp_private'], (string) $prev->fetchColumn()), 'id' => $deviceId]);
                         $this->saveOsGuess($deviceId, is_array($h['ntlm'] ?? null) ? $h['ntlm'] : null);
+                        $snmpSeen = $this->saveSnmp($deviceId, $h['snmp_info'] ?? null, $snmpSeen);
                     }
                     $stats['accepted']++;
                 }
@@ -322,6 +328,11 @@ final class AgentService
                     $remaining[] = $ip;
                 }
             }
+        }
+        if ($full && $snmpSeen['ok'] + $snmpSeen['failed'] > 0) {
+            (new SnmpRepository($this->db))->saveReadResult($siteId, $snmpSeen['failed'] === 0
+                ? __('{n} device(s) answered.', ['n' => $snmpSeen['ok']])
+                : __('{n} device(s) answered, {f} did not (first reason: {e}).', ['n' => $snmpSeen['ok'], 'f' => $snmpSeen['failed'], 'e' => $snmpSeen['error']]));
         }
         if ($full) {
             $this->ingestDirectory($siteId, $data['directory'] ?? null);
@@ -836,5 +847,40 @@ final class AgentService
             'category' => in_array($w['category'] ?? '', $categories, true) ? (string) $w['category'] : 'other', 'scheme' => ($w['scheme'] ?? '') === 'https' ? 'https' : 'http',
             'login_over_http' => ($w['login_over_http'] ?? false) === true && ($w['scheme'] ?? '') !== 'https',
         ], JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+
+    /**
+     * What one device reported over SNMP (1.71), made readable (NetworkDevices::identify) and stored with the time.
+     * A device that didn't answer keeps what it reported before (no answer is no evidence: a timeout, a device that
+     * isn't a network device at all). Returns the scan's running summary.
+     *
+     * Untrusted: everything in $info (from the agent and the device): types checked, values cleaned and cut short.
+     *
+     * @param array{ok:int, failed:int, error:string} $seen
+     * @return array{ok:int, failed:int, error:string}
+     */
+    private function saveSnmp(int $deviceId, mixed $info, array $seen): array
+    {
+        if (!is_array($info)) {
+            return $seen;
+        }
+        if (($info['ok'] ?? false) !== true || !is_array($info['values'] ?? null)) {
+            $seen['failed']++;
+            if ($seen['error'] === '') {
+                $seen['error'] = InventoryRepository::clean($info['error'] ?? '', 200);
+            }
+            return $seen;
+        }
+        $values = [];
+        foreach (array_slice($info['values'], 0, 20, true) as $k => $v) {
+            if (is_string($k) && isset(\Sentinel\Snmp\SnmpClient::OIDS[$k]) && (is_string($v) || is_int($v))) {
+                $values[$k] = mb_substr((string) $v, 0, 255);
+            }
+        }
+        $device = NetworkDevices::identify($values, (string) ($info['version'] ?? ''));
+        $this->db->prepare('UPDATE devices SET snmp = :s, snmp_seen_at = UTC_TIMESTAMP() WHERE id = :id')
+            ->execute(['s' => json_encode($device, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 'id' => $deviceId]);
+        $seen['ok']++;
+        return $seen;
     }
 }

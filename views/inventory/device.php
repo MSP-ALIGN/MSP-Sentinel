@@ -67,6 +67,22 @@ $other = count($device['software']) - count($matched);
                 <?php if ($device['removed_at'] !== null): ?><div class="alert alert-secondary mt-2 mb-0 py-2"><?= e(__('No longer reported by the source since {t}.', ['t' => when($device['removed_at'])])) ?></div><?php endif; ?>
             </div>
         </div>
+        <?php $snmpInfo = json_decode((string) ($device['snmp'] ?? ''), true); if (is_array($snmpInfo)): // 1.71: what the device reported over SNMP (untrusted, escaped) ?>
+        <div class="card mb-3">
+            <div class="card-header"><h2 class="card-title h6 mb-0"><i class="bi bi-hdd-network me-1" aria-hidden="true"></i><?= e(__('Network device (SNMP)')) ?></h2></div>
+            <div class="card-body small">
+                <dl class="row mb-0">
+                    <?php if (($snmpInfo['vendor'] ?? '') !== ''): ?><dt class="col-sm-4"><?= e(__('Brand')) ?></dt><dd class="col-sm-8"><?= e($snmpInfo['vendor']) ?></dd><?php endif; ?>
+                    <dt class="col-sm-4"><?= e(__('Model')) ?></dt><dd class="col-sm-8"><?= e(($snmpInfo['model'] ?? '') !== '' ? $snmpInfo['model'] : __('not reported')) ?></dd>
+                    <dt class="col-sm-4"><?= e(__('Firmware')) ?></dt><dd class="col-sm-8"><?= e(($snmpInfo['firmware'] ?? '') !== '' ? $snmpInfo['firmware'] : (($snmpInfo['vendor'] ?? '') === 'Meraki' ? __('managed by Meraki (not reported)') : __('not reported'))) ?></dd>
+                    <?php if (is_int($snmpInfo['uptime_s'] ?? null)): ?><dt class="col-sm-4"><?= e(__('Running for')) ?></dt><dd class="col-sm-8"><?= e(__('{n} days', ['n' => intdiv($snmpInfo['uptime_s'], 86400)])) ?></dd><?php endif; ?>
+                    <?php if (($snmpInfo['name'] ?? '') !== ''): ?><dt class="col-sm-4"><?= e(__('Name')) ?></dt><dd class="col-sm-8"><?= e($snmpInfo['name']) ?></dd><?php endif; ?>
+                    <dt class="col-sm-4"><?= e(__('Read with')) ?></dt><dd class="col-sm-8"><?= e(($snmpInfo['version'] ?? '') === '3' ? 'SNMPv3' : 'SNMPv2c') ?> · <?= e(when((string) $device['snmp_seen_at'])) ?></dd>
+                    <?php if (($snmpInfo['descr'] ?? '') !== ''): ?><dt class="col-sm-4"><?= e(__('Description')) ?></dt><dd class="col-sm-8 text-break"><?= e($snmpInfo['descr']) ?></dd><?php endif; ?>
+                </dl>
+            </div>
+        </div>
+        <?php endif; ?>
         <div class="card mb-3">
             <div class="card-header"><h2 class="card-title h6 mb-0"><?= e(__('Problems and findings')) ?></h2></div>
             <div class="card-body small">

@@ -636,7 +636,7 @@ final class InventoryRepository
      */
     public function agentDevicesWithPorts(int $clientId): array
     {
-        $stmt = $this->db->prepare("SELECT id, source, source_id, name, ip_addresses, checks FROM devices WHERE client_id = :c AND source = 'agent' AND removed_at IS NULL");
+        $stmt = $this->db->prepare("SELECT id, source, source_id, name, ip_addresses, checks, snmp, snmp_seen_at FROM devices WHERE client_id = :c AND source = 'agent' AND removed_at IS NULL");
         $stmt->execute(['c' => $clientId]);
         $devices = [];
         foreach ($stmt->fetchAll() as $d) {

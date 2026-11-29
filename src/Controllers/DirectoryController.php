@@ -107,6 +107,75 @@ final class DirectoryController extends Controller
         return Response::redirect('/clients/' . (int) $client['id'] . '/agents');
     }
 
+    /**
+     * POST /clients/{id}/sites/{site}/snmp (1.71): the site's SNMP settings, and the sealed credentials when entered.
+     * Untrusted: version, user name and protocols (fixed lists), the sealed box (shape only; unreadable here). The
+     * secrets were sealed in the browser to the site's agent, bound to its ID, a nonce and SnmpRepository::bindName().
+     * A changed version or user name needs new credentials (the agent's box is bound to the old ones).
+     */
+    public function saveSnmp(Request $request, array $params): Response
+    {
+        [$client, $site] = $this->clientSite($params);
+        $back = Response::redirect('/clients/' . (int) $client['id'] . '/agents#snmp-' . (int) $site['id']);
+        $version = $request->input('version') === '2c' ? '2c' : '3';
+        $username = $version === '3' ? trim($request->input('username')) : '';
+        $auth = $version === '3' ? $request->input('auth') : '';
+        $priv = $version === '3' ? $request->input('priv') : '';
+        $sealed = $request->raw('sealed');
+        $nonce = $request->input('nonce');
+        $repo = App::snmpSettings();
+        $old = $repo->find((int) $site['id']);
+        $rebound = $old === null || (string) $old['version'] !== $version || (string) $old['username'] !== $username;
+        $error = match (true) {
+            (int) ($client['is_demo'] ?? 0) === 1 => __('This is a demo client with made-up data: it is never scanned.'),
+            App::agents()->activeAuthorisation((int) $site['id'], ScopeService::today((string) $client['timezone'])) === null => __('This site has no valid internal authorization.'),
+            $version === '3' && ($username === '' || strlen($username) > 32 || preg_match('/^[!-~]+$/', $username) !== 1) => __('Enter the SNMPv3 user name (up to 32 characters, no spaces).'),
+            $version === '3' && (!isset(\Sentinel\Agent\SnmpRepository::AUTH[$auth]) || !isset(\Sentinel\Agent\SnmpRepository::PRIV[$priv])) => __('Choose the authentication and privacy protocols from the lists.'),
+            $sealed === '' && $rebound => __('Enter the SNMP credentials: they are new, or the version or user name changed.'),
+            default => null,
+        };
+        if ($error === null && $sealed !== '') {
+            $agent = $this->siteAgent((int) $site['id']);
+            $error = match (true) {
+                $agent === null => __('This site has no active agent to send the credentials to.'),
+                (string) $agent['box_public_key'] === '' => __('The site\'s agent is too old to receive credentials: update it first.'),
+                (string) $agent['box_key_pending'] !== '' => __('The site\'s agent reported a new key: approve it on the Agents page first.'),
+                (int) $request->input('agent_id') !== (int) $agent['id'] => __('The site\'s agent changed while you were typing. Enter the credentials again.'),
+                preg_match('/^[0-9a-f]{32}$/', $nonce) !== 1 || !self::sealedShape($sealed) || $request->input('bind_name') !== \Sentinel\Agent\SnmpRepository::bindName($version, $username)
+                    => __('The credentials could not be sent sealed. Nothing was saved.'),
+                default => null,
+            };
+        }
+        if ($error === null && $sealed === '' && $request->input('seal_js') !== '1') {
+            $error = __('Nothing was saved: the page\'s script did not run, so the credentials could not be sealed. Reload the page (over HTTPS) and try again.');
+        }
+        if ($error !== null) {
+            Session::flash('danger', $error);
+            return $back;
+        }
+        $changed = $repo->saveSettings((int) $site['id'], (int) $client['id'], $version, $username, $auth, $priv, (int) $this->user()['id']);
+        if ($sealed !== '') {
+            App::directory()->createDrop((int) $this->siteAgent((int) $site['id'])['id'], (int) $site['id'], $nonce, \Sentinel\Agent\SnmpRepository::bindName($version, $username),
+                $sealed, (int) $this->user()['id'], 'snmp');
+            $changed[] = 'credentials';
+        }
+        $this->audit($request, 'site.snmp_updated', 'site', (int) $site['id'], ['client_id' => (int) $client['id'], 'version' => $version, 'changed' => $changed]);
+        Session::flash('success', $sealed !== ''
+            ? __('Saved. The credentials were sealed in your browser for the agent; it collects them at its next check-in. Sentinel cannot read them. Devices are read at the next full scan.')
+            : __('SNMP settings saved.'));
+        return $back;
+    }
+
+    /** POST /clients/{id}/sites/{site}/snmp/remove (1.71): stop reading devices (the agent is told to delete the credentials). */
+    public function removeSnmp(Request $request, array $params): Response
+    {
+        [$client, $site] = $this->clientSite($params);
+        App::snmpSettings()->remove((int) $site['id']);
+        $this->audit($request, 'site.snmp_removed', 'site', (int) $site['id'], ['client_id' => (int) $client['id']]);
+        Session::flash('success', __('SNMP reads turned off. The agent deletes the credentials at its next check-in.'));
+        return Response::redirect('/clients/' . (int) $client['id'] . '/agents');
+    }
+
     /** Whether a string looks like a sealed box from agent-seal.js (it can't be opened here). */
     private static function sealedShape(string $sealed): bool
     {

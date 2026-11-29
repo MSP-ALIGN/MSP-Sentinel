@@ -231,6 +231,71 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                 </details>
                 <?php endif; ?>
             </div>
+            <?php // 1.71: network devices over SNMP (settings and where the credentials are; never the secrets).
+            $snmp = $s['snmp']; ?>
+            <div class="border-top mt-3 pt-3" id="snmp-<?= $sid ?>">
+                <h4 class="h6"><i class="bi bi-hdd-network me-1" aria-hidden="true"></i><?= e(__('Network devices (SNMP)')) ?></h4>
+                <p class="small text-body-secondary mb-2"><?= e(__('With read-only SNMP credentials, the agent reads each device\'s model, firmware and uptime during full scans (one read-only request per device), so firewalls, switches and access points show up with their firmware, and Sentinel flags SNMPv2c in use and devices not restarted for over a year. Nothing is changed on any device.')) ?></p>
+                <?php if ($snmp !== null): ?>
+                <ul class="list-unstyled small mb-2">
+                    <li><strong><?= e(__('Version:')) ?></strong> <?= e($snmp['version'] === '3' ? 'SNMPv3 · ' . __('user') . ' ' . $snmp['username'] . ' · ' . (\Sentinel\Agent\SnmpRepository::AUTH[$snmp['auth']] ?? $snmp['auth']) . ' / ' . (\Sentinel\Agent\SnmpRepository::PRIV[$snmp['priv']] ?? $snmp['priv']) : 'SNMPv2c') ?></li>
+                    <li><strong><?= e(__('Credentials:')) ?></strong>
+                        <?php if ($snmp['cred_state'] === 'held'): ?><span class="text-success"><i class="bi bi-shield-lock me-1" aria-hidden="true"></i><?= e(__('held by the agent (sealed), confirmed {t}', ['t' => when($snmp['cred_confirmed_at'])])) ?></span>
+                        <?php elseif ($snmp['cred_state'] === 'waiting'): ?><span class="text-warning"><?= e(__('sealed and waiting for the agent to collect them (set {t})', ['t' => when($snmp['cred_set_at'])])) ?></span>
+                        <?php elseif ($snmp['cred_state'] === 'failed'): ?><span class="text-danger"><?= e(__('not with the agent: {why}', ['why' => $snmp['cred_error']])) ?></span>
+                        <?php else: ?><span class="text-body-secondary"><?= e(__('not set')) ?></span><?php endif; ?></li>
+                    <li><strong><?= e(__('Last read:')) ?></strong> <?= e($snmp['last_read_at'] !== null ? when($snmp['last_read_at']) . ': ' . $snmp['last_result'] : __('not yet (at the next full scan)')) ?></li>
+                </ul>
+                <?php endif; ?>
+                <?php if (can('directory.manage')): ?>
+                <details><summary class="small"><?= e($snmp === null ? __('Set up SNMP reads') : __('Change settings or replace the credentials')) ?></summary>
+                <?php if ($siteAgent === null): ?>
+                    <p class="small text-body-secondary mt-2"><?= e(__('Enroll an agent for this site first: the credentials are sealed for that agent.')) ?></p>
+                <?php elseif ((string) ($siteAgent['box_key_pending'] ?? '') !== ''): ?>
+                    <p class="small text-warning mt-2"><?= e(__('The agent reported a new key. Approve it (above) before setting credentials.')) ?></p>
+                <?php else: $snonce = bin2hex(random_bytes(16)); ?>
+                <form method="post" action="<?= e(url('/clients/' . $cid . '/sites/' . $sid . '/snmp')) ?>" class="row g-2 mt-1 small" autocomplete="off"
+                      data-agent-seal data-seal-json data-agent-key="<?= e((string) $siteAgent['box_public_key']) ?>"
+                      data-aad-prefix="<?= e(\Sentinel\AgentClient\AgentKey::snmpAad((int) $siteAgent['id'], $snonce, '')) ?>"
+                      data-insecure-text="<?= e(__('Credentials can only be sealed on an HTTPS page. Open Sentinel through its https:// address to set them.')) ?>"
+                      data-missing-text="<?= e(__('Enter the user name and the passwords (the privacy password too when privacy is AES).')) ?>"
+                      data-failed-text="<?= e(__('The credentials could not be sealed in your browser. Nothing was sent.')) ?>"
+                      data-nokey-text="<?= e(__('This agent is too old to receive credentials: upgrade it first.')) ?>"><?= Csrf::field() ?>
+                    <input type="hidden" name="sealed" value=""><input type="hidden" name="nonce" value="<?= e($snonce) ?>"><input type="hidden" name="agent_id" value="<?= (int) $siteAgent['id'] ?>">
+                    <input type="hidden" name="seal_js" value="0"><input type="hidden" name="bind_name" value="">
+                    <div class="col-md-3"><label class="form-label" for="snmp-version-<?= $sid ?>"><?= e(__('Version')) ?></label>
+                        <select class="form-select form-select-sm" id="snmp-version-<?= $sid ?>" name="version">
+                            <option value="3"<?= ($snmp['version'] ?? '3') === '3' ? ' selected' : '' ?>><?= e(__('SNMPv3 (recommended)')) ?></option>
+                            <option value="2c"<?= ($snmp['version'] ?? '') === '2c' ? ' selected' : '' ?>>SNMPv2c</option>
+                        </select></div>
+                    <div class="col-md-3"><label class="form-label" for="snmp-user-<?= $sid ?>"><?= e(__('SNMPv3 user name')) ?></label>
+                        <input class="form-control form-control-sm font-monospace" id="snmp-user-<?= $sid ?>" name="username" maxlength="32" value="<?= e($snmp['username'] ?? '') ?>"></div>
+                    <div class="col-md-3"><label class="form-label" for="snmp-auth-<?= $sid ?>"><?= e(__('Authentication')) ?></label>
+                        <select class="form-select form-select-sm" id="snmp-auth-<?= $sid ?>" name="auth">
+                            <?php foreach (\Sentinel\Agent\SnmpRepository::AUTH as $k => $label): ?><option value="<?= e($k) ?>"<?= ($snmp['auth'] ?? 'SHA') === $k ? ' selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
+                        </select></div>
+                    <div class="col-md-3"><label class="form-label" for="snmp-priv-<?= $sid ?>"><?= e(__('Privacy (encryption)')) ?></label>
+                        <select class="form-select form-select-sm" id="snmp-priv-<?= $sid ?>" name="priv">
+                            <?php foreach (\Sentinel\Agent\SnmpRepository::PRIV as $k => $label): ?><option value="<?= e($k) ?>"<?= ($snmp['priv'] ?? 'AES') === $k ? ' selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
+                        </select></div>
+                    <div class="col-md-4"><label class="form-label" for="snmp-authpass-<?= $sid ?>"><?= e(__('Authentication password')) ?></label>
+                        <input class="form-control form-control-sm" id="snmp-authpass-<?= $sid ?>" type="password" data-seal-part="auth_pass" autocomplete="new-password"></div>
+                    <div class="col-md-4"><label class="form-label" for="snmp-privpass-<?= $sid ?>"><?= e(__('Privacy password')) ?></label>
+                        <input class="form-control form-control-sm" id="snmp-privpass-<?= $sid ?>" type="password" data-seal-part="priv_pass" autocomplete="new-password"></div>
+                    <div class="col-md-4"><label class="form-label" for="snmp-community-<?= $sid ?>"><?= e(__('SNMPv2c community (v2c only)')) ?></label>
+                        <input class="form-control form-control-sm" id="snmp-community-<?= $sid ?>" type="password" data-seal-part="community" autocomplete="new-password"></div>
+                    <div class="col-12 form-text"><?= e(__('Use a read-only SNMP account on your devices. The passwords are sealed in your browser for this site\'s agent; Sentinel only relays them and cannot read them. Leave them empty to keep the current ones.')) ?></div>
+                    <div class="col-12"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-lock me-1" aria-hidden="true"></i><?= e(__('Save SNMP settings')) ?></button></div>
+                    <div class="col-12"><div class="alert alert-warning py-1 px-2 mb-0 d-none" data-seal-note role="status"></div></div>
+                </form>
+                <?php endif; ?>
+                <?php if ($snmp !== null): ?>
+                <form method="post" action="<?= e(url('/clients/' . $cid . '/sites/' . $sid . '/snmp/remove')) ?>" class="mt-2" data-confirm="<?= e(__('Turn off SNMP reads for this site? The agent deletes the credentials, and what the devices reported is cleared.')) ?>"><?= Csrf::field() ?>
+                    <button class="btn btn-sm btn-outline-danger" type="submit"><?= e(__('Turn off')) ?></button></form>
+                <?php endif; ?>
+                </details>
+                <?php endif; ?>
+            </div>
         </div>
         <?php endforeach; ?>
     </div>

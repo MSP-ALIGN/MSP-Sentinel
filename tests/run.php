@@ -214,6 +214,14 @@ try {
             [0 => ['file', '/dev/null', 'r'], 1 => ['file', $outDir . '/mock-proto.log', 'a'], 2 => ['file', $outDir . '/mock-proto.log', 'a']], $pipes);
         $redirects[$target] = $p;
     }
+    // Mock network devices over SNMP (1.71, 10.93.0.x): a FortiGate and a SonicWall answering one SNMPv3 user (SHA/AES),
+    // and a UniFi switch answering only an SNMPv2c community.
+    foreach (['10.93.0.50:161' => 'fortigate', '10.93.0.51:161' => 'sonicwall', '10.93.0.52:161' => 'unifi'] as $target => $deviceFile) {
+        $p = $freePort();
+        $mocks[] = proc_open([PHP_BINARY, __DIR__ . '/mocks/snmp_server.php', (string) $p, __DIR__ . '/fixtures/snmp/' . $deviceFile . '.json'],
+            [0 => ['file', '/dev/null', 'r'], 1 => ['file', $outDir . '/mock-snmp.log', 'a'], 2 => ['file', $outDir . '/mock-snmp.log', 'a']], $pipes);
+        $redirects[$target] = $p;
+    }
     // Mock Active Directory domain controller (10.90.0.5): LDAPS with the throwaway certificate, and the plain LDAP port
     // for the signing probe. Binds are logged (with a hash of the password, never the password) to ldap-binds.log.
     foreach (['10.90.0.5:636' => ['ldaps', $certs['good']], '10.90.0.5:389' => ['plain', '-']] as $target => [$ldapMode, $ldapPem]) {

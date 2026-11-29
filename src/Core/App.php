@@ -642,6 +642,12 @@ final class App
     }
 
     /** Active Directory settings per site and the sealed password relay to agents. */
+    /** SNMP settings per site (1.71). */
+    public static function snmpSettings(): \Sentinel\Agent\SnmpRepository
+    {
+        return new \Sentinel\Agent\SnmpRepository(self::db());
+    }
+
     public static function directory(): \Sentinel\Agent\DirectoryRepository
     {
         return new \Sentinel\Agent\DirectoryRepository(self::db());

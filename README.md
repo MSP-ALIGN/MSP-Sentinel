@@ -7,7 +7,7 @@
 **Self-hosted security monitoring for MSPs.** Find what attackers can see and reach, across every client,
 inside and outside the network, and get it fixed on time.
 
-![Version 1.70.0](https://img.shields.io/badge/version-1.70.0-ff5a1f?style=flat-square)
+![Version 1.71.0](https://img.shields.io/badge/version-1.71.0-ff5a1f?style=flat-square)
 ![License AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue?style=flat-square)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777bb4?style=flat-square&logo=php&logoColor=white)
 ![MariaDB](https://img.shields.io/badge/MariaDB-10.6%2B-003545?style=flat-square&logo=mariadb&logoColor=white)
@@ -119,6 +119,21 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
+### 1.71.0 (2026-11-29): Network devices over SNMP
+
+- **See your firewalls, switches and access points.** On a client's Agents page, each site now has **Network devices
+  (SNMP)**. Enter read-only SNMP credentials (SNMPv3 recommended, SNMPv2c supported), and during each full scan the
+  agent reads every device's **brand, model, firmware and uptime**, shown on the device's page.
+- **Fortinet, SonicWall, Ubiquiti UniFi and Cisco/Meraki** are recognized, with the FortiOS, SonicOS, UniFi and Cisco
+  IOS/IOS XE firmware version. Other devices show what they report about themselves.
+- **New checks:** a device still using **SNMPv2c** (its community string travels in clear text), and one **not restarted
+  for over a year** (a sign firmware updates aren't being installed). Telnet and plain-HTTP logins were already
+  flagged.
+- **Credentials stay sealed.** As with the Active Directory password, your browser seals the SNMP passwords for the
+  site's agent before anything is sent; Sentinel only relays them and can't read them. The agent sends one read-only
+  request per device and never changes anything.
+- Known vulnerabilities and end-of-life for the firmware follow in the next release.
+
 ### 1.70.0 (2026-11-29): Configuration change tracking
 
 - **See what changed, not only what's wrong.** Sentinel compares each look with the last one and lists every change
@@ -156,19 +171,6 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
   organization's DMARC policy; website checks no longer contradict each other; outdated encryption is reported
   correctly; international domain names work; the hourly limit can't be reset or raced; nothing else in the app
   waits while a scan runs, not even the same person's other tabs.
-
-### 1.68.0 (2026-11-28): Decide findings from ITFlow
-
-- **Mark a finding from its ticket.** On the ITFlow settings page, choose one of your own ITFlow statuses for
-  **false positive** and one for **accept the risk** (for example "False positive" and "Risk accepted"). When a
-  technician moves a Sentinel ticket to that status, Sentinel marks every open finding on the ticket, adds a note
-  and resolves the ticket.
-- **Or resolve with a tag.** Optionally, a ticket resolved with a reply that starts with `False positive:` or
-  `Accept risk:` works the same way, and the rest of the reply becomes the reason. Only the reply written when the
-  ticket is resolved counts, and only one by an ITFlow user, never a client's emailed reply. Without a tag, a resolved ticket is checked again, as before.
-- **Recorded honestly.** The finding's history and the audit log say which ticket and status decided it ("Marked
-  false positive from ITFlow ticket TCK-1234 (status: False positive)"). Undo it in Sentinel at any time.
-- Both are off until you fill them in. ITFlow can't list its statuses, so type the name as it is in ITFlow.
 
 Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).
 

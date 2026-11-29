@@ -71,7 +71,7 @@ final class DirectoryRepository
     /** Turn the directory checks off for a site: settings, results and any password on its way are deleted. */
     public function remove(int $siteId): void
     {
-        $this->db->prepare('DELETE FROM agent_secret_drops WHERE site_id = :s')->execute(['s' => $siteId]);
+        $this->db->prepare("DELETE FROM agent_secret_drops WHERE site_id = :s AND purpose = 'directory_password'")->execute(['s' => $siteId]);
         $this->db->prepare('DELETE FROM site_directory WHERE site_id = :s')->execute(['s' => $siteId]);
     }
 
@@ -85,19 +85,26 @@ final class DirectoryRepository
     }
 
     /**
-     * Queue a sealed password for an agent (replacing any not yet collected). The box was sealed in the browser to
-     * that agent's key and bound to its ID, $nonce and $username (AgentKey::directoryAad).
+     * What each kind of sealed box is for, and the table that keeps its state (both have the same cred_* columns):
+     * the directory password (1.20) and the SNMP credentials (1.71). Fixed names, never input.
      */
-    public function createDrop(int $agentId, int $siteId, string $nonce, string $username, string $sealed, int $userId): int
+    public const PURPOSES = ['directory_password' => 'site_directory', 'snmp' => 'site_snmp'];
+
+    /**
+     * Queue a sealed box for an agent (replacing any of the same purpose not yet collected). The box was sealed in the
+     * browser to that agent's key and bound to its ID, $nonce and $username (AgentKey::directoryAad / snmpAad).
+     */
+    public function createDrop(int $agentId, int $siteId, string $nonce, string $username, string $sealed, int $userId, string $purpose = 'directory_password'): int
     {
+        $table = self::PURPOSES[$purpose] ?? throw new \InvalidArgumentException('Unknown purpose.');
         $this->db->beginTransaction();
         try {
-            $this->db->prepare('DELETE FROM agent_secret_drops WHERE site_id = :s')->execute(['s' => $siteId]);
-            $this->db->prepare('INSERT INTO agent_secret_drops (agent_id, site_id, nonce, username, sealed, created_by, created_at, expires_at)
-                                VALUES (:a, :s, :n, :u, :b, :by, UTC_TIMESTAMP(), UTC_TIMESTAMP() + INTERVAL ' . self::DROP_HOURS . ' HOUR)')
-                ->execute(['a' => $agentId, 's' => $siteId, 'n' => $nonce, 'u' => $username, 'b' => $sealed, 'by' => $userId]);
+            $this->db->prepare('DELETE FROM agent_secret_drops WHERE site_id = :s AND purpose = :p')->execute(['s' => $siteId, 'p' => $purpose]);
+            $this->db->prepare('INSERT INTO agent_secret_drops (agent_id, site_id, purpose, nonce, username, sealed, created_by, created_at, expires_at)
+                                VALUES (:a, :s, :p, :n, :u, :b, :by, UTC_TIMESTAMP(), UTC_TIMESTAMP() + INTERVAL ' . self::DROP_HOURS . ' HOUR)')
+                ->execute(['a' => $agentId, 's' => $siteId, 'p' => $purpose, 'n' => $nonce, 'u' => $username, 'b' => $sealed, 'by' => $userId]);
             $id = (int) $this->db->lastInsertId();
-            $this->db->prepare("UPDATE site_directory SET cred_state = 'waiting', cred_set_at = UTC_TIMESTAMP(), cred_error = '', updated_at = UTC_TIMESTAMP() WHERE site_id = :s")
+            $this->db->prepare("UPDATE {$table} SET cred_state = 'waiting', cred_set_at = UTC_TIMESTAMP(), cred_error = '', updated_at = UTC_TIMESTAMP() WHERE site_id = :s")
                 ->execute(['s' => $siteId]);
             $this->db->commit();
             return $id;
@@ -122,25 +129,27 @@ final class DirectoryRepository
 
     /**
      * The agent's answer about a drop. The drop is deleted either way: opened and kept (the site's password is now
-     * held by this agent), or refused (why, shortened). Returns false when it's not this agent's drop.
+     * held by this agent), or refused (why, shortened). Returns the drop's purpose, or null when it's not this agent's drop.
      */
-    public function acknowledge(int $agentId, int $dropId, bool $ok, string $error): bool
+    public function acknowledge(int $agentId, int $dropId, bool $ok, string $error): ?string
     {
-        $stmt = $this->db->prepare('SELECT site_id FROM agent_secret_drops WHERE id = :d AND agent_id = :a');
+        $stmt = $this->db->prepare('SELECT site_id, purpose FROM agent_secret_drops WHERE id = :d AND agent_id = :a');
         $stmt->execute(['d' => $dropId, 'a' => $agentId]);
-        $siteId = $stmt->fetchColumn();
-        if ($siteId === false) {
-            return false;
+        $drop = $stmt->fetch();
+        if ($drop === false) {
+            return null;
         }
+        $siteId = (int) $drop['site_id'];
+        $table = self::PURPOSES[(string) $drop['purpose']] ?? 'site_directory';
         $this->db->prepare('DELETE FROM agent_secret_drops WHERE id = :d')->execute(['d' => $dropId]);
         if ($ok) {
-            $this->db->prepare("UPDATE site_directory SET cred_state = 'held', cred_agent_id = :a, cred_confirmed_at = UTC_TIMESTAMP(), cred_error = '', updated_at = UTC_TIMESTAMP() WHERE site_id = :s")
+            $this->db->prepare("UPDATE {$table} SET cred_state = 'held', cred_agent_id = :a, cred_confirmed_at = UTC_TIMESTAMP(), cred_error = '', updated_at = UTC_TIMESTAMP() WHERE site_id = :s")
                 ->execute(['a' => $agentId, 's' => $siteId]);
         } else {
-            $this->db->prepare("UPDATE site_directory SET cred_state = 'failed', cred_error = :e, updated_at = UTC_TIMESTAMP() WHERE site_id = :s")
+            $this->db->prepare("UPDATE {$table} SET cred_state = 'failed', cred_error = :e, updated_at = UTC_TIMESTAMP() WHERE site_id = :s")
                 ->execute(['e' => mb_substr($error !== '' ? $error : 'The agent could not open it.', 0, 255), 's' => $siteId]);
         }
-        return true;
+        return isset(self::PURPOSES[(string) $drop['purpose']]) ? (string) $drop['purpose'] : 'directory_password';
     }
 
     /**
@@ -163,17 +172,21 @@ final class DirectoryRepository
     /** The agent's public key changed (reinstalled, or its key file lost): a password it held can't be opened any more. */
     public function agentKeyChanged(int $agentId): void
     {
-        $this->db->prepare("UPDATE site_directory SET cred_state = 'failed', cred_error = 'The agent has a new key (reinstalled?): set the password again.', updated_at = UTC_TIMESTAMP()
-                            WHERE cred_agent_id = :a AND cred_state = 'held'")->execute(['a' => $agentId]);
+        foreach (self::PURPOSES as $table) {
+            $this->db->prepare("UPDATE {$table} SET cred_state = 'failed', cred_error = 'The agent has a new key (reinstalled?): set the credentials again.', updated_at = UTC_TIMESTAMP()
+                                WHERE cred_agent_id = :a AND cred_state = 'held'")->execute(['a' => $agentId]);
+        }
         $this->db->prepare('DELETE FROM agent_secret_drops WHERE agent_id = :a')->execute(['a' => $agentId]);
     }
 
     /** Delete drops nobody collected in time, and say so on their sites. */
     public function expire(): void
     {
-        $this->db->exec("UPDATE site_directory d JOIN agent_secret_drops x ON x.site_id = d.site_id AND x.expires_at < UTC_TIMESTAMP()
-                         SET d.cred_state = 'failed', d.cred_error = 'Not delivered: the agent did not check in within " . self::DROP_HOURS . " hours. Set the password again.'
-                         WHERE d.cred_state = 'waiting'");
+        foreach (self::PURPOSES as $purpose => $table) {
+            $this->db->exec("UPDATE {$table} d JOIN agent_secret_drops x ON x.site_id = d.site_id AND x.purpose = '{$purpose}' AND x.expires_at < UTC_TIMESTAMP()
+                             SET d.cred_state = 'failed', d.cred_error = 'Not delivered: the agent did not check in within " . self::DROP_HOURS . " hours. Set it again.'
+                             WHERE d.cred_state = 'waiting'");
+        }
         $this->db->exec('DELETE FROM agent_secret_drops WHERE expires_at < UTC_TIMESTAMP()');
     }
 

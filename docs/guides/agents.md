@@ -67,6 +67,23 @@ its state folder (on Linux `/var/lib/sentinel-agent/dc-pins.json`). It won't sen
 even if Sentinel asks. If the domain controller really moves, someone on the agent machine deletes that file; the
 agent then pins the new address at its next sign-in.
 
+## Read network devices over SNMP
+
+Since 1.71 the agent can read your firewalls, switches and access points over SNMP during full scans.
+
+1. On your devices, create a **read-only** SNMP account: SNMPv3 with SHA (or SHA-256) authentication and AES
+   encryption is best; an SNMPv2c community works too.
+2. On the client's **Agents** page, open **Network devices (SNMP)** for the site and enter the version, user name,
+   protocols and passwords (or the community). Your browser seals them for the site's agent before anything is sent:
+   Sentinel only relays them and can't read them.
+3. At the next full scan, the agent sends one read-only request to each device it found. Each device's page then shows
+   its brand, model, firmware and uptime, and the Agents page shows how many devices answered (and why others didn't).
+
+Fortinet (FortiOS), SonicWall (SonicOS), Ubiquiti UniFi, Cisco (IOS and IOS XE) and Meraki are recognized; Meraki
+devices are cloud managed and don't report their firmware. New findings: **SNMPv2c in use** and **Not restarted for
+over a year**. SNMP's uptime counter wraps after about 497 days, so very long uptimes can show smaller than they are.
+**Turn off** clears what the devices reported and tells the agent to delete the credentials.
+
 ## Devices the agent finds
 
 - **Operating system and type:** the agent works them out from the network without logging in. Windows machines give

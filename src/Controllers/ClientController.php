@@ -275,7 +275,7 @@ final class ClientController extends Controller
         foreach (App::clients()->sites((int) $client['id']) as $site) {
             $out[] = ['site' => $site, 'active' => $repo->activeAuthorisation((int) $site['id'], $today), 'authorisations' => $repo->authorisations((int) $site['id']),
                       'agents' => $repo->agents((int) $site['id']), 'jobs' => $repo->recentJobs((int) $site['id'], 5),
-                      'directory' => App::directory()->find((int) $site['id'])];
+                      'directory' => App::directory()->find((int) $site['id']), 'snmp' => App::snmpSettings()->find((int) $site['id'])];
         }
         return $out;
     }

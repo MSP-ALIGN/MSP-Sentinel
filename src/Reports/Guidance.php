@@ -336,6 +336,14 @@ Turn off NetBIOS over TCP/IP (network adapter settings, or the DHCP option 001),
                 'meaning' => __('SNMP accepts a well-known default community string, so anyone on the network can read (with "private" often also change) the device\'s settings.'),
                 'fix' => __('Change the community strings to long random values, or better, switch to SNMPv3 with authentication; turn SNMP off if nothing uses it.'),
             ],
+            'snmp_v2c' => [
+                'meaning' => __('SNMPv2c sends its community string, which works like a password, unencrypted, so anyone on the network can capture it and read the device\'s settings.'),
+                'fix' => __('Switch the device and Sentinel\'s site settings to SNMPv3 with authentication (SHA) and encryption (AES); then turn SNMPv1 and v2c off on the device.'),
+            ],
+            'long_uptime' => [
+                'meaning' => __('Firmware updates for firewalls and switches need a restart. A device that hasn\'t restarted for over a year is almost certainly missing security fixes, and network devices are a favorite target.'),
+                'fix' => __('Check the vendor\'s current firmware for this model, plan a maintenance window, update and restart. Keep doing so as updates come out.'),
+            ],
             'patches_failed' => [
                 'meaning' => __('Updates tried to install but failed, so the computer may be missing security fixes without anyone noticing.'),
                 'fix' => __('Check the error on the device (disk space, pending restart, broken update service), fix it and retry the updates.'),

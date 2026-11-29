@@ -11,6 +11,11 @@
  * Must match src/AgentClient/AgentKey.php (INFO, the box format and the binding).
  *
  * Web Crypto needs a secure page (HTTPS, or localhost): elsewhere the form says so and sends nothing.
+ *
+ * SNMP credentials (1.71, forms with data-seal-json): the secret fields (data-seal-part, no name) and the version and
+ * protocols are sealed together as one JSON object, bound to the SNMPv3 user name (or "v2c" for a community string),
+ * which goes in the hidden "bind_name" field so the server can check it. Must match AgentKey::snmpAad and
+ * SnmpRepository::bindName.
  */
 (function () {
     'use strict';
@@ -52,6 +57,49 @@
 
     window.SentinelSeal = { seal: seal }; // for the test suite (Node runs this same function)
 
+    /** The SNMP form (data-seal-json): collect, check, seal and send. */
+    function sealJson(form, say, idle, working) {
+        var val = function (sel) { var el = form.querySelector(sel); return el ? el.value : ''; };
+        var part = function (name) { var el = form.querySelector('[data-seal-part="' + name + '"]'); return el ? el.value : ''; };
+        var clear = function () {
+            var els = form.querySelectorAll('[data-seal-part]');
+            for (var j = 0; j < els.length; j++) { els[j].value = ''; }
+        };
+        var version = val('[name=version]') === '2c' ? '2c' : '3';
+        var user = val('input[name=username]').trim();
+        var secret = version === '3'
+            ? { version: '3', user: user, auth: val('[name=auth]'), auth_pass: part('auth_pass'), priv: val('[name=priv]'), priv_pass: part('priv_pass') }
+            : { version: '2c', community: part('community') };
+        var entered = version === '3' ? (secret.auth_pass !== '' || secret.priv_pass !== '') : secret.community !== '';
+        if (!entered) {
+            form.setAttribute('data-sealed-ready', '1'); // no new credentials: save the other settings only
+            form.submit();
+            return;
+        }
+        if (version === '3' && (user === '' || secret.auth_pass === '' || (secret.priv === 'AES' && secret.priv_pass === ''))) {
+            say(form.getAttribute('data-missing-text') || 'Enter the user name and the passwords.');
+            return;
+        }
+        if ((form.getAttribute('data-agent-key') || '') === '') {
+            say(form.getAttribute('data-nokey-text') || 'This agent cannot receive credentials yet.');
+            return;
+        }
+        var bind = version === '3' ? user : 'v2c';
+        form.querySelector('input[name=bind_name]').value = bind;
+        working();
+        seal(form.getAttribute('data-agent-key') || '', JSON.stringify(secret), (form.getAttribute('data-aad-prefix') || '') + bind)
+            .then(function (box) {
+                form.querySelector('input[name=sealed]').value = box;
+                clear(); // gone from the page before anything is sent
+                form.setAttribute('data-sealed-ready', '1');
+                form.submit();
+            })
+            .catch(function () {
+                idle();
+                say(form.getAttribute('data-failed-text') || 'The credentials could not be encrypted. Nothing was sent.');
+            });
+    }
+
     if (typeof document === 'undefined') {
         return;
     }
@@ -80,6 +128,10 @@
                 }
                 event.preventDefault();
                 if (busy) {
+                    return;
+                }
+                if (form.hasAttribute('data-seal-json')) {
+                    sealJson(form, say, function () { busy = false; }, function () { busy = true; });
                     return;
                 }
                 var password = form.querySelector('input[data-seal-password]');
