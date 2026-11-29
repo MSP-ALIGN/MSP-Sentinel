@@ -37,7 +37,7 @@ $w = $ov['window'];
         <?php endif; ?>
     </section>
     <?php if (($ov['os_families'] ?? []) !== []): // 1.73: devices per operating-system family ?>
-    <section class="hud" aria-labelledby="h-c-os">
+    <section class="hud hud-os" aria-labelledby="h-c-os">
         <h2 id="h-c-os" class="hud-title"><?= e(__('Devices by operating system')) ?></h2>
         <ul class="list-inline mb-0 small">
             <?php foreach ($ov['os_families'] as $fam => $n): ?><li class="list-inline-item"><a href="<?= e(url('/clients/' . (int) $client['id'] . '/devices')) ?>"><?= e(__($fam)) ?></a> <span class="badge text-bg-secondary"><?= (int) $n ?></span></li><?php endforeach; ?>

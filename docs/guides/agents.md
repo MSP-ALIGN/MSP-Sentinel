@@ -71,6 +71,8 @@ agent then pins the new address at its next sign-in.
 
 Since 1.71 the agent can read your firewalls, switches and access points over SNMP during full scans.
 
+![A firewall's device page: brand, model, firmware, uptime and SNMP version, with the SNMPv2c finding](../images/network-device.webp)
+
 1. On your devices, create a **read-only** SNMP account: SNMPv3 with SHA (or SHA-256) authentication and AES
    encryption is best; an SNMPv2c community works too.
 2. On the client's **Agents** page, open **Network devices (SNMP)** for the site and enter the version, user name,
@@ -101,6 +103,12 @@ full, is shown but not matched against vulnerabilities, and the device page says
 Since 1.73 each device's page says how its operating system was worked out (for example "Apple network card and
 Screen Sharing answering"). Network-card makers come from the public IEEE registry, downloaded monthly with the
 feeds; nothing about your clients is sent.
+
+![A client's Devices list: each device's operating system and how it was worked out](../images/devices.webp)
+
+The client's Overview counts devices by operating system:
+
+![Devices by operating system on a client's Overview](../images/os-families.webp)
 
 - **Operating system and type:** the agent works them out from the network without logging in. Windows machines give
   their exact version and build over SMB (the same read-only handshake as nmap's ntlm-info); other devices are

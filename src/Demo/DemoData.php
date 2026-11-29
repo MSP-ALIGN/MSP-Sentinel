@@ -13,10 +13,10 @@ use Sentinel\Scope\IpRange;
  *
  * What it loads: four clients (all marked is_demo), each with an authorisation, scan history, open services,
  * certificates, web pages and website checks, email records and vulnerability matches; one client also has an
- * on-premises agent with devices and risky protocols, and inventory devices with patches and installed
- * software. Findings are then built by the real FindingsEngine, so they look exactly like real ones. Some are
- * assigned, accepted, marked false positive, overdue or resolved, and there are 90 days of trend history and two
- * reports.
+ * on-premises agent with devices and risky protocols, two network devices read over SNMP, a Mac, a Linux desktop
+ * and a change log, and inventory devices with patches and installed software. Findings are then built by the real
+ * FindingsEngine, so they look exactly like real ones. Some are assigned, accepted, marked false positive, overdue or
+ * resolved, and there are 90 days of trend history and two reports.
  *
  * What makes it safe:
  * - Only made-up names (*.example) and documentation addresses (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24)
@@ -231,6 +231,7 @@ final class DemoData
             ->execute(['c' => $clientId, 's' => json_encode(['new' => count($spec['suggestions']), 'messages' => []])]);
         if (isset($spec['agent'])) {
             $this->loadAgentSite($clientId, $siteId, $spec);
+            $this->newerFeatures($clientId, $siteId);
         }
         if (isset($spec['inventory'])) {
             $this->loadInventory($clientId, $siteId, $spec['inventory']);
@@ -345,6 +346,57 @@ final class DemoData
         $agent = $this->db->query("SELECT * FROM agents WHERE id = {$agentId}")->fetch();
         App::agentService()->ingest($job, $agent, ['status' => 'done', 'hosts' => $a['hosts'], 'messages' => []]);
         $this->db->prepare('UPDATE agent_jobs SET finished_at = UTC_TIMESTAMP() - INTERVAL 1 DAY + INTERVAL 52 MINUTE WHERE id = :id')->execute(['id' => $jobId]);
+    }
+
+    /**
+     * 1.70-1.73 showcase on the agent site: two network devices as if read over SNMP (model, firmware, uptime), a Mac
+     * and a Linux desktop as the network fingerprints would name them, and a short change log. Written directly: the
+     * demo agent never runs, the maker registry may not be downloaded yet, and the change tracker would alert. The
+     * firmware rows have no CPE, so they are never matched against the feeds (the demo stays as loaded).
+     */
+    private function newerFeatures(int $clientId, int $siteId): void
+    {
+        $find = $this->db->prepare("SELECT id FROM devices WHERE client_id = :c AND source = 'agent' AND ip_addresses = :ip");
+        $id = static function (string $ip) use ($find, $clientId): int {
+            $find->execute(['c' => $clientId, 'ip' => $ip]);
+            return (int) $find->fetchColumn();
+        };
+        $snmp = [
+            '10.20.0.1' => [['descr' => 'FortiGate-60F', 'object_id' => '1.3.6.1.4.1.12356.101.1.1', 'fortinet_version' => 'v7.0.12,build0523',
+                'name' => 'FW-01', 'uptime' => '3110400000'], '2c'],                        // 360 days up, SNMPv2c
+            '10.20.0.2' => [['descr' => 'Cisco IOS Software [Amsterdam], Catalyst L3 Switch Software (CAT9K_IOSXE), Version 17.3.4, RELEASE SOFTWARE (fc3)',
+                'object_id' => '1.3.6.1.4.1.9.1.2494', 'name' => 'SW-CORE', 'engine_time' => '5184000'], '3'], // 60 days up, SNMPv3
+        ];
+        foreach ($snmp as $ip => [$values, $version]) {
+            $deviceId = $id($ip);
+            $device = \Sentinel\Agent\NetworkDevices::identify($values, $version);
+            $this->db->prepare('UPDATE devices SET snmp = :s, snmp_seen_at = UTC_TIMESTAMP() - INTERVAL 1 DAY WHERE id = :id')
+                ->execute(['s' => json_encode($device, JSON_UNESCAPED_SLASHES), 'id' => $deviceId]);
+            $fw = \Sentinel\Agent\NetworkDevices::firmware($device);
+            if ($fw !== null) {
+                App::inventory()->setFirmware($deviceId, ['cpe' => ''] + $fw);
+            }
+        }
+        $os = $this->db->prepare("UPDATE devices SET os_name = :o, device_class = 'workstation', os_reason = :r, first_seen = UTC_TIMESTAMP() - INTERVAL 20 DAY WHERE id = :id");
+        $os->execute(['o' => 'macOS', 'r' => 'Apple network card and Screen Sharing answering', 'id' => $id('10.20.0.150')]);
+        $os->execute(['o' => 'Ubuntu Linux', 'r' => 'Ubuntu Linux in the SSH banner, a Dell Inc. network card, and nothing but remote access open', 'id' => $id('10.20.0.151')]);
+        $os->execute(['o' => 'Fortinet FortiOS (firewall)', 'r' => '', 'id' => $id('10.20.0.1')]);
+        $this->db->prepare("UPDATE devices SET device_class = 'other' WHERE id = :id")->execute(['id' => $id('10.20.0.1')]);
+
+        // The change log: what changed since the previous scans (the first sighting of each is the quiet baseline).
+        $ins = $this->db->prepare('INSERT INTO changes (client_id, kind, subject, change_type, item, before_text, after_text, risky, created_at, expected_at, expected_by, expected_note)
+                                   VALUES (:c, :k, :s, :t, :i, :b, :a, :r, UTC_TIMESTAMP() - INTERVAL :ago HOUR, :ex, :by, :note)');
+        foreach ([
+            ['domain_admins', 'site:' . $siteId, 'added', 'svc.backup', '', 'svc.backup', 1, 5, false],
+            ['ports', '203.0.113.12', 'added', '3389', '', '3389/tcp ms-wbt-server Microsoft Terminal Services', 1, 30, false],
+            ['email', 'riverside.example', 'changed', 'SPF record', 'v=spf1 include:mail.example ~all', 'v=spf1 include:mail.example +all', 1, 54, false],
+            ['ports', '203.0.113.10', 'removed', '80', '80/tcp http', '', 0, 80, false],
+            ['domain_admins', 'site:' . $siteId, 'added', 'it.contractor', '', 'it.contractor', 1, 200, true],
+        ] as [$kind, $subject, $type, $item, $before, $after, $risky, $ago, $expected]) {
+            $ins->execute(['c' => $clientId, 'k' => $kind, 's' => $subject, 't' => $type, 'i' => $item, 'b' => $before, 'a' => $after, 'r' => $risky, 'ago' => $ago,
+                'ex' => $expected ? gmdate('Y-m-d H:i:s', time() - 190 * 3600) : null, 'by' => $expected ? $this->userId : null,
+                'note' => $expected ? 'Made-up example: the contractor\'s account for the server move.' : null]);
+        }
     }
 
     /** Inventory devices as an RMM would report them (OS, antivirus, encryption, patches, installed software). */
@@ -570,6 +622,16 @@ final class DemoData
                     ]],
                     ['ip' => '10.20.0.40', 'mac' => '02:00:5e:10:00:40', 'hostname' => 'APP02', 'scanned' => true, 'ports' => [
                         ['port' => 3389, 'service' => 'ms-wbt-server', 'checks' => ['nla_required' => false]],
+                    ]],
+                    // 1.71-1.73 showcase (see newerFeatures): a firewall read over SNMP, a Mac and a Linux desktop.
+                    ['ip' => '10.20.0.1', 'mac' => '02:00:5e:10:00:01', 'hostname' => 'FW-01', 'scanned' => true, 'ports' => [
+                        ['port' => 443, 'service' => 'https', 'web' => ['ok' => true, 'status' => 200, 'title' => 'Firewall login', 'scheme' => 'https', 'login_over_http' => false]],
+                    ]],
+                    ['ip' => '10.20.0.150', 'mac' => '02:00:5e:10:00:96', 'hostname' => 'RIV-MAC-01', 'scanned' => true, 'ports' => [
+                        ['port' => 5900, 'service' => 'vnc', 'product' => 'Apple remote desktop vnc'],
+                    ]],
+                    ['ip' => '10.20.0.151', 'mac' => '02:00:5e:10:00:97', 'hostname' => 'riv-dev-ubu', 'scanned' => true, 'ports' => [
+                        ['port' => 22, 'service' => 'ssh', 'product' => 'OpenSSH', 'version' => '8.9p1', 'extra_info' => 'Ubuntu 3ubuntu0.10'],
                     ]],
                 ]],
                 'inventory' => [

@@ -231,7 +231,7 @@ code, kbd, pre, .font-monospace { font-family: var(--st-mono); }
 .client-console .hud-kpis { grid-column: span 4; }
 .client-console .hud-trend { grid-column: span 5; }
 .client-console .hud-surface { grid-column: span 5; }
-.client-console .hud-score { grid-column: span 12; }
+.client-console .hud-score, .client-console .hud-os { grid-column: span 12; }
 /* Risk score history (1.62): level bands behind a 0-100 line; estimated days dashed. */
 .score-history { display: block; width: 100%; height: auto; max-height: 230px; margin-top: .5rem; }
 .score-history .sh-band-good { fill: color-mix(in srgb, var(--st-ok) 9%, transparent); }

@@ -10,6 +10,8 @@ different since last week?", not only "what is wrong?".
 - **All clients:** **Changes** in the main menu lists the changes of every client you can see.
 - **Risky, not reviewed** shows only the risky changes still waiting for someone.
 
+![A client's change log: a new Domain Admin, a new port and a changed SPF record flagged as risky, one marked expected](../images/changes.webp)
+
 ## What is tracked
 
 | What | From | A change is |

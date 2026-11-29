@@ -7,7 +7,7 @@
 **Self-hosted security monitoring for MSPs.** Find what attackers can see and reach, across every client,
 inside and outside the network, and get it fixed on time.
 
-![Version 1.73.0](https://img.shields.io/badge/version-1.73.0-ff5a1f?style=flat-square)
+![Version 1.73.1](https://img.shields.io/badge/version-1.73.1-ff5a1f?style=flat-square)
 ![License AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue?style=flat-square)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777bb4?style=flat-square&logo=php&logoColor=white)
 ![MariaDB](https://img.shields.io/badge/MariaDB-10.6%2B-003545?style=flat-square&logo=mariadb&logoColor=white)
@@ -36,7 +36,13 @@ check proves them. Its companion product, **MSP Align**, plans, reports and prov
   apart, versions never guessed.
 - **Inside the network:** an outbound-only on-premises agent finds devices, services, certificates, risky protocols
   and Active Directory weaknesses; NinjaOne adds installed software, updates, antivirus and encryption.
+- **Firewalls and switches:** read-only SNMP reads of Fortinet, SonicWall, UniFi and Cisco/Meraki devices: model,
+  firmware, uptime, firmware vulnerabilities and end-of-life.
+- **Windows, Mac and Linux:** computers the RMM doesn't manage are flagged, with Macs and Linux desktops recognized
+  from the network (only when two signs agree).
+- **Change tracking:** new Domain Admins, newly exposed ports and changed email records, with before and after.
 - **Breached accounts:** weekly check of your clients' domains against known data breaches.
+- **Prospect scans:** a quick, public-only check of a prospect's domain with a one-page branded snapshot for sales.
 - **Fix workflow:** triage, owners, due dates, daily reminders and *verify fix* rechecks of one finding.
 - **Pen-test engagements:** time-boxed deeper tests, approved before anything runs (by a second admin unless you turn that off), with a report and a retest letter.
 - **Alerts and reports:** bell, email and Teams/Slack; branded executive and technical reports, frozen with a SHA-256.
@@ -57,6 +63,14 @@ check proves them. Its companion product, **MSP Align**, plans, reports and prov
   <tr>
     <td><img src="docs/images/agents.webp" alt="On-premises agents for a client site"><br><sub><b>On-premises agents</b>: signed internal authorization, check-ins, kill switch.</sub></td>
     <td><img src="docs/images/device.webp" alt="An internal device with its services and findings"><br><sub><b>Internal device</b>: open services, certificates, software and findings.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/network-device.webp" alt="A firewall read over SNMP: brand, model, firmware, uptime and findings"><br><sub><b>Network device</b>: model, firmware and uptime read over SNMP.</sub></td>
+    <td><img src="docs/images/devices.webp" alt="Internal devices with how each operating system was worked out"><br><sub><b>Devices</b>: Windows, Mac and Linux, with why each was recognized.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/changes.webp" alt="A client's change log: new Domain Admins, new ports and changed email records"><br><sub><b>Changes</b>: what changed since the last scan, risky ones flagged.</sub></td>
+    <td><img src="docs/images/prospect-report.webp" alt="A one-page external security snapshot for a prospect"><br><sub><b>Prospect snapshot</b>: a one-page sales report from public checks.</sub></td>
   </tr>
   <tr>
     <td><img src="docs/images/report.webp" alt="Executive summary report"><br><sub><b>Executive report</b>: branded, plain English, frozen with a SHA-256.</sub></td>
@@ -106,7 +120,9 @@ Requirements, a development server, unattended installs and signed release archi
 | [Search](docs/guides/search.md) | The top-bar search and the filters |
 | [Reports](docs/guides/reports.md) | Executive and technical reports, monthly reports, PDF and CSV |
 | [Pen-test engagements](docs/guides/engagements.md) | Create, approve, run and report a deeper test |
-| [On-premises agents](docs/guides/agents.md) | Scan inside a client's network; Active Directory checks |
+| [Changes](docs/guides/changes.md) | The change log: new admins, ports and email records |
+| [Prospect scans](docs/guides/prospect-scans.md) | A quick public check of a prospect's domain, with a one-page report |
+| [On-premises agents](docs/guides/agents.md) | Scan inside a client's network; Active Directory checks; network devices over SNMP |
 | [Agent in Docker](docs/guides/docker-agent.md) / [on Proxmox](docs/guides/proxmox-agent.md) | Run the agent as a container or in an LXC |
 | [Integrations](docs/guides/integrations.md) | ITFlow, MSP Align, NinjaOne, breach monitoring, API |
 | [Alerts](docs/guides/alerts.md) | Email, Teams/Slack, notifications, fix reminders |
@@ -118,6 +134,16 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 [docs/README.md](docs/README.md#reference). The same help is built into the app (**Help** in the menu).
 
 ## What's new
+
+### 1.73.1 (2026-11-29): Overview layout fix, demo data and screenshots
+
+- **Fixed:** on a client's Overview, the "Devices by operating system" panel (1.73.0) was squeezed into a narrow
+  column. It now spans the full width.
+- **The demo data shows the newer features:** a firewall and a core switch read over SNMP (model, firmware, uptime and
+  the SNMPv2c and long-uptime findings), a Mac and a Linux desktop with how each was recognized, and a change log
+  with risky and expected changes. Still made-up data only, never scanned or matched against the feeds.
+- **Refreshed screenshots** in the README and guides, including new ones for network devices, the Devices list,
+  Changes and prospect scans.
 
 ### 1.73.0 (2026-11-29): Mac and Linux coverage
 
@@ -149,22 +175,6 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 - Only exact versions are matched: when a version can't be read in full, or the firmware has no reliable product ID in
   the feeds (UniFi, classic Cisco IOS, Cisco ASA and NX-OS), it is shown but not matched, and the device page says so.
   A read that doesn't include the firmware keeps the last one, and an upgrade clears the old version's matches at once.
-
-### 1.71.0 (2026-11-29): Network devices over SNMP
-
-- **See your firewalls, switches and access points.** On a client's Agents page, each site now has **Network devices
-  (SNMP)**. Enter read-only SNMP credentials (SNMPv3 recommended, SNMPv2c supported) and the addresses of your
-  network devices, and during each full scan the agent reads each one's **brand, model, firmware and uptime**, shown
-  on the device's page. The credentials only ever go to the addresses you list.
-- **Fortinet, SonicWall, Ubiquiti UniFi and Cisco/Meraki** are recognized, with the FortiOS, SonicOS, UniFi and Cisco
-  IOS/IOS XE firmware version. Other devices show what they report about themselves.
-- **New checks:** a device still using **SNMPv2c** (its community string travels in clear text), and one **not restarted
-  for over a year** (a sign firmware updates aren't being installed). Telnet and plain-HTTP logins were already
-  flagged.
-- **Credentials stay sealed.** As with the Active Directory password, your browser seals the SNMP passwords for the
-  site's agent before anything is sent; Sentinel only relays them and can't read them. The agent sends one read-only
-  request per device and never changes anything.
-- Known vulnerabilities and end-of-life for the firmware follow in the next release.
 
 Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).
 

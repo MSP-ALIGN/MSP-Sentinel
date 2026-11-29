@@ -409,6 +409,15 @@ return [
     ],
     'releases' => [
         [
+            'version' => '1.73.1',
+            'date' => '2026-11-29',
+            'items' => [
+                'Fixed: the Devices by operating system panel on a client\'s Overview spans the full width again.',
+                'The demo data now shows a firewall and a switch read over SNMP, a Mac, a Linux desktop and a change log.',
+                'Refreshed screenshots in the README and guides.',
+            ],
+        ],
+        [
             'version' => '1.73.0',
             'date' => '2026-11-29',
             'items' => [

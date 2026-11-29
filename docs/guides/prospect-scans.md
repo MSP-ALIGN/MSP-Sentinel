@@ -9,6 +9,8 @@ you a one-page branded report to send them. It is a sales tool: quick, safe, and
 2. Type the **company name** and **their domain** (a pasted web address works too; `www.` is dropped).
 3. **Scan now.** It takes up to a minute, then the result opens.
 
+![The result of a prospect scan: the grade and what was found for email, the website and the public footprint](../images/prospect.webp)
+
 You need the **Run prospect scans** permission: admins have it, and you can add it to any role under **Users →
 Roles**. Each person can run 20 scans an hour (deleting scans doesn't reset that), one at a time, and at most three
 scans run at once on your Sentinel. International domain names are converted automatically.
@@ -46,6 +48,8 @@ unknown domain), there is **no grade** rather than an A for knowing nothing. A s
 DMARC policy, as mail servers do.
 
 ## The report
+
+<p align="center"><img src="../images/prospect-report.webp" alt="A one-page external security snapshot for a made-up prospect: grade F and the top issues" width="560"></p>
 
 **Open the one-page report** and print it or save it as PDF from the browser. It carries your report branding (Administration →
 Settings → Branding): your logo, the grade, the top five issues in plain language, what is already fine, and your

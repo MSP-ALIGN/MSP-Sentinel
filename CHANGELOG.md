@@ -2,6 +2,16 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.73.1 (2026-11-29): Overview layout fix, demo data and screenshots
+
+- **Fixed:** on a client's Overview, the "Devices by operating system" panel (1.73.0) was squeezed into a narrow
+  column. It now spans the full width.
+- **The demo data shows the newer features:** a firewall and a core switch read over SNMP (model, firmware, uptime and
+  the SNMPv2c and long-uptime findings), a Mac and a Linux desktop with how each was recognized, and a change log
+  with risky and expected changes. Still made-up data only, never scanned or matched against the feeds.
+- **Refreshed screenshots** in the README and guides, including new ones for network devices, the Devices list,
+  Changes and prospect scans.
+
 ### 1.73.0 (2026-11-29): Mac and Linux coverage
 
 - **Macs and Linux desktops are recognized**, from what the on-premises agent can safely see: the network card's maker

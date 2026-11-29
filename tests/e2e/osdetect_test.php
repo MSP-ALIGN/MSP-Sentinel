@@ -97,6 +97,7 @@ return [
         Assert::contains('a Dell Inc. network card', $admin->get('/clients/' . $cid . '/devices')->body, 'the reason in the list');
         $ov = $admin->get('/clients/' . $cid)->body;
         Assert::contains('Devices by operating system', $ov);
+        Assert::contains('class="hud hud-os"', $ov, 'the full-width panel (1.73.1)');
         Assert::notContains(' style="', $ov, 'no inline styles');
         $snap = App::reportBuilder()->build(App::clients()->find($cid), 'technical', gmdate('Y-m-d', time() - 30 * 86400), gmdate('Y-m-d'), 'admin');
         $fam = $snap['os_families'];

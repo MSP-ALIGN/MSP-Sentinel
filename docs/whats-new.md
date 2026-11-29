@@ -2,6 +2,22 @@
 
 Earlier releases of MSP Sentinel, newest first. The latest ones are under [What's new](../README.md#whats-new) in the README, and every change is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.71.0 (2026-11-29): Network devices over SNMP
+
+- **See your firewalls, switches and access points.** On a client's Agents page, each site now has **Network devices
+  (SNMP)**. Enter read-only SNMP credentials (SNMPv3 recommended, SNMPv2c supported) and the addresses of your
+  network devices, and during each full scan the agent reads each one's **brand, model, firmware and uptime**, shown
+  on the device's page. The credentials only ever go to the addresses you list.
+- **Fortinet, SonicWall, Ubiquiti UniFi and Cisco/Meraki** are recognized, with the FortiOS, SonicOS, UniFi and Cisco
+  IOS/IOS XE firmware version. Other devices show what they report about themselves.
+- **New checks:** a device still using **SNMPv2c** (its community string travels in clear text), and one **not restarted
+  for over a year** (a sign firmware updates aren't being installed). Telnet and plain-HTTP logins were already
+  flagged.
+- **Credentials stay sealed.** As with the Active Directory password, your browser seals the SNMP passwords for the
+  site's agent before anything is sent; Sentinel only relays them and can't read them. The agent sends one read-only
+  request per device and never changes anything.
+- Known vulnerabilities and end-of-life for the firmware follow in the next release.
+
 ### 1.70.0 (2026-11-29): Configuration change tracking
 
 - **See what changed, not only what's wrong.** Sentinel compares each look with the last one and lists every change
