@@ -48,7 +48,8 @@ return [
                 continue; // no ID in the path
             }
             $o = $route['opts'];
-            $global = preg_match('~^#\^/(users|admin)/~', $source) === 1; // users, roles, API tokens: Administration
+            // Users, roles, API tokens (Administration), and prospect scans (1.69: not clients, no client data).
+            $global = preg_match('~^#\^/(users|admin|prospects)/~', $source) === 1;
             if (!($o['client_path'] ?? false) && ($o['client'] ?? null) === null && !$global) {
                 $missing[] = $route['method'] . ' ' . $source;
             }

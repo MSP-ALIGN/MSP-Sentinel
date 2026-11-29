@@ -14,7 +14,7 @@ Three roles are built in and can't be changed:
 |---|---|
 | **Viewer** | See everything. Changes nothing. |
 | **Technician** | Also run scans and discovery, triage, assign and verify findings, see breached addresses, create reports, run engagements, pause scanning. |
-| **Admin** | Every permission: users and roles, clients and authorizations, settings, integrations, the API, agents, approving engagements, the System page, resuming scanning. |
+| **Admin** | Every permission: users and roles, clients and authorizations, settings, integrations, the API, agents, approving engagements, prospect scans, the System page, resuming scanning. |
 
 ### Make your own role
 
