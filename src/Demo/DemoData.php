@@ -352,7 +352,10 @@ final class DemoData
      * 1.70-1.73 showcase on the agent site: two network devices as if read over SNMP (model, firmware, uptime), a Mac
      * and a Linux desktop as the network fingerprints would name them, and a short change log. Written directly: the
      * demo agent never runs, the maker registry may not be downloaded yet, and the change tracker would alert. The
-     * firmware rows have no CPE, so they are never matched against the feeds (the demo stays as loaded).
+     * firmware rows have no CPE, so they are never matched against the vulnerability feeds. The end-of-life rule reads
+     * the firmware from the SNMP data, so once the end-of-life feed has run, FortiOS 7.0 and IOS XE 17.3 gain a
+     * vendor-support finding on the next daily refresh; the SNMPv2c finding closes 30 days after loading, like a real
+     * device that stopped answering. Nothing is contacted and nothing alerts (demo clients never alert).
      */
     private function newerFeatures(int $clientId, int $siteId): void
     {
@@ -363,7 +366,7 @@ final class DemoData
         };
         $snmp = [
             '10.20.0.1' => [['descr' => 'FortiGate-60F', 'object_id' => '1.3.6.1.4.1.12356.101.1.1', 'fortinet_version' => 'v7.0.12,build0523',
-                'name' => 'FW-01', 'uptime' => '3110400000'], '2c'],                        // 360 days up, SNMPv2c
+                'name' => 'FW-01', 'uptime' => '3456000000'], '2c'],                        // 400 days up, SNMPv2c
             '10.20.0.2' => [['descr' => 'Cisco IOS Software [Amsterdam], Catalyst L3 Switch Software (CAT9K_IOSXE), Version 17.3.4, RELEASE SOFTWARE (fc3)',
                 'object_id' => '1.3.6.1.4.1.9.1.2494', 'name' => 'SW-CORE', 'engine_time' => '5184000'], '3'], // 60 days up, SNMPv3
         ];
@@ -387,11 +390,11 @@ final class DemoData
         $ins = $this->db->prepare('INSERT INTO changes (client_id, kind, subject, change_type, item, before_text, after_text, risky, created_at, expected_at, expected_by, expected_note)
                                    VALUES (:c, :k, :s, :t, :i, :b, :a, :r, UTC_TIMESTAMP() - INTERVAL :ago HOUR, :ex, :by, :note)');
         foreach ([
-            ['domain_admins', 'site:' . $siteId, 'added', 'svc.backup', '', 'svc.backup', 1, 5, false],
+            ['domain_admins', 'ad:corp.riverside.example', 'added', 'svc.backup', '', 'svc.backup', 1, 5, false],
             ['ports', '203.0.113.12', 'added', '3389', '', '3389/tcp ms-wbt-server Microsoft Terminal Services', 1, 30, false],
             ['email', 'riverside.example', 'changed', 'SPF record', 'v=spf1 include:mail.example ~all', 'v=spf1 include:mail.example +all', 1, 54, false],
             ['ports', '203.0.113.10', 'removed', '80', '80/tcp http', '', 0, 80, false],
-            ['domain_admins', 'site:' . $siteId, 'added', 'it.contractor', '', 'it.contractor', 1, 200, true],
+            ['domain_admins', 'ad:corp.riverside.example', 'added', 'it.contractor', '', 'it.contractor', 1, 200, true],
         ] as [$kind, $subject, $type, $item, $before, $after, $risky, $ago, $expected]) {
             $ins->execute(['c' => $clientId, 'k' => $kind, 's' => $subject, 't' => $type, 'i' => $item, 'b' => $before, 'a' => $after, 'r' => $risky, 'ago' => $ago,
                 'ex' => $expected ? gmdate('Y-m-d H:i:s', time() - 190 * 3600) : null, 'by' => $expected ? $this->userId : null,
@@ -627,11 +630,11 @@ final class DemoData
                     ['ip' => '10.20.0.1', 'mac' => '02:00:5e:10:00:01', 'hostname' => 'FW-01', 'scanned' => true, 'ports' => [
                         ['port' => 443, 'service' => 'https', 'web' => ['ok' => true, 'status' => 200, 'title' => 'Firewall login', 'scheme' => 'https', 'login_over_http' => false]],
                     ]],
-                    ['ip' => '10.20.0.150', 'mac' => '02:00:5e:10:00:96', 'hostname' => 'RIV-MAC-01', 'scanned' => true, 'ports' => [
+                    ['ip' => '10.20.0.150', 'mac' => 'f0:18:98:10:00:96', 'hostname' => 'RIV-MAC-01', 'scanned' => true, 'ports' => [
                         ['port' => 5900, 'service' => 'vnc', 'product' => 'Apple remote desktop vnc'],
                     ]],
-                    ['ip' => '10.20.0.151', 'mac' => '02:00:5e:10:00:97', 'hostname' => 'riv-dev-ubu', 'scanned' => true, 'ports' => [
-                        ['port' => 22, 'service' => 'ssh', 'product' => 'OpenSSH', 'version' => '8.9p1', 'extra_info' => 'Ubuntu 3ubuntu0.10'],
+                    ['ip' => '10.20.0.151', 'mac' => 'd4:81:d7:10:00:97', 'hostname' => 'riv-dev-ubu', 'scanned' => true, 'ports' => [
+                        ['port' => 22, 'service' => 'ssh', 'product' => 'OpenSSH', 'version' => '8.9p1', 'extra' => 'Ubuntu 3ubuntu0.10'],
                     ]],
                 ]],
                 'inventory' => [

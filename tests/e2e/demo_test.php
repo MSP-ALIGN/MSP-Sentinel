@@ -84,8 +84,8 @@ return [
         Assert::contains('FortiGate-60F', $admin->get('/clients/' . $riverside . '/devices/' . $fw)->body);
         Assert::contains('svc.backup', $admin->get('/clients/' . $riverside . '/changes')->body);
         $os = $admin->get('/clients/' . $riverside)->body;
-        Assert::contains('macOS', $os);
-        Assert::contains('Linux', $os);
+        Assert::true(preg_match('~id="h-c-os".*?>macOS</a>.*?</section>~s', $os) === 1 && preg_match('~id="h-c-os".*?>Linux</a>.*?</section>~s', $os) === 1, 'macOS and Linux in the operating-system counts');
+        Assert::same(1, (int) $ctx->db->query("SELECT COUNT(*) FROM findings WHERE client_id = {$riverside} AND title LIKE 'Not restarted for over a year%'")->fetchColumn(), 'long uptime on the firewall');
         Assert::same($otherClients, (int) $ctx->db->query('SELECT COUNT(*) FROM clients WHERE is_demo = 0')->fetchColumn(), 'other clients untouched');
         // Loading twice does nothing.
         $admin->submit('/admin/system', '/admin/system/demo', ['action' => 'load']);
