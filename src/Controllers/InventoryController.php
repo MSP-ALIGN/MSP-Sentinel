@@ -196,6 +196,16 @@ final class InventoryController extends Controller
             $checks = array_replace($checks, json_decode((string) ($m['checks'] ?? ''), true) ?: []);
         }
         $ruleDevice = $device;
+        // 1.71 review: an agent device merged into this one keeps what it reported over SNMP visible here.
+        if (($device['snmp'] ?? null) === null) {
+            foreach ($merged as $m) {
+                if (($m['snmp'] ?? null) !== null) {
+                    $device['snmp'] = $ruleDevice['snmp'] = $m['snmp'];
+                    $device['snmp_seen_at'] = $ruleDevice['snmp_seen_at'] = $m['snmp_seen_at'];
+                    break;
+                }
+            }
+        }
         if ($checks !== []) {
             $ruleDevice['checks'] = (string) json_encode(array_replace($checks, json_decode((string) ($device['checks'] ?? ''), true) ?: []));
         }
@@ -211,9 +221,14 @@ final class InventoryController extends Controller
             }
             usort($candidates, static fn (array $a, array $b): int => [$b['same_ip'], $a['name']] <=> [$a['same_ip'], $b['name']]);
         }
+        // 1.72: vendor support of the firmware the device reported (looked up here, not in the template).
+        $snmpForPage = json_decode((string) ($device['snmp'] ?? ''), true);
+        $fwForPage = is_array($snmpForPage) ? \Sentinel\Agent\NetworkDevices::firmware($snmpForPage) : null;
+        $firmwareSupport = ['fw' => $fwForPage, 'life' => $fwForPage !== null && $fwForPage['eol'] !== '' ? App::eolFeed()->lookup($fwForPage['eol'], $fwForPage['version']) : null];
         return $this->page('inventory/device', (string) ($device['name'] !== '' ? $device['name'] : $device['source_id']), [
+            'firmwareSupport' => $firmwareSupport,
             'client' => $client, 'device' => $device, 'deviceFindings' => $stmt->fetchAll(), 'ports' => $ports, 'merged' => $merged, 'mergeCandidates' => $candidates,
-            'issues' => array_merge(\Sentinel\Inventory\DeviceRules::issues($device, $device['patches']), \Sentinel\Agent\ProtocolRules::issues($ruleDevice, $ports)),
+            'issues' => array_merge(\Sentinel\Inventory\DeviceRules::issues($device, $device['patches']), \Sentinel\Agent\ProtocolRules::issues($ruleDevice, $ports, App::eolFeed())),
         ]);
     }
 

@@ -104,7 +104,8 @@ $chip = static function (string $sev, string $text): string {
                         <?php if (($d['unmanaged'] ?? '') !== ''): ?> · <span class="badge text-bg-warning"><i class="bi bi-question-diamond me-1" aria-hidden="true"></i><?= e(__('Unmanaged')) ?></span><?php endif; ?>
                         <?php if (($d['rmm_exempt_at'] ?? null) !== null): ?> · <span class="badge text-bg-secondary" title="<?= e((string) $d['rmm_exempt_note']) ?>"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i><?= e(__('Not in RMM by design')) ?></span><?php if ($show === 'exempt'): ?><div class="small"><?= e((string) $d['rmm_exempt_note']) ?></div><?php endif; ?><?php endif; ?>
                         <?php if ((int) ($d['merged_count'] ?? 0) > 0): ?> · <span class="badge text-bg-secondary"><?= e(__('also found by agent')) ?></span><?php endif; ?></div></td>
-                <td><?= e($d['os_name'] ?: '?') ?><?php if ($d['os_build'] !== ''): ?> <span class="text-body-secondary font-monospace"><?= e($d['os_build']) ?></span><?php endif; ?></td>
+                <td><?= e($d['os_name'] ?: '?') ?><?php if ($d['os_build'] !== ''): ?> <span class="text-body-secondary font-monospace"><?= e($d['os_build']) ?></span><?php endif; ?>
+                    <?php if (($d['os_reason'] ?? '') !== ''): ?><div class="small text-body-secondary"><?= e($d['os_reason']) ?></div><?php endif; ?></td>
                 <?php $open = (int) $d['open_fail'] + (int) $d['open_warn']; ?>
                 <td><?php if ($issues === [] && $open === 0): ?><?= $chip('ok', __('No findings')) ?><?php endif; ?>
                     <?php foreach ($issues as $i): ?><?= $chip($i['severity'], $i['text']) ?><?php endforeach; ?>

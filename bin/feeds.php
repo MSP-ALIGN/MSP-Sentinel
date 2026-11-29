@@ -77,6 +77,28 @@ try {
     $sm = App::vulnMatcher()->matchSoftware(App::inventory(), null, 0);
     fwrite(STDOUT, "Installed software: {$sm['products']} products, {$sm['matches']} matches, {$sm['pending']} waiting for data\n");
     try {
+        $eol = App::eolFeed();
+        fwrite(STDOUT, 'End-of-life: ' . $eol->refresh() . " firmware release lines\n"); // 1.72
+        if ($eol->lastErrors !== []) {
+            // Some products failed (the others were refreshed): alert and retry like any failed feed.
+            $alerts->feedFailed('eol', implode('; ', $eol->lastErrors));
+            $exit = 1;
+        }
+    } catch (\RuntimeException $ex) {
+        fwrite(STDOUT, 'End-of-life failed: ' . $ex->getMessage() . "\n");
+        $alerts->feedFailed('eol', $ex->getMessage());
+        $exit = 1;
+    }
+    try {
+        // 1.73: network-card makers (IEEE registry), monthly: one clue for telling Macs and PCs from appliances.
+        $oui = App::macVendors()->refreshIfDue();
+        fwrite(STDOUT, $oui === null ? "Network-card makers: up to date\n" : 'Network-card makers: ' . $oui . " prefixes\n");
+    } catch (\RuntimeException $ex) {
+        // Not a failed run (the rest is up to date; this list only matters monthly): retried a day later (MacVendors).
+        fwrite(STDOUT, 'Network-card makers failed: ' . $ex->getMessage() . "\n");
+        $alerts->feedFailed('oui', $ex->getMessage());
+    }
+    try {
         fwrite(STDOUT, 'EPSS: ' . $updater->refreshEpss() . " scores\n");
     } catch (\RuntimeException $ex) {
         fwrite(STDOUT, 'EPSS failed: ' . $ex->getMessage() . "\n");

@@ -172,9 +172,43 @@ These cost little in v1.0 and avoid redesigning later:
    changing the job format.
 5. **A global and per-client kill switch** exists from v1.0. It pauses all scanning straight away.
 
+## Next up (agreed 2026-11-29, details agreed before each is built)
+
+From a comparison with similar MSP security tools. Each is designed with the owner first, as usual.
+
+1. **Prospect scan (sales tool), done in 1.69.0** ([guide](guides/prospect-scans.md)). A quick external scan of a domain that isn't a client yet, with a one-page branded
+   report to open a conversation. Safe, public checks only (DNS and email records, public certificate logs, one visit
+   to the home page), never port scans or anything that needs an authorization. Breach exposure was left out: the
+   breach service only covers domains verified in the MSP's own account. Kept apart from clients (no findings,
+   tickets or alerts) and deleted after 90 days.
+2. **Configuration change tracking, done in 1.70.0** ([guide](guides/changes.md)) for exposed ports, email records
+   and Domain Admins. Alerts when something security-relevant changes rather than only when it is
+   wrong: a new admin account in Active Directory or a new local admin on a device, a new port or service exposed,
+   a protection turned off in the RMM data, a DNS or email security record changed. Each change is a finding or an
+   event with before and after, and can be marked expected.
+3. **Firewall and network device checks, first part done in 1.71.0** (SNMP reads of model, firmware and uptime;
+   SNMPv2c and uptime checks; [guide](guides/agents.md#read-network-devices-over-snmp)); firmware vulnerabilities and
+   end-of-life done in 1.72.0 (end-of-life data covers FortiOS and Cisco IOS XE only). Firewalls, switches and access points found on the network: firmware age
+   and known vulnerabilities, end-of-life hardware, admin pages or SSH reachable from the internet or guest networks,
+   default community strings. Read-only, through SNMP (v3 preferred) or the vendor's API with read-only credentials
+   relayed through the agent like the Active Directory ones.
+4. **Mac and Linux coverage, done in 1.73.0.** Better identification of macOS and Linux computers from the agent's network checks
+   and the RMM data, so unmanaged-computer findings and the inventory cover more than Windows, without flagging
+   appliances (NAS boxes, phone systems, printers) as computers.
+
+## Covered by MSP Align, so not planned here
+
+Microsoft 365 security checks, compliance framework mapping (CIS, NIST CSF, HIPAA, CMMC), the cyber insurance
+readiness report, backup and EDR coverage checks, and the client portal. Sentinel's findings reach Align through the
+API and outbound events.
+
+## On hold
+
+- More PSAs and RMMs (ConnectWise, Autotask, HaloPSA, Datto RMM, N-able): the adapter layers for them exist
+  (`src/Psa`, the RMM source registry); held until there is a need.
+
 ## Parked ideas (not planned yet)
 
-- Client portal: read-only logins for client contacts to see their own reports
 - SIEM / syslog (CEF) export of findings
 - Multi-MSP hosting (multi-tenancy). Deliberately left out: each MSP self-hosts.
 

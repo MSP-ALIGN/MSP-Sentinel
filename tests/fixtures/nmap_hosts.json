@@ -463,5 +463,32 @@
       }
     ],
     "hostscripts": []
+  },
+  "10.93.0.50": {
+    "open": [
+      {
+        "port": 22,
+        "name": "ssh",
+        "product": "Example SSH"
+      }
+    ]
+  },
+  "10.93.0.51": {
+    "open": [
+      {
+        "port": 22,
+        "name": "ssh",
+        "product": "Example SSH"
+      }
+    ]
+  },
+  "10.93.0.52": {
+    "open": [
+      {
+        "port": 22,
+        "name": "ssh",
+        "product": "Example SSH"
+      }
+    ]
   }
 }

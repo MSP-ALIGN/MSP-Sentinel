@@ -231,7 +231,7 @@ code, kbd, pre, .font-monospace { font-family: var(--st-mono); }
 .client-console .hud-kpis { grid-column: span 4; }
 .client-console .hud-trend { grid-column: span 5; }
 .client-console .hud-surface { grid-column: span 5; }
-.client-console .hud-score { grid-column: span 12; }
+.client-console .hud-score, .client-console .hud-os { grid-column: span 12; }
 /* Risk score history (1.62): level bands behind a 0-100 line; estimated days dashed. */
 .score-history { display: block; width: 100%; height: auto; max-height: 230px; margin-top: .5rem; }
 .score-history .sh-band-good { fill: color-mix(in srgb, var(--st-ok) 9%, transparent); }
@@ -472,3 +472,8 @@ a.kpi:hover { background: rgba(var(--st-ember-rgb), .07); }
 .integration-icon { display: inline-flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; border-radius: .5rem;
   background: color-mix(in srgb, var(--bs-primary) 16%, transparent); color: var(--bs-primary); font-size: 1.1rem; }
 @media (prefers-reduced-motion: reduce) { .integration-card { transition: none; } .integration-card:hover { transform: none; } }
+
+/* Configuration changes (1.70) */
+.change-list .change-diff code { white-space: pre-wrap; word-break: break-word; }
+.change-list .change-expected { min-width: 18rem; }
+@media (max-width: 575.98px) { .change-list .change-expected { min-width: 100%; } }

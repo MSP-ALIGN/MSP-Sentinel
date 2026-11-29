@@ -147,6 +147,17 @@ if ($exec && $sh !== null && $score !== null): ?>
 <?php endforeach; ?>
 <?php endforeach; ?>
 
+<?php $fams = $r['os_families'] ?? []; // reports made before 1.73 have none
+if (!$exec && $fams !== []): ?>
+<h2 class="sec"><?= e(__('Devices by operating system')) ?></h2>
+<table class="data">
+    <thead><tr><th><?= e(__('Operating system')) ?></th><th><?= e(__('Devices')) ?></th></tr></thead>
+    <tbody>
+    <?php foreach ($fams as $fam => $n): ?><tr><td><?= e(__((string) $fam)) ?></td><td><?= (int) $n ?></td></tr><?php endforeach; ?>
+    </tbody>
+</table>
+<?php endif; ?>
+
 <?php $um = $r['unmanaged'] ?? []; // reports made before 1.65 have none
 if ($um !== []): ?>
 <h2 class="sec"><?= e(__('Unmanaged computers')) ?></h2>

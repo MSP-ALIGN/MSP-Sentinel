@@ -168,9 +168,12 @@ switch ($command) {
         // read or created only turns those off: scans go on.
         $key = null;
         $credentials = null;
+        $snmpCredentials = null;
         try {
             $key = new AgentKey($stateDir . '/agent-key.pem');
             $credentials = new Credentials($stateDir . '/directory-credential.json', $key, (string) $c['server_public_key'], (int) $c['agent_id'], (int) $c['site_id'], (int) $c['client_id']);
+            // 1.71: the SNMP credentials, in their own file and bound to their own purpose.
+            $snmpCredentials = new Credentials($stateDir . '/snmp-credential.json', $key, (string) $c['server_public_key'], (int) $c['agent_id'], (int) $c['site_id'], (int) $c['client_id'], 'snmp');
         } catch (\Throwable $ex) {
             $say('The agent key is unusable (' . mb_substr($ex->getMessage(), 0, 200) . '): Active Directory checks are off until it is fixed (delete the file to create a new one, then set the password again).');
         }
@@ -206,7 +209,8 @@ switch ($command) {
             // Vendor default passwords (signed engagement test only): 5 seconds between attempts (test suite: shorter).
             new \Sentinel\Scanning\DefaultCredentials($connector, $testMode && ($c['testing']['allow_documentation_ranges'] ?? false) === true
                 && is_numeric($c['testing']['creds_spacing'] ?? null) ? (float) $c['testing']['creds_spacing'] : 5.0),
-            new \Sentinel\Scanning\SmbShares($connector));
+            new \Sentinel\Scanning\SmbShares($connector),
+            $snmpCredentials, new \Sentinel\Snmp\SnmpClient($connector));
         $say('Agent #' . $c['agent_id'] . ' started (version ' . Runner::version() . ').');
         do {
             try {

@@ -200,6 +200,39 @@ final class App
         return new ScopeService(self::authorisations(), self::settings(), self::clients());
     }
 
+    /** Configuration change tracking (1.70): compares what is seen now with last time; risky changes alert. */
+    public static function changes(): \Sentinel\Changes\ChangeTracker
+    {
+        return new \Sentinel\Changes\ChangeTracker(self::db(), self::alerts());
+    }
+
+    /** The change log (1.70). */
+    public static function changeLog(): \Sentinel\Changes\ChangeRepository
+    {
+        return new \Sentinel\Changes\ChangeRepository(self::db());
+    }
+
+    /** Stored prospect scans (1.69). */
+    public static function prospects(): \Sentinel\Prospects\ProspectRepository
+    {
+        return new \Sentinel\Prospects\ProspectRepository(self::db());
+    }
+
+    /** The prospect scanner (1.69): DNS, public certificate logs and one visit to the website (test suite: local mocks only). */
+    public static function prospectScanner(): \Sentinel\Prospects\ProspectScanner
+    {
+        $config = self::config();
+        $connector = Connector::fromConfig($config);
+        $caFile = (string) $config->get('tls.ca_file', '');
+        try {
+            $dns = DnsClient::fromConfig($config);
+        } catch (\Sentinel\Discovery\DnsException) {
+            $dns = null; // no resolver: the scan says so instead of failing
+        }
+        return new \Sentinel\Prospects\ProspectScanner($dns, CrtShClient::fromConfig($config),
+            new TlsChecker($connector, $caFile === '' ? null : $caFile, 5.0), new HttpProbe($connector, 8), self::scopeParser());
+    }
+
     /**
      * Scope entry parser. Documentation ranges and example domains are only
      * accepted when the config sets testing.allow_documentation_ranges (test suite only).
@@ -263,6 +296,19 @@ final class App
     public static function vulns(): VulnRepository
     {
         return new VulnRepository(self::db());
+    }
+
+    /** Network-card makers (1.73): the IEEE registry, or the test suite's mock (oui.url). */
+    public static function macVendors(): \Sentinel\Inventory\MacVendors
+    {
+        $min = self::webhookTestMode() ? (int) self::config()->get('testing.oui_min_rows', \Sentinel\Inventory\MacVendors::MIN_ROWS) : \Sentinel\Inventory\MacVendors::MIN_ROWS;
+        return new \Sentinel\Inventory\MacVendors(self::db(), new \Sentinel\Vulns\FeedHttp(120), (string) self::config()->get('oui.url', 'https://standards-oui.ieee.org/oui/oui.csv'), self::vulns(), $min);
+    }
+
+    /** Firmware end-of-life data (1.72): endoflife.date, or the test suite's mock (eol.base_url). */
+    public static function eolFeed(): \Sentinel\Vulns\EolFeed
+    {
+        return new \Sentinel\Vulns\EolFeed(self::db(), new \Sentinel\Vulns\FeedHttp(30), (string) self::config()->get('eol.base_url', 'https://endoflife.date'), self::vulns());
     }
 
     /** Threat feed updater (NVD, KEV, EPSS), wired from config. */
@@ -424,7 +470,7 @@ final class App
     /** Builds findings from the current scan data. */
     public static function findingsEngine(): FindingsEngine
     {
-        return new FindingsEngine(self::db(), self::endpoints(), self::vulns(), new \Sentinel\Web\WebsiteRepository(self::db()), self::fixWorkflow(), self::inventory());
+        return new FindingsEngine(self::db(), self::endpoints(), self::vulns(), new \Sentinel\Web\WebsiteRepository(self::db()), self::fixWorkflow(), self::inventory(), self::eolFeed());
     }
 
     /**
@@ -606,6 +652,12 @@ final class App
     public static function engagements(): \Sentinel\Engagements\EngagementRepository
     {
         return new \Sentinel\Engagements\EngagementRepository(self::db());
+    }
+
+    /** SNMP settings per site (1.71). */
+    public static function snmpSettings(): \Sentinel\Agent\SnmpRepository
+    {
+        return new \Sentinel\Agent\SnmpRepository(self::db());
     }
 
     /** Active Directory settings per site and the sealed password relay to agents. */

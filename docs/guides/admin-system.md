@@ -68,7 +68,8 @@ How a restore stays safe:
 ## Try it with demo data
 
 1. Under **Administration → System → Demo data**, load four made-up clients with findings in every state, an agent
-   site, devices, scan history and reports.
+   site, devices (including a firewall and a switch read over SNMP, a Mac and a Linux desktop), a change log, scan
+   history and reports.
 2. Remove them again with the same card. Removing deletes only demo clients and what belongs to them.
 
 Demo clients use `*.example` names and documentation addresses, show a **Demo** badge, and are never scanned and

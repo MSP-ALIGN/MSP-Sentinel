@@ -75,6 +75,17 @@ return [
         Assert::true($merged >= 1, 'at least one merged device');
         Assert::same(0, (int) $ctx->db->query("SELECT COUNT(*) FROM devices WHERE client_id = {$riverside} AND source <> 'agent' AND device_class = 'other' AND os_name LIKE 'Windows 11%'")->fetchColumn(), 'Windows 11 laptops are workstations');
         Assert::same(2, (int) $ctx->db->query("SELECT COUNT(*) FROM reports WHERE client_id = {$riverside}")->fetchColumn(), 'two reports');
+        // 1.70-1.73 showcase: network devices with firmware (never matched: no CPE), a Mac, a Linux desktop, a change log.
+        Assert::same(2, (int) $ctx->db->query("SELECT COUNT(*) FROM devices WHERE client_id = {$riverside} AND snmp IS NOT NULL")->fetchColumn(), 'two SNMP devices');
+        Assert::same(['FortiOS 7.0.12', 'Cisco IOS XE 17.3.4'], array_map(static fn (array $r): string => $r['product'] . ' ' . $r['version'],
+            $ctx->db->query("SELECT s.product, s.version FROM device_software s JOIN devices d ON d.id = s.device_id WHERE d.client_id = {$riverside} AND s.name_hash = '" . \Sentinel\Inventory\InventoryRepository::FIRMWARE_HASH . "' AND s.cpe = '' AND s.match_pending = 0 ORDER BY d.ip_addresses")->fetchAll()), 'firmware, never matched');
+        Assert::same(5, (int) $ctx->db->query("SELECT COUNT(*) FROM changes WHERE client_id = {$riverside}")->fetchColumn(), 'change log');
+        $fw = (int) $ctx->db->query("SELECT id FROM devices WHERE client_id = {$riverside} AND name = 'FW-01'")->fetchColumn();
+        Assert::contains('FortiGate-60F', $admin->get('/clients/' . $riverside . '/devices/' . $fw)->body);
+        Assert::contains('svc.backup', $admin->get('/clients/' . $riverside . '/changes')->body);
+        $os = $admin->get('/clients/' . $riverside)->body;
+        Assert::true(preg_match('~id="h-c-os".*?>macOS</a>.*?</section>~s', $os) === 1 && preg_match('~id="h-c-os".*?>Linux</a>.*?</section>~s', $os) === 1, 'macOS and Linux in the operating-system counts');
+        Assert::same(1, (int) $ctx->db->query("SELECT COUNT(*) FROM findings WHERE client_id = {$riverside} AND title LIKE 'Not restarted for over a year%'")->fetchColumn(), 'long uptime on the firewall');
         Assert::same($otherClients, (int) $ctx->db->query('SELECT COUNT(*) FROM clients WHERE is_demo = 0')->fetchColumn(), 'other clients untouched');
         // Loading twice does nothing.
         $admin->submit('/admin/system', '/admin/system/demo', ['action' => 'load']);

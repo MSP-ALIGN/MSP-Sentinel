@@ -187,6 +187,9 @@ try {
         '203.0.113.190:443' => ['modern', $certs['good'], __DIR__ . '/fixtures/sites/bad-https.json'],
         '203.0.113.191:80' => ['plain', '-', __DIR__ . '/fixtures/sites/good-http.json'],
         '203.0.113.191:443' => ['modern', $certs['good'], __DIR__ . '/fixtures/sites/good-https.json'],
+        // Prospect scans (1.69): a well configured prospect website (190 serves the badly configured one).
+        '203.0.113.192:80' => ['plain', '-', __DIR__ . '/fixtures/sites/good-http.json'],
+        '203.0.113.192:443' => ['modern', $certs['prospect'], __DIR__ . '/fixtures/sites/good-https.json'],
         // Internal devices for the on-premises agent tests (reached only through these redirects; nothing real is contacted).
         '10.90.0.10:443' => ['legacy', $certs['weak'], $page('nas', '<html><head><title>Example NAS Login</title></head><body><form><input type="password"></form></body></html>')],
         '10.90.0.20:80' => ['plain', '-', $page('printer', '<html><head><title>Example Printer Status</title></head><body>Toner OK</body></html>')],
@@ -209,6 +212,14 @@ try {
         $p = $freePort();
         $mocks[] = proc_open(array_merge([PHP_BINARY, __DIR__ . '/mocks/proto_server.php', (string) $p], $protoArgs),
             [0 => ['file', '/dev/null', 'r'], 1 => ['file', $outDir . '/mock-proto.log', 'a'], 2 => ['file', $outDir . '/mock-proto.log', 'a']], $pipes);
+        $redirects[$target] = $p;
+    }
+    // Mock network devices over SNMP (1.71, 10.93.0.x): a FortiGate and a SonicWall answering one SNMPv3 user (SHA/AES),
+    // a UniFi switch answering only an SNMPv2c community, and a Cisco switch with SHA-256 and no privacy.
+    foreach (['10.93.0.50:161' => 'fortigate', '10.93.0.51:161' => 'sonicwall', '10.93.0.52:161' => 'unifi', '10.93.0.53:161' => 'cisco'] as $target => $deviceFile) {
+        $p = $freePort();
+        $mocks[] = proc_open([PHP_BINARY, __DIR__ . '/mocks/snmp_server.php', (string) $p, __DIR__ . '/fixtures/snmp/' . $deviceFile . '.json'],
+            [0 => ['file', '/dev/null', 'r'], 1 => ['file', $outDir . '/mock-snmp.log', 'a'], 2 => ['file', $outDir . '/mock-snmp.log', 'a']], $pipes);
         $redirects[$target] = $p;
     }
     // Mock Active Directory domain controller (10.90.0.5): LDAPS with the throwaway certificate, and the plain LDAP port
@@ -283,6 +294,9 @@ try {
     $cfg['nvd'] = ['base_url' => "http://127.0.0.1:{$feedsPort}", 'api_key' => 'test-' . bin2hex(random_bytes(12)), 'delay' => 0];
     $cfg['kev'] = ['url' => "http://127.0.0.1:{$feedsPort}/kev.json"];
     $cfg['epss'] = ['base_url' => "http://127.0.0.1:{$feedsPort}"];
+    $cfg['eol'] = ['base_url' => "http://127.0.0.1:{$feedsPort}"]; // 1.72: firmware end-of-life (mock endoflife.date)
+    $cfg['oui'] = ['url' => "http://127.0.0.1:{$feedsPort}/oui.csv"]; // 1.73: network-card makers (mock IEEE registry)
+    $cfg['testing']['oui_min_rows'] = 5; // the mock registry is small
     $cfg['updates'] = ['url' => "http://127.0.0.1:{$feedsPort}/releases/latest", // never the real releases feed in tests
                        'compare_url' => "http://127.0.0.1:{$feedsPort}/compare/{repo}/{base}...{head}"];
     $cfg['web_update'] = ['state_dir' => $outDir . '/web-update']; // never /var/lib in tests
@@ -317,7 +331,10 @@ try {
         [0 => ['file', '/dev/null', 'r'], 1 => ['file', $logFile, 'a'], 2 => ['file', $logFile, 'a']],
         $pipes,
         $root,
+        // PHP_CLI_SERVER_WORKERS (optional, from the environment): several requests at once, as in production, to check
+        // that a long request (a prospect scan) holds nothing else up.
         ['SENTINEL_CONFIG' => $configPath, 'PATH' => getenv('PATH'), 'SENTINEL_TEST_MODE' => '1']
+            + (ctype_digit((string) getenv('PHP_CLI_SERVER_WORKERS')) ? ['PHP_CLI_SERVER_WORKERS' => (string) getenv('PHP_CLI_SERVER_WORKERS')] : [])
     );
     $baseUrl = "http://127.0.0.1:{$port}";
     for ($i = 0; $i < 50; $i++) {

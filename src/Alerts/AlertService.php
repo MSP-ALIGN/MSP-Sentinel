@@ -186,7 +186,11 @@ final class AlertService
     /** A threat feed refresh failed: tell admins in-app (at most once a day per feed). */
     public function feedFailed(string $feed, string $message): void
     {
-        $title = __('The {feed} vulnerability feed could not be refreshed', ['feed' => strtoupper($feed)]);
+        $title = match ($feed) {
+            'oui' => __('The network-card maker list (IEEE) could not be refreshed'),
+            'eol' => __('The firmware end-of-life feed could not be refreshed'),
+            default => __('The {feed} vulnerability feed could not be refreshed', ['feed' => strtoupper($feed)]),
+        };
         $stmt = $this->db->prepare("SELECT COUNT(*) FROM notifications WHERE kind = 'feed_failed' AND title = :t AND created_at > UTC_TIMESTAMP() - INTERVAL 20 HOUR");
         $stmt->execute(['t' => $title]);
         if ((int) $stmt->fetchColumn() > 0) {
@@ -312,6 +316,28 @@ final class AlertService
         $this->queueEmail($this->emailRecipients(['immediate', 'both'], $clientId), '[' . $client . '] ' . $title,
             $title . "\n\n" . implode("\n", $items) . "\n\n" . __('If you don\'t recognize a device, find out what it is and who connected it.') . "\n\n" . $this->absolute($link));
         $this->queueWebhook(['title' => $title, 'text' => __('Devices not seen on this network before.'), 'severity' => 'warn', 'client' => $client, 'items' => $items, 'link' => $this->absolute($link)]);
+    }
+
+    /**
+     * Risky configuration changes of one client (1.70): a new exposed port, a weakened email record, a new Domain Admin.
+     * One in-app notification for the users who see the client, an email (immediate or both) and the webhook.
+     * Demo clients never alert. Untrusted: the change texts (from scans, DNS and the agent) are plain text here.
+     *
+     * @param list<array<string,mixed>> $changes ChangeTracker rows (risky ones)
+     */
+    public function changes(int $clientId, array $changes): void
+    {
+        if ($changes === [] || $this->isDemo($clientId)) {
+            return;
+        }
+        $client = (string) $this->db->query('SELECT name FROM clients WHERE id = ' . (int) $clientId)->fetchColumn();
+        $title = __('{n} risky change(s) at {client}', ['n' => count($changes), 'client' => $client]);
+        $items = array_map(static fn (array $c): string => \Sentinel\Changes\ChangeRepository::describe($c), array_slice($changes, 0, 50));
+        $link = '/clients/' . $clientId . '/changes';
+        $this->notifyUsers('change', 'warn', $title, implode("\n", array_slice($items, 0, 20)), $link, null, $clientId);
+        $this->queueEmail($this->emailRecipients(['immediate', 'both'], $clientId), '[' . $client . '] ' . $title,
+            $title . "\n\n" . implode("\n", $items) . "\n\n" . __('If a change wasn\'t expected, find out who made it. If it was, mark it expected in Sentinel.') . "\n\n" . $this->absolute($link));
+        $this->queueWebhook(['title' => $title, 'text' => __('Changes Sentinel noticed since its last look.'), 'severity' => 'warn', 'client' => $client, 'items' => $items, 'link' => $this->absolute($link)]);
     }
 
     /**

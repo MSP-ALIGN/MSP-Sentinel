@@ -125,6 +125,8 @@ final class ReportBuilder
             'last_checked' => $scanRows[0]['finished_at'] ?? null,
             'trend' => $this->trend($cid, count($fails), count($warns)),
             'score_history' => $this->scoreHistory($cid, $start, $rate),
+            // 1.73: devices per operating-system family (the technical report shows them).
+            'os_families' => $kind === 'technical' ? (new \Sentinel\Inventory\InventoryRepository($this->db))->osFamilies($cid) : [],
             // 1.65: computers on the network the RMM doesn't manage (the technical report lists them).
             'unmanaged' => array_map(static fn (array $d): array => ['name' => (string) ($d['name'] !== '' ? $d['name'] : $d['source_id']), 'os' => (string) $d['os_name'],
                 'ip' => (string) $d['ip_addresses'], 'first_seen' => (string) $d['first_seen'], 'last_seen' => (string) $d['last_seen'], 'rmm' => (string) $d['unmanaged']],

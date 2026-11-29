@@ -7,7 +7,7 @@
 **Self-hosted security monitoring for MSPs.** Find what attackers can see and reach, across every client,
 inside and outside the network, and get it fixed on time.
 
-![Version 1.68.0](https://img.shields.io/badge/version-1.68.0-ff5a1f?style=flat-square)
+![Version 1.73.1](https://img.shields.io/badge/version-1.73.1-ff5a1f?style=flat-square)
 ![License AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue?style=flat-square)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777bb4?style=flat-square&logo=php&logoColor=white)
 ![MariaDB](https://img.shields.io/badge/MariaDB-10.6%2B-003545?style=flat-square&logo=mariadb&logoColor=white)
@@ -36,7 +36,13 @@ check proves them. Its companion product, **MSP Align**, plans, reports and prov
   apart, versions never guessed.
 - **Inside the network:** an outbound-only on-premises agent finds devices, services, certificates, risky protocols
   and Active Directory weaknesses; NinjaOne adds installed software, updates, antivirus and encryption.
+- **Firewalls and switches:** read-only SNMP reads of Fortinet, SonicWall, UniFi and Cisco/Meraki devices: model,
+  firmware, uptime, firmware vulnerabilities and end-of-life.
+- **Windows, Mac and Linux:** computers the RMM doesn't manage are flagged, with Macs and Linux desktops recognized
+  from the network (only when two signs agree).
+- **Change tracking:** new Domain Admins, newly exposed ports and changed email records, with before and after.
 - **Breached accounts:** weekly check of your clients' domains against known data breaches.
+- **Prospect scans:** a quick, public-only check of a prospect's domain with a one-page branded snapshot for sales.
 - **Fix workflow:** triage, owners, due dates, daily reminders and *verify fix* rechecks of one finding.
 - **Pen-test engagements:** time-boxed deeper tests, approved before anything runs (by a second admin unless you turn that off), with a report and a retest letter.
 - **Alerts and reports:** bell, email and Teams/Slack; branded executive and technical reports, frozen with a SHA-256.
@@ -57,6 +63,14 @@ check proves them. Its companion product, **MSP Align**, plans, reports and prov
   <tr>
     <td><img src="docs/images/agents.webp" alt="On-premises agents for a client site"><br><sub><b>On-premises agents</b>: signed internal authorization, check-ins, kill switch.</sub></td>
     <td><img src="docs/images/device.webp" alt="An internal device with its services and findings"><br><sub><b>Internal device</b>: open services, certificates, software and findings.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/network-device.webp" alt="A firewall read over SNMP: brand, model, firmware, uptime and findings"><br><sub><b>Network device</b>: model, firmware and uptime read over SNMP.</sub></td>
+    <td><img src="docs/images/devices.webp" alt="Internal devices with how each operating system was worked out"><br><sub><b>Devices</b>: Windows, Mac and Linux, with why each was recognized.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/changes.webp" alt="A client's change log: new Domain Admins, new ports and changed email records"><br><sub><b>Changes</b>: what changed since the last scan, risky ones flagged.</sub></td>
+    <td><img src="docs/images/prospect-report.webp" alt="A one-page external security snapshot for a prospect"><br><sub><b>Prospect snapshot</b>: a one-page sales report from public checks.</sub></td>
   </tr>
   <tr>
     <td><img src="docs/images/report.webp" alt="Executive summary report"><br><sub><b>Executive report</b>: branded, plain English, frozen with a SHA-256.</sub></td>
@@ -106,7 +120,9 @@ Requirements, a development server, unattended installs and signed release archi
 | [Search](docs/guides/search.md) | The top-bar search and the filters |
 | [Reports](docs/guides/reports.md) | Executive and technical reports, monthly reports, PDF and CSV |
 | [Pen-test engagements](docs/guides/engagements.md) | Create, approve, run and report a deeper test |
-| [On-premises agents](docs/guides/agents.md) | Scan inside a client's network; Active Directory checks |
+| [Changes](docs/guides/changes.md) | The change log: new admins, ports and email records |
+| [Prospect scans](docs/guides/prospect-scans.md) | A quick public check of a prospect's domain, with a one-page report |
+| [On-premises agents](docs/guides/agents.md) | Scan inside a client's network; Active Directory checks; network devices over SNMP |
 | [Agent in Docker](docs/guides/docker-agent.md) / [on Proxmox](docs/guides/proxmox-agent.md) | Run the agent as a container or in an LXC |
 | [Integrations](docs/guides/integrations.md) | ITFlow, MSP Align, NinjaOne, breach monitoring, API |
 | [Alerts](docs/guides/alerts.md) | Email, Teams/Slack, notifications, fix reminders |
@@ -119,50 +135,46 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
-### 1.68.0 (2026-11-28): Decide findings from ITFlow
+### 1.73.1 (2026-11-29): Overview layout fix, demo data and screenshots
 
-- **Mark a finding from its ticket.** On the ITFlow settings page, choose one of your own ITFlow statuses for
-  **false positive** and one for **accept the risk** (for example "False positive" and "Risk accepted"). When a
-  technician moves a Sentinel ticket to that status, Sentinel marks every open finding on the ticket, adds a note
-  and resolves the ticket.
-- **Or resolve with a tag.** Optionally, a ticket resolved with a reply that starts with `False positive:` or
-  `Accept risk:` works the same way, and the rest of the reply becomes the reason. Only the reply written when the
-  ticket is resolved counts, and only one by an ITFlow user, never a client's emailed reply. Without a tag, a resolved ticket is checked again, as before.
-- **Recorded honestly.** The finding's history and the audit log say which ticket and status decided it ("Marked
-  false positive from ITFlow ticket TCK-1234 (status: False positive)"). Undo it in Sentinel at any time.
-- Both are off until you fill them in. ITFlow can't list its statuses, so type the name as it is in ITFlow.
+- **Fixed:** on a client's Overview, the "Devices by operating system" panel (1.73.0) was squeezed into a narrow
+  column. It now spans the full width.
+- **The demo data shows the newer features:** a firewall and a core switch read over SNMP (model, firmware, uptime and
+  the SNMPv2c and long-uptime findings), a Mac and a Linux desktop with how each was recognized, and a change log
+  with risky and expected changes. Still made-up data only, never scanned or matched against the feeds.
+- **Refreshed screenshots** in the README and guides, including new ones for network devices, the Devices list,
+  Changes and prospect scans.
 
-### 1.67.0 (2026-11-28): A tidier My profile and Integrations page
+### 1.73.0 (2026-11-29): Mac and Linux coverage
 
-- **My profile is organized.** A header shows your initials, name, role, clients, two-factor status and Microsoft
-  link. Side tabs split the rest:
-  - **Account**: who you are.
-  - **Sign-in & security**: password, two-factor and recovery codes, Microsoft account.
-  - **Preferences**: email alerts, appearance, time zone.
-- **One Save for preferences.** Change any of them and click **Save changes** once. The confirmation lists what
-  changed, and nothing is saved if one value is wrong.
-- The tabs follow the address (`/profile#security`), and the page works on phones.
-- With JavaScript off, every tab's settings show one after another, on My profile and on Settings.
-- **Integrations as cards.** Administration → Integrations shows one card per integration: ITFlow, NinjaOne, MSP
-  Align, Breach monitoring and Sign in with Microsoft. Each card shows a status (On, Off, Needs attention or Not set
-  up) and a key fact, such as the clients synced, the users linked or the last check.
-- **A settings page per integration.** Click a card to open that integration's own page
-  (`/admin/integrations/itflow`, ...), with a link back to all integrations.
+- **Macs and Linux desktops are recognized**, from what the on-premises agent can safely see: the network card's maker
+  (from the public IEEE registry, refreshed monthly; nothing about your clients is sent) and the services a computer
+  answers on.
+  - **macOS:** an Apple network card **and** Screen Sharing or Remote Login answering.
+    An Apple card alone could be an iPhone, iPad, Apple TV or Time Capsule, so it shows as "Apple device".
+  - **Linux desktop:** Ubuntu or Debian in the SSH banner, **and** a PC or laptop maker's network card, **and**
+    nothing but remote access (SSH, Remote Desktop, VNC) open. Anything less stays a Linux server, as before.
+  - The network card's maker is only seen on the agent's own network segment, so devices behind a router stay
+    unrecognized there.
+- **Unmanaged computers** now include Macs and Linux desktops recognized this way, alongside Windows. Only when both
+  signs agree, so NAS boxes, phones and appliances don't show up.
+- **Why it was guessed.** Each device's page and the Devices list say how the operating system was worked out, for
+  example "Apple network card and Screen Sharing answering".
+- **Devices by operating system** on the client Overview and in the technical report.
+- A computer using a randomized ("private") Wi-Fi address has no maker, so it can't be recognized this way.
 
-### 1.66.0 (2026-11-28): Not in RMM by design
+### 1.72.0 (2026-11-29): Firmware vulnerabilities and end-of-life
 
-- **For computers that can't be in NinjaOne**, such as a lab machine without internet, a kiosk or a vendor-managed
-  PC. Mark one from its device page, or tick several under **Unmanaged computers** on the Devices page, and say why
-  (a note is required).
-- **What marking does.** Marked computers are no longer reported as unmanaged. Their finding closes as exempt, and
-  reports don't count that as a fix. They're listed under **Not in RMM by design** with the note and who marked
-  them.
-- **Undo** with **Check it again**. Anyone who may triage findings can mark or undo, and every change is audited.
-- Fixes from review:
-  - ITFlow tickets for marked computers get an honest "not a fix" note.
-  - Undoing a mark doesn't show the finding as reappeared.
-  - Marking and undoing send the usual alerts and events.
-
+- **Known vulnerabilities in network firmware.** The firmware Sentinel reads over SNMP is now matched against the
+  vulnerability feeds, like installed software: FortiOS, SonicOS and Cisco IOS XE. Actively exploited or critical
+  vulnerabilities are a **Fail**, high ones a **Warning**, with the usual guidance, owners and tickets.
+- **End-of-life firmware.** A new daily feed (the public endoflife.date data, no account, nothing about your clients
+  sent) says when each release line stops getting security updates. Firmware on a line that has ended becomes a
+  **Warning**, and each device's page shows its vendor support status. The feed covers **FortiOS and Cisco IOS XE**;
+  for SonicOS, UniFi, Meraki and classic Cisco IOS the page says the support status isn't known, rather than guessing.
+- Only exact versions are matched: when a version can't be read in full, or the firmware has no reliable product ID in
+  the feeds (UniFi, classic Cisco IOS, Cisco ASA and NX-OS), it is shown but not matched, and the device page says so.
+  A read that doesn't include the firmware keeps the last one, and an upgrade clears the old version's matches at once.
 
 Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).
 

@@ -52,6 +52,9 @@ final class Runner
     private ?array $reportedResult = null;
     private bool $stopNow = false;
 
+    /** Devices read over SNMP per scan at most (1.71). */
+    private const SNMP_MAX_DEVICES = 512;
+
     /** @param callable(string):void $log Progress lines (journal). */
     public function __construct(
         private readonly Http $http,
@@ -71,6 +74,9 @@ final class Runner
         private readonly ?Mover $mover = null,
         private readonly ?\Sentinel\Scanning\DefaultCredentials $creds = null,
         private readonly ?\Sentinel\Scanning\SmbShares $smb = null,
+        // 1.71: the SNMP credentials it holds (sealed, like the directory password) and the client that reads devices.
+        private readonly ?Credentials $snmpCredentials = null,
+        private readonly ?\Sentinel\Snmp\SnmpClient $snmp = null,
     ) {
         $this->log = $log;
     }
@@ -109,6 +115,7 @@ final class Runner
         if ($res['status'] === 401) {
             ($this->log)('Sentinel no longer accepts this agent (revoked?). Deleting the directory password and stopping.');
             $this->credentials?->wipe();
+            $this->snmpCredentials?->wipe();
             return -1;
         }
         if ($res['status'] !== 200) {
@@ -201,7 +208,8 @@ final class Runner
             + ($result !== null ? ['update_result' => $result] : [])
             + ($this->updater !== null ? ['release_key_fp' => \Sentinel\System\ReleaseManifest::keyFingerprint($this->updater->releaseKey())] : [])
             + ($this->key !== null ? ['box_public_key' => $this->key->publicKey(), 'holds_directory' => $holds,
-                                      'directory_username' => $holds ? $this->credentials?->username() : ''] : []);
+                                      'directory_username' => $holds ? $this->credentials?->username() : '',
+                                      'holds_snmp' => $this->snmpCredentials?->holds() ?? false, 'snmp_username' => $this->snmpCredentials?->username() ?? ''] : []);
     }
 
     /**
@@ -219,12 +227,18 @@ final class Runner
             if (!is_array($s) || !is_string($s['payload'] ?? null) || !is_string($s['signature'] ?? null)) {
                 continue;
             }
+            // Each store takes only its own purpose (1.71): the directory password, then the SNMP credentials.
+            $what = 'Directory password';
             $r = $this->credentials->accept($s['payload'], $s['signature']);
+            if ($r === null && $this->snmpCredentials !== null) {
+                $what = 'SNMP credentials';
+                $r = $this->snmpCredentials->accept($s['payload'], $s['signature']);
+            }
             if ($r === null) {
-                ($this->log)('Ignored a directory password that is not signed for this agent.');
+                ($this->log)('Ignored a sealed secret that is not signed for this agent.');
                 continue;
             }
-            ($this->log)($r['ok'] ? 'Directory password received and kept (sealed).' : 'Directory password refused: ' . $r['error']);
+            ($this->log)($r['ok'] ? $what . ' received and kept (sealed).' : $what . ' refused: ' . $r['error']);
             try {
                 $ack = $this->http->post('/agent/v1/secrets/' . $r['drop_id'] . '/ack', ['ok' => $r['ok'], 'error' => $r['error']]);
                 if ($ack['status'] < 200 || $ack['status'] > 299) {
@@ -237,6 +251,10 @@ final class Runner
         $f = $data['forget'] ?? null;
         if (is_array($f) && is_string($f['payload'] ?? null) && is_string($f['signature'] ?? null) && $this->credentials->forget($f['payload'], $f['signature'])) {
             ($this->log)('Directory password deleted, as Sentinel asked.');
+        }
+        $f = $data['forget_snmp'] ?? null;
+        if (is_array($f) && is_string($f['payload'] ?? null) && is_string($f['signature'] ?? null) && $this->snmpCredentials?->forget($f['payload'], $f['signature'])) {
+            ($this->log)('SNMP credentials deleted, as Sentinel asked.');
         }
     }
 
@@ -394,6 +412,26 @@ final class Runner
                     }
                 }
                 $found[$ip]['scanned'] = true;
+            }
+        }
+        // 1.71: model, firmware and uptime of the devices found, over SNMP with the site's sealed credentials (full scans
+        // only, when the signed job asks for it and lists UDP 161). One GetRequest per device, read only.
+        if ($job['kind'] === 'full' && ($job['snmp_read'] ?? false) === true && in_array(161, $job['udp_ports'] ?? [], true) && $this->snmp !== null && !$shouldStop()) {
+            $creds = json_decode((string) $this->snmpCredentials?->password(), true);
+            if (is_array($creds)) {
+                $read = 0;
+                foreach ($found as $ip => $h) {
+                    // Only the devices listed for the site (signed): the credentials never go to any other host.
+                    if (($h['scanned'] ?? false) !== true || $read >= self::SNMP_MAX_DEVICES || $shouldStop()
+                        || !\Sentinel\Agent\InternalRanges::allWithin([(string) $ip], $job['snmp_targets'] ?? [])) {
+                        continue;
+                    }
+                    $read++;
+                    $r = $this->snmp->get((string) $ip, $creds);
+                    $found[$ip]['snmp_info'] = ['ok' => $r['ok'], 'version' => $r['version'], 'values' => $r['values'], 'error' => mb_substr($r['error'], 0, 200)];
+                }
+            } else {
+                ($this->log)('SNMP reads skipped: no SNMP credentials held yet.');
             }
         }
         $extra = [];

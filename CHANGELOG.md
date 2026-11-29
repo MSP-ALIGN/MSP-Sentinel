@@ -2,6 +2,101 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.73.1 (2026-11-29): Overview layout fix, demo data and screenshots
+
+- **Fixed:** on a client's Overview, the "Devices by operating system" panel (1.73.0) was squeezed into a narrow
+  column. It now spans the full width.
+- **The demo data shows the newer features:** a firewall and a core switch read over SNMP (model, firmware, uptime and
+  the SNMPv2c and long-uptime findings), a Mac and a Linux desktop with how each was recognized, and a change log
+  with risky and expected changes. Still made-up data only, never scanned or matched against the feeds.
+- **Refreshed screenshots** in the README and guides, including new ones for network devices, the Devices list,
+  Changes and prospect scans.
+
+### 1.73.0 (2026-11-29): Mac and Linux coverage
+
+- **Macs and Linux desktops are recognized**, from what the on-premises agent can safely see: the network card's maker
+  (from the public IEEE registry, refreshed monthly; nothing about your clients is sent) and the services a computer
+  answers on.
+  - **macOS:** an Apple network card **and** Screen Sharing or Remote Login answering.
+    An Apple card alone could be an iPhone, iPad, Apple TV or Time Capsule, so it shows as "Apple device".
+  - **Linux desktop:** Ubuntu or Debian in the SSH banner, **and** a PC or laptop maker's network card, **and**
+    nothing but remote access (SSH, Remote Desktop, VNC) open. Anything less stays a Linux server, as before.
+  - The network card's maker is only seen on the agent's own network segment, so devices behind a router stay
+    unrecognized there.
+- **Unmanaged computers** now include Macs and Linux desktops recognized this way, alongside Windows. Only when both
+  signs agree, so NAS boxes, phones and appliances don't show up.
+- **Why it was guessed.** Each device's page and the Devices list say how the operating system was worked out, for
+  example "Apple network card and Screen Sharing answering".
+- **Devices by operating system** on the client Overview and in the technical report.
+- A computer using a randomized ("private") Wi-Fi address has no maker, so it can't be recognized this way.
+
+### 1.72.0 (2026-11-29): Firmware vulnerabilities and end-of-life
+
+- **Known vulnerabilities in network firmware.** The firmware Sentinel reads over SNMP is now matched against the
+  vulnerability feeds, like installed software: FortiOS, SonicOS and Cisco IOS XE. Actively exploited or critical
+  vulnerabilities are a **Fail**, high ones a **Warning**, with the usual guidance, owners and tickets.
+- **End-of-life firmware.** A new daily feed (the public endoflife.date data, no account, nothing about your clients
+  sent) says when each release line stops getting security updates. Firmware on a line that has ended becomes a
+  **Warning**, and each device's page shows its vendor support status. The feed covers **FortiOS and Cisco IOS XE**;
+  for SonicOS, UniFi, Meraki and classic Cisco IOS the page says the support status isn't known, rather than guessing.
+- Only exact versions are matched: when a version can't be read in full, or the firmware has no reliable product ID in
+  the feeds (UniFi, classic Cisco IOS, Cisco ASA and NX-OS), it is shown but not matched, and the device page says so.
+  A read that doesn't include the firmware keeps the last one, and an upgrade clears the old version's matches at once.
+
+### 1.71.0 (2026-11-29): Network devices over SNMP
+
+- **See your firewalls, switches and access points.** On a client's Agents page, each site now has **Network devices
+  (SNMP)**. Enter read-only SNMP credentials (SNMPv3 recommended, SNMPv2c supported) and the addresses of your
+  network devices, and during each full scan the agent reads each one's **brand, model, firmware and uptime**, shown
+  on the device's page. The credentials only ever go to the addresses you list.
+- **Fortinet, SonicWall, Ubiquiti UniFi and Cisco/Meraki** are recognized, with the FortiOS, SonicOS, UniFi and Cisco
+  IOS/IOS XE firmware version. Other devices show what they report about themselves.
+- **New checks:** a device still using **SNMPv2c** (its community string travels in clear text), and one **not restarted
+  for over a year** (a sign firmware updates aren't being installed). Telnet and plain-HTTP logins were already
+  flagged.
+- **Credentials stay sealed.** As with the Active Directory password, your browser seals the SNMP passwords for the
+  site's agent before anything is sent; Sentinel only relays them and can't read them. The agent sends one read-only
+  request per device and never changes anything.
+- Known vulnerabilities and end-of-life for the firmware follow in the next release.
+
+### 1.70.0 (2026-11-29): Configuration change tracking
+
+- **See what changed, not only what's wrong.** Sentinel compares each look with the last one and lists every change
+  on a new **Changes** page per client (in its menu, with a count of risky changes to review) and across all clients
+  (**Changes** in the main menu):
+  - **Exposed ports:** a port opened or closed on a client's internet-facing address, from the regular scans.
+  - **Email records:** SPF, DMARC (record and policy) and DKIM added, removed or changed for each client domain.
+  - **Domain Admins:** someone added to or removed from Domain Admins, from the on-premises agent's directory checks.
+- **Risky changes alert** (in the app, by email and to Teams/Slack): a newly exposed port, SPF or DMARC removed, a
+  weaker DMARC policy, an SPF record that lets everyone send, or a new Domain Admin.
+- **Mark expected** with a note when you know why a change happened; who marked it and why stay on the change.
+- **Quiet start, no floods.** The first time Sentinel sees an address, domain or directory it just records it, so
+  turning this on, new scope or a moved address never floods you. Only proven changes count (a partial scan never
+  reports a port as closed; adding ports to a client's port list never reports ports that were always open; a failed
+  DNS lookup never reports a record as removed), and you get one alert per client per scan.
+- The change history is kept for a year.
+
+### 1.69.0 (2026-11-29): Prospect scans
+
+- **Scan a company that isn't a client yet.** **Prospect scans** in the menu: type the company name and its domain,
+  and in under a minute Sentinel grades it A to F from what anyone on the internet can see:
+  - **Email:** who hosts it, and whether SPF, DMARC and DKIM stop others sending email in its name.
+  - **Website:** one ordinary visit to the home page, as a browser makes: HTTPS and the redirect to it, the
+    certificate, the encryption version, security headers, cookies, and visible software versions.
+  - **Public footprint:** how many names under the domain appear in public certificate logs.
+- **Safe by design.** No port scans, no probing of other pages, nothing that needs the company's permission. A domain
+  that points at a private address is never visited.
+- **A one-page branded report** to print or save as PDF: the grade, the top issues in plain language, what's
+  already fine, and your contact details with an invitation to a full assessment. Sentinel never emails prospects.
+- **Kept apart from clients.** No findings, tickets or alerts. Scans are deleted after 90 days. **Make a client**
+  starts a new client with the company name; scanning it still needs an authorization.
+- **Who can use it:** admins, and anyone given the new **Run prospect scans** permission (Users → Roles). Each person
+  can run 20 scans an hour, one at a time, and every scan, report and deletion is in the audit log.
+- Fixes from review: a domain with nothing to check gets no grade instead of an A; subdomains use their
+  organization's DMARC policy; website checks no longer contradict each other; outdated encryption is reported
+  correctly; international domain names work; the hourly limit can't be reset or raced; nothing else in the app
+  waits while a scan runs, not even the same person's other tabs.
+
 ### 1.68.0 (2026-11-28): Decide findings from ITFlow
 
 - **Mark a finding from its ticket.** On the ITFlow settings page, choose one of your own ITFlow statuses for

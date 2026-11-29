@@ -7,7 +7,10 @@ namespace Sentinel\AgentClient;
 use Sentinel\Agent\Signer;
 
 /**
- * The directory password this agent holds for its site, received sealed through Sentinel.
+ * A secret this agent holds for its site, received sealed through Sentinel: the directory password (purpose
+ * 'directory_password') or, since 1.71, the SNMP credentials (purpose 'snmp', a JSON object). One instance and file per
+ * purpose; a box only opens under its own purpose's binding (AgentKey::aad), and drops or "forget" instructions for
+ * another purpose are not this instance's.
  *
  * accept() takes a drop from a check-in answer only when it is signed by the pinned server key, is for this agent,
  * site and client, hasn't expired or been seen before, and opens with this agent's key under the exact binding
@@ -24,7 +27,7 @@ final class Credentials
     private const FORGET_MAX_AGE = 86400;
 
     public function __construct(private readonly string $file, private readonly AgentKey $key, private readonly string $serverKey,
-        private readonly int $agentId, private readonly int $siteId, private readonly int $clientId)
+        private readonly int $agentId, private readonly int $siteId, private readonly int $clientId, private readonly string $purpose = 'directory_password')
     {
     }
 
@@ -47,7 +50,7 @@ final class Credentials
         if (!is_string($d['sealed'] ?? null)) {
             return null;
         }
-        return $this->key->open($d['sealed'], AgentKey::directoryAad($this->agentId, (string) $d['nonce'], (string) $d['username']));
+        return $this->key->open($d['sealed'], AgentKey::aad($this->purpose, $this->agentId, (string) $d['nonce'], (string) $d['username']));
     }
 
     /**
@@ -63,7 +66,7 @@ final class Credentials
             return null;
         }
         $d = json_decode($payload, true);
-        if (!is_array($d) || ($d['v'] ?? null) !== 1 || ($d['type'] ?? null) !== 'agent_secret' || ($d['purpose'] ?? null) !== 'directory_password'
+        if (!is_array($d) || ($d['v'] ?? null) !== 1 || ($d['type'] ?? null) !== 'agent_secret' || ($d['purpose'] ?? 'directory_password') !== $this->purpose
             || ($d['agent_id'] ?? null) !== $this->agentId || ($d['site_id'] ?? null) !== $this->siteId || ($d['client_id'] ?? null) !== $this->clientId
             || !is_int($d['drop_id'] ?? null) || $d['drop_id'] < 1) {
             return null;
@@ -92,7 +95,7 @@ final class Credentials
             return $fail('This sealed password was already used once (replay).');
         }
         $sealed = is_string($d['sealed'] ?? null) ? $d['sealed'] : '';
-        $password = $this->key->open($sealed, AgentKey::directoryAad($this->agentId, $nonce, $user));
+        $password = $this->key->open($sealed, AgentKey::aad($this->purpose, $this->agentId, $nonce, $user));
         if ($password === null || $password === '') {
             $this->write(['seen' => array_slice([...(array) ($state['seen'] ?? []), $d['drop_id']], -self::MAX_SEEN)] + $state);
             return $fail('It does not open with this agent\'s key (sealed for another agent, or changed on the way).');
@@ -115,7 +118,7 @@ final class Credentials
             return false;
         }
         $d = json_decode($payload, true);
-        if (!is_array($d) || ($d['type'] ?? null) !== 'agent_forget' || ($d['purpose'] ?? null) !== 'directory_password'
+        if (!is_array($d) || ($d['type'] ?? null) !== 'agent_forget' || ($d['purpose'] ?? 'directory_password') !== $this->purpose
             || ($d['agent_id'] ?? null) !== $this->agentId || ($d['site_id'] ?? null) !== $this->siteId || ($d['client_id'] ?? null) !== $this->clientId) {
             return false;
         }

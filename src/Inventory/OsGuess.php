@@ -24,11 +24,22 @@ final class OsGuess
                                    26100 => ['Windows 11 24H2', 'Windows Server 2025']];
 
     /**
+     * 1.73: Macs and Linux desktops, only when sure (two independent signs, as agreed):
+     * - macOS: an Apple network card (IEEE registry, not a randomized address) AND a Mac-only service answering (Screen
+     *   Sharing or Remote Login's OpenSSH without a Linux distribution; file sharing adds to the reason but isn't enough
+     *   alone, since a Time Capsule serves files too). An Apple card alone could be an iPhone, iPad or Apple TV: "Apple
+     *   device", not a computer.
+     * - Linux desktop: Debian or Ubuntu named in the SSH banner AND a PC or laptop maker's network card AND nothing open
+     *   but remote access (SSH, RDP, VNC). Anything less stays a Linux server or "Linux or Unix", as before.
+     * - The maker is only known on the agent's own network segment (MAC addresses don't cross routers).
+     * device_class "workstation" marks a computer someone works at; the reason says which signs decided.
+     *
      * @param array<string,mixed>|null $ntlm  major, minor, build (from the agent; validated here)
      * @param list<array<string,mixed>> $ports port, product, version, extra_info, web (category) per open port
-     * @return array{os_name:string, os_build:string, device_class:string}|null null when nothing is known
+     * @param string $vendor the network card's maker from the IEEE registry ('' unknown or randomized)
+     * @return array{os_name:string, os_build:string, device_class:string, reason:string}|null null when nothing is known
      */
-    public static function guess(?array $ntlm, array $ports): ?array
+    public static function guess(?array $ntlm, array $ports, string $vendor = ''): ?array
     {
         $open = array_map(static fn (array $p): int => (int) ($p['port'] ?? 0), $ports);
         $products = strtolower(implode(' | ', array_map(static fn (array $p): string => trim((string) ($p['product'] ?? '') . ' ' . (string) ($p['version'] ?? '') . ' ' . (string) ($p['extra_info'] ?? '')), $ports)));
@@ -44,7 +55,46 @@ final class OsGuess
         $samba = $major > 0 && ($build === 0 || str_contains($products, 'samba'));
         if ($major > 0 && !$samba) {
             [$name, $class] = self::windows($major, $minor, $build, $serverClues);
-            return ['os_name' => $name, 'os_build' => $build > 0 ? (string) $build : '', 'device_class' => $class];
+            return ['os_name' => $name, 'os_build' => $build > 0 ? (string) $build : '', 'device_class' => $class, 'reason' => 'Windows version from the SMB handshake'];
+        }
+        $distroRe = '/ubuntu|debian|fedora|linux mint|pop!_os|arch linux|red hat|rhel|centos|rocky|almalinux|raspbian/';
+        // macOS: an Apple network card and a Mac-only service.
+        if ($vendor !== '' && preg_match('/^Apple\b/i', $vendor) === 1) {
+            $signs = [];
+            if (str_contains($products, 'apple remote desktop') || str_contains($products, 'mac os x') || str_contains($products, 'macos')) {
+                $signs[] = 'Screen Sharing';
+            }
+            if (in_array(548, $open, true)) {
+                $signs[] = 'file sharing (AFP)';
+            }
+            if ($samba || in_array(445, $open, true)) {
+                $signs[] = 'file sharing (SMB)';
+            }
+            if (in_array(22, $open, true) && str_contains($products, 'openssh') && preg_match($distroRe, $products) !== 1) {
+                $signs[] = 'Remote Login (SSH)';
+            }
+            // File sharing alone isn't enough (1.73 review): a Time Capsule or AirPort Extreme serves AFP and SMB with an
+            // Apple card too. Screen Sharing or Remote Login must be among the signs.
+            $macOnly = in_array('Screen Sharing', $signs, true) || in_array('Remote Login (SSH)', $signs, true);
+            return $macOnly
+                ? ['os_name' => 'macOS', 'os_build' => '', 'device_class' => 'workstation', 'reason' => 'Apple network card and ' . implode(', ', $signs) . ' answering']
+                : ['os_name' => 'Apple device (Mac, iPhone, iPad or Apple TV)', 'os_build' => '', 'device_class' => 'other', 'reason' => 'Apple network card, no Mac-only service seen'];
+        }
+        if ($vendor !== '' && preg_match('/^Raspberry Pi/i', $vendor) === 1) {
+            return ['os_name' => 'Raspberry Pi', 'os_build' => '', 'device_class' => 'other', 'reason' => 'Raspberry Pi network card'];
+        }
+        // A Linux desktop: a distribution in the SSH banner, a PC or laptop maker's card, and nothing but remote access open
+        // (1.73 review): any other open port (web admin, Proxmox 8006, rpcbind, Webmin...) means a server or appliance.
+        // Makers whose cards are mostly in servers or virtual machines don't count: Microsoft (Hyper-V's 00:15:5D),
+        // Intel, Hewlett Packard Enterprise. Only Debian and Ubuntu (and their derivatives) name themselves in the banner.
+        $pcMaker = $vendor !== '' && preg_match('/^(Dell|Lenovo|LCFC|Hewlett Packard(?! Enterprise)|HP Inc|ASUSTek|Micro-Star|GIGA-BYTE|Framework|Acer)\b/i', $vendor) === 1;
+        $otherPorts = array_diff($open, [22, 3389, 5900]);
+        $applianceClue = preg_match('/synology|diskstation|qnap|truenas|freenas|vmware esxi|proxmox|idrac|lights-out|\bilo\b|ipmi/', $products) === 1
+            || array_intersect($categories, ['nas_admin', 'oob_admin', 'hypervisor_admin', 'firewall_admin']) !== [];
+        if ($pcMaker && $otherPorts === [] && !$applianceClue && preg_match('/\b(ubuntu|debian)\b/', $products, $dm) === 1) {
+            $distro = ['ubuntu' => 'Ubuntu Linux', 'debian' => 'Debian Linux'][$dm[1]];
+            return ['os_name' => $distro, 'os_build' => '', 'device_class' => 'workstation',
+                'reason' => $distro . ' in the SSH banner, a ' . mb_substr($vendor, 0, 40) . ' network card, and nothing but remote access open'];
         }
         // Clues from banners and pages, most specific first.
         $rules = [
@@ -60,22 +110,22 @@ final class OsGuess
         ];
         foreach ($rules as [$re, $name, $class]) {
             if (preg_match($re, $products) === 1) {
-                return ['os_name' => $name, 'os_build' => '', 'device_class' => $class];
+                return ['os_name' => $name, 'os_build' => '', 'device_class' => $class, 'reason' => 'service banners'];
             }
         }
         foreach (['nas_admin' => 'NAS', 'oob_admin' => 'Server remote management (iDRAC, iLO, IPMI)', 'hypervisor_admin' => 'Hypervisor', 'firewall_admin' => 'Firewall'] as $cat => $name) {
             if (in_array($cat, $categories, true)) {
-                return ['os_name' => $name, 'os_build' => '', 'device_class' => $cat === 'hypervisor_admin' ? 'server' : 'other'];
+                return ['os_name' => $name, 'os_build' => '', 'device_class' => $cat === 'hypervisor_admin' ? 'server' : 'other', 'reason' => 'its admin page'];
             }
         }
         if ($samba) {
-            return ['os_name' => 'Linux or Unix (Samba)', 'os_build' => '', 'device_class' => 'server'];
+            return ['os_name' => 'Linux or Unix (Samba)', 'os_build' => '', 'device_class' => 'server', 'reason' => 'the SMB handshake (Samba)'];
         }
         if (array_intersect($open, [9100, 631, 515]) !== []) {
-            return ['os_name' => 'Printer', 'os_build' => '', 'device_class' => 'other'];
+            return ['os_name' => 'Printer', 'os_build' => '', 'device_class' => 'other', 'reason' => 'printer ports open'];
         }
         if (array_intersect($open, [135, 139, 445]) !== [] || in_array(3389, $open, true)) {
-            return ['os_name' => 'Windows', 'os_build' => '', 'device_class' => $serverClues ? 'server' : 'other'];
+            return ['os_name' => 'Windows', 'os_build' => '', 'device_class' => $serverClues ? 'server' : 'other', 'reason' => 'Windows ports open (version unknown)'];
         }
         return null;
     }

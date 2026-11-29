@@ -57,10 +57,18 @@ final class ClientController extends Controller
     /** GET /clients/new */
     public function create(Request $request): Response
     {
+        // From a prospect scan (1.69): its company name, and a note naming the scan. Only for people who may see prospect
+        // scans; nothing else is copied (no domain in scope: scanning a client still needs an authorization).
+        [$name, $notes] = ['', ''];
+        $pid = $request->query('prospect');
+        if (ctype_digit($pid) && can('prospects.scan') && ($p = App::prospects()->find((int) $pid)) !== null) {
+            $name = (string) $p['company'];
+            $notes = __('From the prospect scan of {d} on {date} (grade {g}).', ['d' => $p['domain'], 'date' => substr((string) $p['created_at'], 0, 10), 'g' => $p['grade']]);
+        }
         // New clients start in the organisation's time zone (1.48).
         return $this->page('clients/form', __('Add client'), [
             'mode' => 'create',
-            'values' => ['name' => '', 'itflow_client_id' => '', 'timezone' => App::settings()->get('display_timezone'), 'scan_window_start' => '22:00', 'scan_window_end' => '06:00', 'notes' => '',
+            'values' => ['name' => $name, 'itflow_client_id' => '', 'timezone' => App::settings()->get('display_timezone'), 'scan_window_start' => '22:00', 'scan_window_end' => '06:00', 'notes' => $notes,
                          'ports_extra' => '', 'ports_excluded' => '', 'itflow_sync_off' => '0'],
             'errors' => [],
         ]);
@@ -95,7 +103,7 @@ final class ClientController extends Controller
      * The client's pages: one URL per section (GET /clients/{id} is the overview, /clients/{id}/findings, ...),
      * each with the client's own menu in the sidebar. Only the data the section shows is loaded.
      */
-    public const SECTIONS = ['overview', 'findings', 'scans', 'vulnerabilities', 'certificates', 'website', 'agents', 'devices', 'authorisations', 'engagements', 'discovery', 'reports', 'compliance'];
+    public const SECTIONS = ['overview', 'findings', 'scans', 'vulnerabilities', 'certificates', 'website', 'agents', 'devices', 'authorisations', 'engagements', 'discovery', 'reports', 'compliance', 'changes'];
 
     /**
      * GET /clients/{id} and /clients/{id}/{section} (any signed-in role; actions inside are role-checked by their routes).
@@ -144,6 +152,10 @@ final class ClientController extends Controller
             'discovery' => ['suggestions' => fn () => App::suggestions()->forClient($cid, 'pending'), 'dismissed' => fn () => App::suggestions()->forClient($cid, 'dismissed'),
                             'lastRun' => fn () => App::suggestions()->lastRun($cid)],
             'reports' => ['clientReports' => fn () => App::reports()->list($cid, 20)],
+            // 1.70: what changed since earlier looks. Untrusted ?show: only 'risky' filters.
+            'changes' => ['changeFilter' => fn () => $request->query('show') === 'risky' ? 'risky' : 'all',
+                          'changes' => fn () => App::changeLog()->recent($cid, null, $request->query('show') === 'risky' ? 'risky' : 'all'),
+                          'siteNames' => fn () => ChangesController::siteNames()],
             'compliance' => ['alignOn' => fn () => App::align() !== null,
                              'compliance' => fn () => (int) ($client['align_client_id'] ?? 0) > 0 ? (new \Sentinel\Compliance\AlignCompliance(App::db(), App::align()))->forClient($client) : null,
                              'alignClients' => function () use ($client): array {
@@ -198,7 +210,8 @@ final class ClientController extends Controller
             'name' => (string) $client['name'], 'id' => (int) $client['id'], 'demo' => (int) ($client['is_demo'] ?? 0) === 1, 'archived' => (int) $client['is_archived'] === 1,
             'section' => $section, 'section_label' => self::sectionLabel($section),
             'groups' => [
-                ['label' => null, 'items' => [$item('overview', 'bi-speedometer2'), $item('findings', 'bi-flag') + ['badge' => $open]]],
+                ['label' => null, 'items' => [$item('overview', 'bi-speedometer2'), $item('findings', 'bi-flag') + ['badge' => $open],
+                    $item('changes', 'bi-clock-history') + ['badge' => App::changeLog()->riskyOpen((int) $client['id'])]]],
                 ['label' => __('External'), 'items' => [$item('scans', 'bi-hdd-network'), $item('vulnerabilities', 'bi-bug'),
                     $item('certificates', 'bi-shield-lock'), $item('website', 'bi-globe')]],
                 ['label' => __('Internal'), 'items' => [$item('agents', 'bi-router'), $item('devices', 'bi-pc-display')]],
@@ -228,6 +241,7 @@ final class ClientController extends Controller
             'discovery' => __('Discovery'),
             'reports' => __('Reports'),
             'compliance' => __('Compliance'),
+            'changes' => __('Changes'),
             default => __('Overview'),
         };
     }
@@ -261,7 +275,7 @@ final class ClientController extends Controller
         foreach (App::clients()->sites((int) $client['id']) as $site) {
             $out[] = ['site' => $site, 'active' => $repo->activeAuthorisation((int) $site['id'], $today), 'authorisations' => $repo->authorisations((int) $site['id']),
                       'agents' => $repo->agents((int) $site['id']), 'jobs' => $repo->recentJobs((int) $site['id'], 5),
-                      'directory' => App::directory()->find((int) $site['id'])];
+                      'directory' => App::directory()->find((int) $site['id']), 'snmp' => App::snmpSettings()->find((int) $site['id'])];
         }
         return $out;
     }
@@ -305,6 +319,7 @@ final class ClientController extends Controller
             'certs' => $data->certificates(30, $cid),
             // 1.65: computers the RMM doesn't manage (empty when the client has no healthy RMM link).
             'unmanaged' => count(App::inventory()->unmanaged($cid)),
+            'os_families' => App::inventory()->osFamilies($cid), // 1.73
             // null: no RMM link (no tile); '': RMM data not current (no count shown); else the RMM's name.
             'unmanaged_rmm' => App::inventory()->unmanagedRmm($cid),
             // 1.62: risk score over time (estimated for days before exact scores were recorded).

@@ -10,6 +10,7 @@ declare(strict_types=1);
  *   "cpe:2.3:a:example:bigproduct:1.0" generates 2500 results to exercise pagination)
  * - GET /kev.json, /kev-broken.json                 CISA KEV catalog / an HTML error page
  * - GET /data/v1/epss?cve=A,B                       FIRST EPSS
+ * - GET /api/fortios.json, /api/cisco-ios-xe.json   endoflife.date release lines (1.72)
  * Each request is logged (path, query, whether an apiKey header was present) to $FEEDS_LOG.
  */
 
@@ -60,8 +61,19 @@ if ($path === '/rest/json/cves/2.0') {
     $map = ['cpe:2.3:a:openbsd:openssh:8.9p1' => 'nvd_openssh.json', 'cpe:2.3:a:openbsd:openssh:8.9:p1' => 'nvd_openssh_split.json',
             'cpe:2.3:a:example:webserver' => 'nvd_webserver.json', 'cpe:2.3:a:jquery:jquery:1.12.4' => 'nvd_jquery.json',
             'cpe:2.3:a:google:chrome:120.0.6099.130' => 'nvd_chrome.json',
-            'cpe:2.3:a:wordpress:wordpress:5.0.3' => 'nvd_wordpress.json'];
+            'cpe:2.3:a:wordpress:wordpress:5.0.3' => 'nvd_wordpress.json', 'cpe:2.3:o:fortinet:fortios:7.2.5' => 'nvd_fortios.json'];
     echo isset($map[$match]) ? file_get_contents($fixtures . $map[$match]) : json_encode(['totalResults' => 0, 'vulnerabilities' => []]);
+    exit;
+}
+// Network-card makers (1.73): a few rows in the IEEE registry's CSV layout.
+if ($path === '/oui.csv') {
+    header('Content-Type: text/csv');
+    echo file_get_contents($fixtures . 'oui.csv');
+    exit;
+}
+// Firmware end-of-life (1.72): endoflife.date's per-product lists (made-up dates).
+if (preg_match('#^/api/(fortios|cisco-ios-xe)\.json$#', $path, $m) === 1) {
+    echo file_get_contents($fixtures . 'eol_' . $m[1] . '.json');
     exit;
 }
 if ($path === '/webhook') {

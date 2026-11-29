@@ -79,7 +79,7 @@ $router->add('GET', '/clients/new', [ClientController::class, 'create'], ['perm'
 $router->add('POST', '/clients', [ClientController::class, 'store'], ['perm' => 'clients.manage']);
 $router->add('GET', '/clients/{id}', [ClientController::class, 'show']);
 // A client's pages, one per section (the overview is /clients/{id}); see ClientController::SECTIONS.
-foreach (['findings', 'scans', 'vulnerabilities', 'certificates', 'website', 'agents', 'devices', 'authorisations', 'engagements', 'discovery', 'reports', 'compliance'] as $clientSection) {
+foreach (['findings', 'scans', 'vulnerabilities', 'certificates', 'website', 'agents', 'devices', 'authorisations', 'engagements', 'discovery', 'reports', 'compliance', 'changes'] as $clientSection) {
     $router->add('GET', '/clients/{id}/' . $clientSection, [ClientController::class, 'show']);
 }
 $router->add('GET', '/clients/{id}/overview', [ClientController::class, 'overview'], ['passive' => true]);
@@ -96,6 +96,15 @@ $router->add('POST', '/sites/{id}', [ClientController::class, 'updateSite'], ['p
 $router->add('GET', '/engagements/new', [\Sentinel\Controllers\EngagementController::class, 'newFor'], ['perm' => 'engagements.run']);
 $router->add('GET', '/clients/{id}/engagements/new', [\Sentinel\Controllers\EngagementController::class, 'create'], ['perm' => 'engagements.run']);
 $router->add('POST', '/clients/{id}/engagements', [\Sentinel\Controllers\EngagementController::class, 'store'], ['perm' => 'engagements.run']);
+// Configuration changes (1.70): across clients, and marking one expected on its client's path (client-checked).
+$router->add('GET', '/changes', [\Sentinel\Controllers\ChangesController::class, 'index']);
+$router->add('POST', '/clients/{id}/changes/expected', [\Sentinel\Controllers\ChangesController::class, 'expected'], ['perm' => 'findings.triage']);
+// Prospect scans (1.69): quick public checks of domains that are not clients yet.
+$router->add('GET', '/prospects', [\Sentinel\Controllers\ProspectController::class, 'index'], ['perm' => 'prospects.scan']);
+$router->add('POST', '/prospects', [\Sentinel\Controllers\ProspectController::class, 'scan'], ['perm' => 'prospects.scan']);
+$router->add('GET', '/prospects/{id}', [\Sentinel\Controllers\ProspectController::class, 'show'], ['perm' => 'prospects.scan']);
+$router->add('GET', '/prospects/{id}/report', [\Sentinel\Controllers\ProspectController::class, 'report'], ['perm' => 'prospects.scan']);
+$router->add('POST', '/prospects/{id}/delete', [\Sentinel\Controllers\ProspectController::class, 'delete'], ['perm' => 'prospects.scan']);
 $router->add('GET', '/engagements', [\Sentinel\Controllers\EngagementController::class, 'index']);
 $router->add('GET', '/engagements/{id}', [\Sentinel\Controllers\EngagementController::class, 'show'], ['client' => 'engagement']);
 $router->add('GET', '/engagements/{id}/document', [\Sentinel\Controllers\EngagementController::class, 'document'], ['perm' => ['engagements.run', 'engagements.approve'], 'client' => 'engagement']);
@@ -135,6 +144,9 @@ $router->add('POST', '/clients/{id}/sites/{site}/scan', [AgentController::class,
 $router->add('POST', '/clients/{id}/sites/{site}/directory', [\Sentinel\Controllers\DirectoryController::class, 'save'], ['perm' => 'directory.manage']);
 $router->add('POST', '/clients/{id}/sites/{site}/directory/trust', [\Sentinel\Controllers\DirectoryController::class, 'trust'], ['perm' => 'directory.manage']);
 $router->add('POST', '/clients/{id}/sites/{site}/directory/remove', [\Sentinel\Controllers\DirectoryController::class, 'remove'], ['perm' => 'directory.manage']);
+// SNMP reads of network devices (1.71): settings and sealed credentials per site, like the directory password.
+$router->add('POST', '/clients/{id}/sites/{site}/snmp', [\Sentinel\Controllers\DirectoryController::class, 'saveSnmp'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/snmp/remove', [\Sentinel\Controllers\DirectoryController::class, 'removeSnmp'], ['perm' => 'directory.manage']);
 // Internal devices (inventory sources): everyone views; technicians ask for a sync; admins link and unlink.
 $router->add('GET', '/clients/{id}/devices/{device}', [InventoryController::class, 'device']);
 $router->add('POST', '/clients/{id}/devices/{device}/merge', [InventoryController::class, 'merge'], ['perm' => 'devices.merge']);

@@ -72,6 +72,21 @@ final class AgentKey
     }
 
     /**
+     * The binding of sealed SNMP credentials (1.71): a different prefix from the directory password, so a box sealed
+     * for one purpose never opens as the other. Must match the form's data-aad-prefix (views/clients/agents.php).
+     */
+    public static function snmpAad(int $agentId, string $nonce, string $username): string
+    {
+        return 'msp-sentinel-snmp-v1|agent=' . $agentId . '|nonce=' . $nonce . '|user=' . $username;
+    }
+
+    /** The binding for a purpose ('directory_password' or 'snmp'). */
+    public static function aad(string $purpose, int $agentId, string $nonce, string $username): string
+    {
+        return $purpose === 'snmp' ? self::snmpAad($agentId, $nonce, $username) : self::directoryAad($agentId, $nonce, $username);
+    }
+
+    /**
      * Open a sealed box ({"v":1,"epk","iv","ct"} as JSON). Returns the plaintext, or null when it isn't a valid box for
      * this key and binding.
      */

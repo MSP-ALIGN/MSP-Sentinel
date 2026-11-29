@@ -88,6 +88,40 @@ return [
         ],
         [
             'section' => 'tasks',
+            'title' => 'Network devices (SNMP)',
+            'paragraphs' => [
+                'Network devices (1.71): on the client\'s Agents page, open Network devices (SNMP) for a site and enter read-only SNMP credentials: SNMPv3 (user name, SHA or SHA-256 authentication, AES-128 or no encryption, and the passwords) or an SNMPv2c community, and the addresses of your firewalls, switches and access points (inside the site\'s internal authorization): the credentials only ever go to those addresses. The agent needs version 1.71 or newer. Admins (the Manage directory checks permission) set them. Your browser seals them for the site\'s agent before they are sent: Sentinel only relays them and cannot read them; the agent keeps them sealed.',
+                'At each full scan, the agent sends one read-only request to each listed device it found and reads its description, model, firmware version, name and uptime. The device\'s page shows them under Network device (SNMP). Fortinet (FortiOS), SonicWall (SonicOS), Ubiquiti UniFi, Cisco (IOS and IOS XE) and Meraki are recognized; other devices show their own description. Nothing is ever changed on a device.',
+                'Findings: SNMPv2c in use (the community string travels in clear text; switch to SNMPv3), and Not restarted for over a year (firmware updates need a restart). The Agents page shows how many devices answered at the last read and, if some did not, the first reason (for example a wrong password or an unknown user name).',
+                'Firmware (1.72): FortiOS, SonicOS and Cisco IOS XE versions are matched against the vulnerability feeds like installed software (actively exploited or critical: Fail; high: Warning). A daily end-of-life feed (endoflife.date, public data) covers FortiOS and Cisco IOS XE: firmware on a release line that no longer gets security updates is a Warning, and the device page shows Vendor support. For SonicOS, UniFi, Meraki and classic IOS the support status is shown as not known; UniFi, classic Cisco IOS, Cisco ASA and NX-OS firmware, and any version that couldn\'t be read in full, is shown but not matched against vulnerabilities.',
+                'Turn off removes the settings and what the devices reported, closes those findings, and tells the agent to delete the credentials.',
+            ],
+        ],
+        [
+            'section' => 'tasks',
+            'title' => 'Changes',
+            'paragraphs' => [
+                'Changes (1.70) lists what changed since Sentinel last looked: Changes in a client\'s menu for that client, or Changes in the main menu for every client you see. Risky changes not yet reviewed are counted next to the menu item.',
+                'What is tracked: ports opened or closed on a client\'s internet-facing addresses (from the regular scans); SPF, DMARC (record and policy) and DKIM records added, removed or changed for each client domain (from the email checks); and people added to or removed from Domain Admins (from the on-premises agent\'s directory checks, when it read the whole group).',
+                'Risky changes alert you in the app, by email (immediate or both) and on Teams/Slack: a newly exposed port, SPF or DMARC removed, a weaker DMARC policy, an SPF record that lets everyone send, or a new Domain Admin.',
+                'When you know why a change happened, enter a note and click Mark expected on the client\'s Changes page (anyone who may triage findings). The note and who marked it stay with the change, and the audit log has it too.',
+                'Quiet first look: the first time Sentinel sees an address, a domain or an Active Directory, it records it as the starting point without listing or alerting anything. Only proven changes count: a port only counts as closed after a complete scan, and as opened only if an earlier complete scan looked at that port (adding ports to a client\'s port list reports nothing); a failed DNS lookup never reports a record as removed. One alert per client per scan; the same risky change within a day is not alerted again. Changes are kept for a year.',
+            ],
+        ],
+        [
+            'section' => 'tasks',
+            'title' => 'Prospect scans',
+            'paragraphs' => [
+                'Prospect scans (1.69) give a quick grade for a company that is not a client yet, for a one-page report you can send them. Prospect scans in the left menu → type the company name and its domain → Scan now. It takes up to a minute.',
+                'What it checks: the email records (who hosts the email, SPF, DMARC and DKIM), one ordinary visit to the website\'s home page (HTTPS and the redirect to it, the certificate, the encryption version, security headers, cookies, visible software versions), and how many names under the domain appear in public certificate logs. No port scans, no other pages, nothing that needs the company\'s permission. A domain that points at a private address is never visited. Breach exposure is not included: the breach service only covers domains verified in your own account.',
+                'The grade: every check starts from 100 and each problem takes points off (a missing DMARC policy 20, a website not forced to HTTPS 15, and so on); 90 and up is A, 80 B, 70 C, 60 D, below that F.',
+                'Open the one-page report to print it or save it as PDF: your branding, the grade, the top five issues in plain language, what is already fine, and your contact details with an invitation to a full assessment. Sentinel never emails prospects.',
+                'Prospect scans are kept apart from clients: no findings, tickets or alerts. They are deleted after 90 days. Make a client opens the Add client form with the company name and a note; scanning the new client still needs an authorization.',
+                'Who can use it: admins, and anyone whose role has Run prospect scans (Users → Roles). Each person can run 20 scans an hour. Every scan, report view and deletion is in the audit log.',
+            ],
+        ],
+        [
+            'section' => 'tasks',
             'title' => 'Reports',
             'paragraphs' => [
                 'To create a report: Reports in the left menu → Create a report, pick the client, the kind and the period, then Create. Or open the client\'s own Reports page (Manage → Reports). Technicians and admins create reports; everyone can read them.',
@@ -375,6 +409,50 @@ return [
     ],
     'releases' => [
         [
+            'version' => '1.73.1',
+            'date' => '2026-11-29',
+            'items' => [
+                'Fixed: the Devices by operating system panel on a client\'s Overview spans the full width again.',
+                'The demo data now shows a firewall and a switch read over SNMP, a Mac, a Linux desktop and a change log.',
+                'Refreshed screenshots in the README and guides.',
+            ],
+        ],
+        [
+            'version' => '1.73.0',
+            'date' => '2026-11-29',
+            'items' => [
+                'Mac and Linux coverage: Macs and Linux desktops are recognized from the network card\'s maker and the services they answer on (two signs needed), count as unmanaged computers like Windows, and each device shows why its operating system was guessed. Devices by operating system on the Overview and in the technical report. The maker is only seen on the agent\'s own network segment.',
+            ],
+        ],
+        [
+            'version' => '1.72.0',
+            'date' => '2026-11-29',
+            'items' => [
+                'Firmware vulnerabilities and end-of-life: firmware read over SNMP (FortiOS, SonicOS, Cisco IOS/IOS XE) is matched against the vulnerability feeds, and a daily end-of-life feed flags FortiOS and Cisco IOS XE release lines that no longer get security updates.',
+            ],
+        ],
+        [
+            'version' => '1.71.0',
+            'date' => '2026-11-29',
+            'items' => [
+                'Network devices over SNMP: with read-only SNMP credentials per site (sealed for the agent), full scans read each device\'s brand, model, firmware and uptime. New checks: SNMPv2c in use, and devices not restarted for over a year.',
+            ],
+        ],
+        [
+            'version' => '1.70.0',
+            'date' => '2026-11-29',
+            'items' => [
+                'Configuration change tracking: a Changes page per client and across clients lists ports opened or closed, email records changed and Domain Admins added or removed. Risky changes alert; mark a change expected with a note.',
+            ],
+        ],
+        [
+            'version' => '1.69.0',
+            'date' => '2026-11-29',
+            'items' => [
+                'Prospect scans: grade a company that is not a client yet from public checks (email records, one visit to its home page, public certificate logs) and print a one-page branded report. Kept 90 days, apart from clients. Admins, and anyone given the Run prospect scans permission.',
+            ],
+        ],
+        [
             'version' => '1.68.0',
             'date' => '2026-11-28',
             'items' => [
@@ -400,7 +478,7 @@ return [
             'version' => '1.65.0',
             'date' => '2026-11-28',
             'items' => [
-                'Unmanaged computers: Windows computers the agent finds that NinjaOne doesn\'t manage become a Warning after 3 days, with a Devices filter, an Overview count and a table in the technical report.',
+                'Unmanaged computers: Windows computers the agent finds that NinjaOne doesn\'t manage become a Warning after 3 days, with a Devices filter, an Overview count and a table in the technical report. Since 1.73 also Macs and Linux desktops recognized with two signs.',
             ],
         ],
         [

@@ -286,6 +286,87 @@
       "CNAME": [
         "gone-lb-123.us-east-1.elb.amazonaws.com"
       ]
+    },
+    "prospect-bad.example": {
+      "A": [
+        "203.0.113.190"
+      ],
+      "MX": [
+        "mx.mailhost.example"
+      ],
+      "TXT": [
+        "v=spf1 include:mailhost.example +all"
+      ]
+    },
+    "prospect-good.example": {
+      "MX": [
+        "prospect-good-example.mail.protection.outlook.com"
+      ],
+      "TXT": [
+        "v=spf1 include:spf.protection.outlook.com -all"
+      ]
+    },
+    "www.prospect-good.example": {
+      "A": [
+        "203.0.113.192"
+      ]
+    },
+    "_dmarc.prospect-good.example": {
+      "TXT": [
+        "v=DMARC1; p=reject; rua=mailto:dmarc@prospect-good.example"
+      ]
+    },
+    "selector1._domainkey.prospect-good.example": {
+      "TXT": [
+        "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmadeuptestkey"
+      ]
+    },
+    "prospect-inside.example": {
+      "A": [
+        "10.0.0.9"
+      ],
+      "MX": [
+        "mx.mailhost.example"
+      ],
+      "TXT": [
+        "v=spf1 -all"
+      ]
+    },
+    "_dmarc.prospect-inside.example": {
+      "TXT": [
+        "v=DMARC1; p=none"
+      ]
+    },
+    "shop.prospect-good.example": {
+      "MX": [
+        "prospect-good-example.mail.protection.outlook.com"
+      ],
+      "TXT": [
+        "v=spf1 include:spf.protection.outlook.com -all"
+      ]
+    },
+    "prospect-loop.example": {
+      "A": [
+        "127.0.0.1"
+      ]
+    },
+    "www.prospect-loop.example": {
+      "A": [
+        "169.254.169.254"
+      ]
+    },
+    "xn--bcher-kva.example": {
+      "MX": [
+        "mx.mailhost.example"
+      ],
+      "TXT": [
+        "v=spf1 -all"
+      ]
+    },
+    "_dmarc.xn--bcher-kva.example": {
+      "TXT": [
+        "v=DMARC1; p=quarantine"
+      ]
     }
   },
   "behaviours": {

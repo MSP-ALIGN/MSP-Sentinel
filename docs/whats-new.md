@@ -2,6 +2,104 @@
 
 Earlier releases of MSP Sentinel, newest first. The latest ones are under [What's new](../README.md#whats-new) in the README, and every change is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.71.0 (2026-11-29): Network devices over SNMP
+
+- **See your firewalls, switches and access points.** On a client's Agents page, each site now has **Network devices
+  (SNMP)**. Enter read-only SNMP credentials (SNMPv3 recommended, SNMPv2c supported) and the addresses of your
+  network devices, and during each full scan the agent reads each one's **brand, model, firmware and uptime**, shown
+  on the device's page. The credentials only ever go to the addresses you list.
+- **Fortinet, SonicWall, Ubiquiti UniFi and Cisco/Meraki** are recognized, with the FortiOS, SonicOS, UniFi and Cisco
+  IOS/IOS XE firmware version. Other devices show what they report about themselves.
+- **New checks:** a device still using **SNMPv2c** (its community string travels in clear text), and one **not restarted
+  for over a year** (a sign firmware updates aren't being installed). Telnet and plain-HTTP logins were already
+  flagged.
+- **Credentials stay sealed.** As with the Active Directory password, your browser seals the SNMP passwords for the
+  site's agent before anything is sent; Sentinel only relays them and can't read them. The agent sends one read-only
+  request per device and never changes anything.
+- Known vulnerabilities and end-of-life for the firmware follow in the next release.
+
+### 1.70.0 (2026-11-29): Configuration change tracking
+
+- **See what changed, not only what's wrong.** Sentinel compares each look with the last one and lists every change
+  on a new **Changes** page per client (in its menu, with a count of risky changes to review) and across all clients
+  (**Changes** in the main menu):
+  - **Exposed ports:** a port opened or closed on a client's internet-facing address, from the regular scans.
+  - **Email records:** SPF, DMARC (record and policy) and DKIM added, removed or changed for each client domain.
+  - **Domain Admins:** someone added to or removed from Domain Admins, from the on-premises agent's directory checks.
+- **Risky changes alert** (in the app, by email and to Teams/Slack): a newly exposed port, SPF or DMARC removed, a
+  weaker DMARC policy, an SPF record that lets everyone send, or a new Domain Admin.
+- **Mark expected** with a note when you know why a change happened; who marked it and why stay on the change.
+- **Quiet start, no floods.** The first time Sentinel sees an address, domain or directory it just records it, so
+  turning this on, new scope or a moved address never floods you. Only proven changes count (a partial scan never
+  reports a port as closed; adding ports to a client's port list never reports ports that were always open; a failed
+  DNS lookup never reports a record as removed), and you get one alert per client per scan.
+- The change history is kept for a year.
+
+### 1.69.0 (2026-11-29): Prospect scans
+
+- **Scan a company that isn't a client yet.** **Prospect scans** in the menu: type the company name and its domain,
+  and in under a minute Sentinel grades it A to F from what anyone on the internet can see:
+  - **Email:** who hosts it, and whether SPF, DMARC and DKIM stop others sending email in its name.
+  - **Website:** one ordinary visit to the home page, as a browser makes: HTTPS and the redirect to it, the
+    certificate, the encryption version, security headers, cookies, and visible software versions.
+  - **Public footprint:** how many names under the domain appear in public certificate logs.
+- **Safe by design.** No port scans, no probing of other pages, nothing that needs the company's permission. A domain
+  that points at a private address is never visited.
+- **A one-page branded report** to print or save as PDF: the grade, the top issues in plain language, what's
+  already fine, and your contact details with an invitation to a full assessment. Sentinel never emails prospects.
+- **Kept apart from clients.** No findings, tickets or alerts. Scans are deleted after 90 days. **Make a client**
+  starts a new client with the company name; scanning it still needs an authorization.
+- **Who can use it:** admins, and anyone given the new **Run prospect scans** permission (Users → Roles). Each person
+  can run 20 scans an hour, one at a time, and every scan, report and deletion is in the audit log.
+- Fixes from review: a domain with nothing to check gets no grade instead of an A; subdomains use their
+  organization's DMARC policy; website checks no longer contradict each other; outdated encryption is reported
+  correctly; international domain names work; the hourly limit can't be reset or raced; nothing else in the app
+  waits while a scan runs, not even the same person's other tabs.
+
+### 1.68.0 (2026-11-28): Decide findings from ITFlow
+
+- **Mark a finding from its ticket.** On the ITFlow settings page, choose one of your own ITFlow statuses for
+  **false positive** and one for **accept the risk** (for example "False positive" and "Risk accepted"). When a
+  technician moves a Sentinel ticket to that status, Sentinel marks every open finding on the ticket, adds a note
+  and resolves the ticket.
+- **Or resolve with a tag.** Optionally, a ticket resolved with a reply that starts with `False positive:` or
+  `Accept risk:` works the same way, and the rest of the reply becomes the reason. Only the reply written when the
+  ticket is resolved counts, and only one by an ITFlow user, never a client's emailed reply. Without a tag, a resolved ticket is checked again, as before.
+- **Recorded honestly.** The finding's history and the audit log say which ticket and status decided it ("Marked
+  false positive from ITFlow ticket TCK-1234 (status: False positive)"). Undo it in Sentinel at any time.
+- Both are off until you fill them in. ITFlow can't list its statuses, so type the name as it is in ITFlow.
+
+### 1.67.0 (2026-11-28): A tidier My profile and Integrations page
+
+- **My profile is organized.** A header shows your initials, name, role, clients, two-factor status and Microsoft
+  link. Side tabs split the rest:
+  - **Account**: who you are.
+  - **Sign-in & security**: password, two-factor and recovery codes, Microsoft account.
+  - **Preferences**: email alerts, appearance, time zone.
+- **One Save for preferences.** Change any of them and click **Save changes** once. The confirmation lists what
+  changed, and nothing is saved if one value is wrong.
+- The tabs follow the address (`/profile#security`), and the page works on phones.
+- With JavaScript off, every tab's settings show one after another, on My profile and on Settings.
+- **Integrations as cards.** Administration → Integrations shows one card per integration: ITFlow, NinjaOne, MSP
+  Align, Breach monitoring and Sign in with Microsoft. Each card shows a status (On, Off, Needs attention or Not set
+  up) and a key fact, such as the clients synced, the users linked or the last check.
+- **A settings page per integration.** Click a card to open that integration's own page
+  (`/admin/integrations/itflow`, ...), with a link back to all integrations.
+
+### 1.66.0 (2026-11-28): Not in RMM by design
+
+- **For computers that can't be in NinjaOne**, such as a lab machine without internet, a kiosk or a vendor-managed
+  PC. Mark one from its device page, or tick several under **Unmanaged computers** on the Devices page, and say why
+  (a note is required).
+- **What marking does.** Marked computers are no longer reported as unmanaged. Their finding closes as exempt, and
+  reports don't count that as a fix. They're listed under **Not in RMM by design** with the note and who marked
+  them.
+- **Undo** with **Check it again**. Anyone who may triage findings can mark or undo, and every change is audited.
+- Fixes from review:
+  - ITFlow tickets for marked computers get an honest "not a fix" note.
+  - Undoing a mark doesn't show the finding as reappeared.
+  - Marking and undoing send the usual alerts and events.
+
 ### 1.65.0 (2026-11-28): Unmanaged computers
 
 - **Find computers your RMM doesn't manage.** When a client has both an on-premises agent and a NinjaOne link, a

@@ -180,8 +180,12 @@ try {
                     <?= $navItem('/', 'bi-speedometer2', __('Dashboard')) ?>
                     <?= $navItem('/clients', 'bi-building', __('Clients')) ?>
                     <?= $navItem('/findings', 'bi-exclamation-diamond', __('Findings')) ?>
+                    <?= $navItem('/changes', 'bi-clock-history', __('Changes')) ?>
                     <?= $navItem('/engagements', 'bi-crosshair', __('Pen-test engagements')) ?>
                     <?= $navItem('/reports', 'bi-file-earmark-text', __('Reports')) ?>
+                    <?php if (can('prospects.scan')): ?>
+                    <?= $navItem('/prospects', 'bi-binoculars', __('Prospect scans')) ?>
+                    <?php endif; ?>
                     <li class="nav-header"><?= e(mb_strtoupper(__('More'))) ?></li>
                     <?php if ($isAdmin): ?>
                     <?= $navItem('/admin', 'bi-gear', __('Administration')) ?>

@@ -28,7 +28,7 @@ $other = count($device['software']) - count($matched);
                     <dt class="col-5"><?= e(__('Disk encryption')) ?></dt><dd class="col-7"><?= e(match ($device['encryption']) { 'on' => __('On'), 'off' => __('Off'), default => __('Unknown') }) ?></dd>
                     <dt class="col-5"><?= e(__('Last contact')) ?></dt><dd class="col-7"><?= e(when($device['last_contact'] ?? '?')) ?></dd>
                 </dl>
-                <?php if (($device['source'] ?? '') === 'agent' && $device['os_name'] !== ''): ?><div class="text-body-secondary mt-1"><?= e(__('Operating system and type worked out from the network (Windows over SMB, or service banners).')) ?></div><?php endif; ?>
+                <?php if (($device['source'] ?? '') === 'agent' && $device['os_name'] !== ''): ?><div class="text-body-secondary mt-1"><?= e(($device['os_reason'] ?? '') !== '' ? __('Worked out from the network: {why}.', ['why' => $device['os_reason']]) : __('Operating system and type worked out from the network (Windows over SMB, or service banners).')) ?></div><?php endif; ?>
                 <?php $canMerge = can('devices.merge'); ?>
                 <?php foreach ($merged ?? [] as $m): ?>
                 <div class="alert alert-info mt-2 mb-0 py-2"><i class="bi bi-intersect me-1" aria-hidden="true"></i><?= e(__('Also found by the on-premises agent as {name} ({ip}): shown as one device ({how}).', [
@@ -67,6 +67,28 @@ $other = count($device['software']) - count($matched);
                 <?php if ($device['removed_at'] !== null): ?><div class="alert alert-secondary mt-2 mb-0 py-2"><?= e(__('No longer reported by the source since {t}.', ['t' => when($device['removed_at'])])) ?></div><?php endif; ?>
             </div>
         </div>
+        <?php $snmpInfo = json_decode((string) ($device['snmp'] ?? ''), true); if (is_array($snmpInfo)): // 1.71: what the device reported over SNMP (untrusted, escaped) ?>
+        <div class="card mb-3">
+            <div class="card-header"><h2 class="card-title h6 mb-0"><i class="bi bi-hdd-network me-1" aria-hidden="true"></i><?= e(__('Network device (SNMP)')) ?></h2></div>
+            <div class="card-body small">
+                <dl class="row mb-0">
+                    <?php if (($snmpInfo['vendor'] ?? '') !== ''): ?><dt class="col-sm-4"><?= e(__('Brand')) ?></dt><dd class="col-sm-8"><?= e($snmpInfo['vendor']) ?></dd><?php endif; ?>
+                    <dt class="col-sm-4"><?= e(__('Model')) ?></dt><dd class="col-sm-8"><?= e(($snmpInfo['model'] ?? '') !== '' ? $snmpInfo['model'] : __('not reported')) ?></dd>
+                    <dt class="col-sm-4"><?= e(__('Firmware')) ?></dt><dd class="col-sm-8"><?= e(($snmpInfo['firmware'] ?? '') !== '' ? $snmpInfo['firmware'] : (($snmpInfo['vendor'] ?? '') === 'Meraki' ? __('managed by Meraki (not reported)') : __('not reported'))) ?></dd>
+                    <?php ['fw' => $fwInfo, 'life' => $life] = $firmwareSupport ?? ['fw' => null, 'life' => null]; ?>
+                    <?php if ($fwInfo !== null): ?><dt class="col-sm-4"><?= e(__('Vendor support')) ?></dt><dd class="col-sm-8">
+                        <?php if ($life === null): ?><span class="text-body-secondary"><?= e($fwInfo['eol'] === '' ? __('not known for this firmware (no public end-of-life data)') : __('not known yet (end-of-life data not loaded, or this release line isn\'t listed)')) ?></span>
+                        <?php elseif ($life['ended']): ?><span class="text-danger"><i class="bi bi-x-octagon me-1" aria-hidden="true"></i><?= e($life['eol_date'] !== null ? __('ended {d} ({c})', ['d' => $life['eol_date'], 'c' => $fwInfo['name'] . ' ' . $life['cycle']]) : __('ended ({c})', ['c' => $fwInfo['name'] . ' ' . $life['cycle']])) ?></span>
+                        <?php else: ?><span class="text-success"><i class="bi bi-check-circle me-1" aria-hidden="true"></i><?= e($life['eol_date'] !== null ? __('supported until {d} ({c})', ['d' => $life['eol_date'], 'c' => $fwInfo['name'] . ' ' . $life['cycle']]) : __('supported ({c})', ['c' => $fwInfo['name'] . ' ' . $life['cycle']])) ?></span><?php endif; ?>
+                        <?php if ($fwInfo['cpe'] === ''): ?><div class="text-body-secondary"><?= e(__('Known vulnerabilities can\'t be matched for this firmware (no reliable product ID in the vulnerability feeds).')) ?></div><?php endif; ?></dd><?php endif; ?>
+                    <?php if (is_int($snmpInfo['uptime_s'] ?? null)): ?><dt class="col-sm-4"><?= e(__('Running for')) ?></dt><dd class="col-sm-8"><?= e(__('{n} days', ['n' => intdiv($snmpInfo['uptime_s'], 86400)])) ?></dd><?php endif; ?>
+                    <?php if (($snmpInfo['name'] ?? '') !== ''): ?><dt class="col-sm-4"><?= e(__('Name')) ?></dt><dd class="col-sm-8"><?= e($snmpInfo['name']) ?></dd><?php endif; ?>
+                    <dt class="col-sm-4"><?= e(__('Read with')) ?></dt><dd class="col-sm-8"><?= e(($snmpInfo['version'] ?? '') === '3' ? 'SNMPv3' : 'SNMPv2c') ?> · <?= e(when((string) $device['snmp_seen_at'])) ?></dd>
+                    <?php if (($snmpInfo['descr'] ?? '') !== ''): ?><dt class="col-sm-4"><?= e(__('Description')) ?></dt><dd class="col-sm-8 text-break"><?= e($snmpInfo['descr']) ?></dd><?php endif; ?>
+                </dl>
+            </div>
+        </div>
+        <?php endif; ?>
         <div class="card mb-3">
             <div class="card-header"><h2 class="card-title h6 mb-0"><?= e(__('Problems and findings')) ?></h2></div>
             <div class="card-body small">

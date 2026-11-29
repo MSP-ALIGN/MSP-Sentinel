@@ -49,6 +49,28 @@ final class Session
         session_start();
     }
 
+    /**
+     * Save and release the session while a long request works (1.69), so the same user's other tabs aren't held up by
+     * PHP's session lock. Nothing may be read from or written to the session until resume().
+     */
+    public static function pause(): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+    }
+
+    /**
+     * Open the session again after pause(), with whatever other requests saved meanwhile (a sign-out in another tab
+     * included: the caller's next page checks sign-in as usual).
+     */
+    public static function resume(): void
+    {
+        if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+            session_start();
+        }
+    }
+
     /** Read a session value (server-side data, set only by this app). */
     public static function get(string $key, mixed $default = null): mixed
     {

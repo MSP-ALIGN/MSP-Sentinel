@@ -1,0 +1,12 @@
+[
+ {
+  "issuer_name": "C=XX, O=Example CA",
+  "common_name": "prospect-bad.example",
+  "name_value": "prospect-bad.example\nwww.prospect-bad.example\nmail.prospect-bad.example\nvpn.prospect-bad.example"
+ },
+ {
+  "issuer_name": "C=XX, O=Example CA",
+  "common_name": "shop.prospect-bad.example",
+  "name_value": "shop.prospect-bad.example\n<b>x</b>.prospect-bad.example"
+ }
+]

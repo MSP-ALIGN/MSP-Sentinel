@@ -212,6 +212,14 @@ final class AgentService
                 $extra['directory'] = ['domain' => (string) $dir['domain'], 'dc_ip' => (string) $dir['dc_ip'], 'cert_trusted' => (string) $dir['cert_trusted']];
             }
             $extra['listen'] = max(0, min(300, $this->listenSeconds));
+            // 1.71: read the devices' model, firmware and uptime over SNMP, once this agent holds the site's credentials.
+            $snmpRepo = new SnmpRepository($this->db);
+            $snmpTargets = array_values(array_filter(SnmpRepository::targets($snmpRepo->find((int) $job['site_id'])),
+                static fn (string $r): bool => InternalRanges::allWithin([$r], $auth['ranges_list'])));
+            if (in_array(161, $udp, true) && $snmpTargets !== [] && $snmpRepo->ready((int) $job['site_id'], (int) $agent['id'])) {
+                $extra['snmp_read'] = true;
+                $extra['snmp_targets'] = $snmpTargets; // the only addresses the credentials are sent to (signed)
+            }
         }
         // The site's scan gentleness (an nmap timing profile; never faster than -T3), signed like the targets.
         $timing = (string) ($agent['agent_timing'] ?? 'gentle');
@@ -257,6 +265,11 @@ final class AgentService
             return ['accepted' => 0, 'rejected' => count((array) ($data['hosts'] ?? [])), 'new_devices' => 0, 'status' => 'cancelled'];
         }
         $stats = ['accepted' => 0, 'rejected' => 0, 'new_devices' => 0, 'status' => $status];
+        $snmpSeen = ['ok' => 0, 'failed' => 0, 'error' => '']; // 1.71: the SNMP read's summary for the Agents page
+        // Only while SNMP is still on for the site, and only for its listed devices (a scan running while it was turned off
+        // must not bring the data back).
+        $snmpSettings = (new SnmpRepository($this->db))->find($siteId);
+        $snmpTargets = $snmpSettings !== null && $snmpSettings['cred_state'] === 'held' ? SnmpRepository::targets($snmpSettings) : [];
         $hadDevices = (int) $this->db->query("SELECT COUNT(*) FROM devices WHERE source = 'agent' AND site_id = {$siteId}")->fetchColumn() > 0;
         $knownIps = $this->knownElsewhereIps($clientId);
         $new = [];
@@ -300,6 +313,9 @@ final class AgentService
                         // An undecided (or skipped) check keeps the earlier answer: no answer is not evidence of a fix.
                         $this->db->prepare('UPDATE devices SET checks = :c WHERE id = :id')->execute(['c' => self::checks($snmp, ['snmp_public', 'snmp_private'], (string) $prev->fetchColumn()), 'id' => $deviceId]);
                         $this->saveOsGuess($deviceId, is_array($h['ntlm'] ?? null) ? $h['ntlm'] : null);
+                        if ($snmpTargets !== [] && InternalRanges::allWithin([$ip], $snmpTargets)) {
+                            $snmpSeen = $this->saveSnmp($deviceId, $h['snmp_info'] ?? null, $snmpSeen);
+                        }
                     }
                     $stats['accepted']++;
                 }
@@ -322,6 +338,11 @@ final class AgentService
                     $remaining[] = $ip;
                 }
             }
+        }
+        if ($full && $snmpSeen['ok'] + $snmpSeen['failed'] > 0) {
+            (new SnmpRepository($this->db))->saveReadResult($siteId, $snmpSeen['failed'] === 0
+                ? __('{n} device(s) answered.', ['n' => $snmpSeen['ok']])
+                : __('{n} device(s) answered, {f} did not (first reason: {e}).', ['n' => $snmpSeen['ok'], 'f' => $snmpSeen['failed'], 'e' => $snmpSeen['error']]));
         }
         if ($full) {
             $this->ingestDirectory($siteId, $data['directory'] ?? null);
@@ -397,6 +418,25 @@ final class AgentService
         }
         $error = $bind === 'ok' ? '' : InventoryRepository::clean($d['error'] ?? '', 300);
         $this->directory->saveResults($siteId, $results, $error, $sha, $sha !== '' ? $subject : '');
+        // Change tracking (1.70): Domain Admins members, only from a fresh, complete list (the agent read every member).
+        $da = $bind === 'ok' && is_array($d['checks'] ?? null) ? ($results['domain_admins'] ?? null) : null;
+        if (is_array($da) && (int) $da['count'] === count($da['names'])) {
+            try {
+                $clientId = (int) $this->db->query('SELECT client_id FROM sites WHERE id = ' . $siteId)->fetchColumn();
+                $members = [];
+                foreach ($da['names'] as $n) {
+                    $members[mb_strtolower((string) $n)] = (string) $n;
+                }
+                // One history per directory domain, so two sites reading the same domain don't report each change twice.
+                $domain = mb_strtolower(trim((string) ($site['domain'] ?? '')));
+                if ($clientId > 0 && $domain !== '') {
+                    $tracker = \Sentinel\Core\App::changes();
+                    $tracker->alert($clientId, $tracker->observe($clientId, 'domain_admins', 'ad:' . $domain, $members));
+                }
+            } catch (\Throwable $ex) {
+                error_log('[msp-sentinel] change tracking (Domain Admins) failed for site ' . $siteId . ': ' . $ex->getMessage());
+            }
+        }
     }
 
     /**
@@ -665,7 +705,9 @@ final class AgentService
             $sw->execute(['d' => $deviceId, 'n' => $n, 'v' => $v, 'pr' => mb_substr($s['name'], 0, 80), 'cpe' => $s['cpe'], 'dist' => $s['distro'] ? 1 : 0, 'h' => hash('sha256', $n . "\0" . $v)]);
             $ids[] = (int) $this->db->lastInsertId();
         }
-        $this->db->prepare('DELETE FROM device_software WHERE device_id = ?' . ($ids === [] ? '' : ' AND id NOT IN (' . implode(',', $ids) . ')'))->execute([$deviceId]);
+        // The firmware row from the SNMP read (1.72) isn't a port: it stays until the device reports other firmware.
+        $this->db->prepare('DELETE FROM device_software WHERE device_id = ? AND name_hash <> ?' . ($ids === [] ? '' : ' AND id NOT IN (' . implode(',', $ids) . ')'))
+            ->execute([$deviceId, InventoryRepository::FIRMWARE_HASH]);
     }
 
     /**
@@ -706,12 +748,14 @@ final class AgentService
         $ports = $this->db->prepare('SELECT port, product, version, extra_info, web FROM device_ports WHERE device_id = :d');
         $ports->execute(['d' => $deviceId]);
         $rows = array_map(static fn (array $r): array => array_merge($r, ['web' => json_decode((string) ($r['web'] ?? ''), true)]), $ports->fetchAll());
-        $g = \Sentinel\Inventory\OsGuess::guess($n, $rows);
+        // 1.73: the network card's maker (IEEE registry) is one clue for Macs and Linux desktops.
+        $mac = (string) $this->db->query('SELECT mac FROM devices WHERE id = ' . $deviceId)->fetchColumn();
+        $g = \Sentinel\Inventory\OsGuess::guess($n, $rows, (new \Sentinel\Inventory\MacVendors($this->db))->lookup($mac));
         // A guess without a build (banners only, e.g. one scan where the NTLM answer timed out) never replaces one with
         // a build (from NTLM): the weaker guess would flip the name back and forth between scans (1.39).
         if ($g !== null) {
-            $this->db->prepare("UPDATE devices SET os_name = :o, os_build = :b, device_class = :c WHERE id = :id AND (:b2 <> '' OR os_build = '' OR os_build IS NULL)")
-                ->execute(['o' => mb_substr($g['os_name'], 0, 255), 'b' => $g['os_build'], 'b2' => $g['os_build'], 'c' => $g['device_class'], 'id' => $deviceId]);
+            $this->db->prepare("UPDATE devices SET os_name = :o, os_build = :b, device_class = :c, os_reason = :r WHERE id = :id AND (:b2 <> '' OR os_build = '' OR os_build IS NULL)")
+                ->execute(['o' => mb_substr($g['os_name'], 0, 255), 'b' => $g['os_build'], 'b2' => $g['os_build'], 'c' => $g['device_class'], 'r' => mb_substr($g['reason'], 0, 255), 'id' => $deviceId]);
         }
         // 1.57.3: the SMB answer's names go through hostname() too (a box whose own name is localhost answers "LOCALHOST"),
         // or they would bring "localhost" back after every full scan.
@@ -817,5 +861,46 @@ final class AgentService
             'category' => in_array($w['category'] ?? '', $categories, true) ? (string) $w['category'] : 'other', 'scheme' => ($w['scheme'] ?? '') === 'https' ? 'https' : 'http',
             'login_over_http' => ($w['login_over_http'] ?? false) === true && ($w['scheme'] ?? '') !== 'https',
         ], JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+
+    /**
+     * What one device reported over SNMP (1.71), made readable (NetworkDevices::identify) and stored with the time.
+     * A device that didn't answer keeps what it reported before (no answer is no evidence: a timeout, a device that
+     * isn't a network device at all). Returns the scan's running summary.
+     *
+     * Untrusted: everything in $info (from the agent and the device): types checked, values cleaned and cut short.
+     *
+     * @param array{ok:int, failed:int, error:string} $seen
+     * @return array{ok:int, failed:int, error:string}
+     */
+    private function saveSnmp(int $deviceId, mixed $info, array $seen): array
+    {
+        if (!is_array($info)) {
+            return $seen;
+        }
+        if (($info['ok'] ?? false) !== true || !is_array($info['values'] ?? null)) {
+            $seen['failed']++;
+            if ($seen['error'] === '') {
+                $seen['error'] = InventoryRepository::clean($info['error'] ?? '', 200);
+            }
+            return $seen;
+        }
+        $values = [];
+        foreach (array_slice($info['values'], 0, 20, true) as $k => $v) {
+            if (is_string($k) && (isset(\Sentinel\Snmp\SnmpClient::OIDS[$k]) || $k === 'engine_time') && (is_string($v) || is_int($v))) {
+                $values[$k] = mb_substr((string) $v, 0, 255);
+            }
+        }
+        $device = NetworkDevices::identify($values, (string) ($info['version'] ?? ''));
+        $this->db->prepare('UPDATE devices SET snmp = :s, snmp_seen_at = UTC_TIMESTAMP() WHERE id = :id')
+            ->execute(['s' => json_encode($device, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 'id' => $deviceId]);
+        // 1.72: matched against the vulnerability feeds. A read without the firmware value (a restricted SNMP view, a
+        // timeout on one OID) keeps the row: missing data is no evidence of a fix.
+        $fw = NetworkDevices::firmware($device);
+        if ($fw !== null) {
+            $this->inventory->setFirmware($deviceId, $fw);
+        }
+        $seen['ok']++;
+        return $seen;
     }
 }

@@ -67,7 +67,48 @@ its state folder (on Linux `/var/lib/sentinel-agent/dc-pins.json`). It won't sen
 even if Sentinel asks. If the domain controller really moves, someone on the agent machine deletes that file; the
 agent then pins the new address at its next sign-in.
 
+## Read network devices over SNMP
+
+Since 1.71 the agent can read your firewalls, switches and access points over SNMP during full scans.
+
+![A firewall's device page: brand, model, firmware, uptime and SNMP version, with the SNMPv2c finding](../images/network-device.webp)
+
+1. On your devices, create a **read-only** SNMP account: SNMPv3 with SHA (or SHA-256) authentication and AES
+   encryption is best; an SNMPv2c community works too.
+2. On the client's **Agents** page, open **Network devices (SNMP)** for the site and enter the version, user name,
+   protocols and passwords (or the community), and the **addresses of your network devices** (one address or range
+   per line, inside the site's internal authorization). Your browser seals the secrets for the site's agent before
+   anything is sent: Sentinel only relays them and can't read them. The agent needs version 1.71 or newer.
+3. At the next full scan, the agent sends one read-only request to each listed device it found. The credentials only
+   ever go to those addresses, never to other computers on the network. Each device's page then shows
+   its brand, model, firmware and uptime, and the Agents page shows how many devices answered (and why others didn't).
+
+Fortinet (FortiOS), SonicWall (SonicOS), Ubiquiti UniFi, Cisco (IOS and IOS XE) and Meraki are recognized; Meraki
+devices are cloud managed and don't report their firmware. New findings: **SNMPv2c in use** and **Not restarted for
+over a year** (from SNMPv3's engine time; with SNMPv2c, the device's uptime counter wraps after about 497 days, so very
+long uptimes can show smaller than they are). Changing the version, user name or protocols needs the credentials
+again, since the agent takes them from the sealed box.
+**Turn off** clears what the devices reported and tells the agent to delete the credentials.
+
+**Firmware vulnerabilities and end-of-life (1.72).** The firmware version is matched against the vulnerability feeds
+like installed software (FortiOS, SonicOS and Cisco IOS XE; actively exploited or critical vulnerabilities are a
+Fail, high ones a Warning). A daily end-of-life feed (the public endoflife.date data; nothing about your clients is
+sent) covers FortiOS and Cisco IOS XE: firmware on a release line that no longer gets security updates is a Warning,
+and the device page shows **Vendor support**. For other firmware the support status shows as not known. Only exact
+versions are matched: UniFi, classic Cisco IOS, Cisco ASA and NX-OS firmware, or a version that couldn't be read in
+full, is shown but not matched against vulnerabilities, and the device page says so.
+
 ## Devices the agent finds
+
+Since 1.73 each device's page says how its operating system was worked out (for example "Apple network card and
+Screen Sharing answering"). Network-card makers come from the public IEEE registry, downloaded monthly with the
+feeds; nothing about your clients is sent.
+
+![A client's Devices list: each device's operating system and how it was worked out](../images/devices.webp)
+
+The client's Overview counts devices by operating system:
+
+![Devices by operating system on a client's Overview](../images/os-families.webp)
 
 - **Operating system and type:** the agent works them out from the network without logging in. Windows machines give
   their exact version and build over SMB (the same read-only handshake as nmap's ntlm-info); other devices are
