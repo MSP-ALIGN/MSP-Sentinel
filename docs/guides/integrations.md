@@ -120,9 +120,9 @@ unknown and is never a finding.
 - **Unmanaged computers** (1.65). With an on-premises agent too, a computer the agent finds on the network that
   NinjaOne doesn't manage becomes a Warning: "Computer not managed by NinjaOne". It counts after it has been on the
   network for 3 days, so visitors and new PCs waiting for their install aren't flagged. Computers count when the agent
-  is sure: Windows identified by its version, and since 1.73 Macs (an Apple network card and a Mac-only service such
-  as Screen Sharing or file sharing) and Linux desktops (a distribution in the SSH banner, a PC maker's network card,
-  and no server services). A bare "Windows" guess, other Linux and BSD machines, and an Apple card alone (an iPhone
+  is sure: Windows identified by its version, and since 1.73 Macs (an Apple network card and Screen Sharing or Remote
+  Login) and Linux desktops (Ubuntu or Debian in the SSH banner, a PC maker's network card, and nothing but remote
+  access open; the maker is only seen on the agent's own network segment). A bare "Windows" guess, other Linux and BSD machines, and an Apple card alone (an iPhone
   or Apple TV) are left out, since they can't be told apart from NAS boxes, phones and appliances. A computer with a
   randomized Wi-Fi address has no known maker, so it can't be recognized this way.
   Only while the last NinjaOne sync succeeded in full within two days: while it is failing, existing findings are

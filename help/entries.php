@@ -412,7 +412,7 @@ return [
             'version' => '1.73.0',
             'date' => '2026-11-29',
             'items' => [
-                'Mac and Linux coverage: Macs and Linux desktops are recognized from the network card\'s maker and the services they answer on (two signs needed), count as unmanaged computers like Windows, and each device shows why its operating system was guessed. Devices by operating system on the Overview and in the technical report.',
+                'Mac and Linux coverage: Macs and Linux desktops are recognized from the network card\'s maker and the services they answer on (two signs needed), count as unmanaged computers like Windows, and each device shows why its operating system was guessed. Devices by operating system on the Overview and in the technical report. The maker is only seen on the agent\'s own network segment.',
             ],
         ],
         [

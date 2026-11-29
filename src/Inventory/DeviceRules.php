@@ -30,15 +30,6 @@ final class DeviceRules
     public const UNMANAGED_GRACE_DAYS = 3;
 
     /**
-     * True when the agent's OS guess (OsGuess) is clearly a Windows computer (1.65): Windows identified by its version
-     * over SMB ("Windows 11 23H2", "Windows Server 2022", "Windows 7 or Server 2008 R2", ...). Left out because a network
-     * guess can't tell them from appliances: the bare "Windows" guessed from file-sharing ports alone (NAS boxes and
-     * printers answer there too), Linux/BSD guesses (NAS, Raspberry Pi, phone systems and firewalls run them), Samba,
-     * hypervisors, printers and network gear.
-     * 1.73: also Macs and Linux desktops the guess marked as workstations, which it only does when sure (two independent
-     * signs: OsGuess). A plain Linux or "Apple device" guess is still not a computer.
-     */
-    /**
      * The family of an operating-system name (1.73), for counts on the Overview and in reports: Windows, macOS, Linux,
      * Network device, Printer, NAS, Apple device, Other or Unknown. Names come from OsGuess and inventory sources.
      */
@@ -48,7 +39,8 @@ final class DeviceRules
         return match (true) {
             $os === '' => 'Unknown',
             str_starts_with($os, 'windows') => 'Windows',
-            str_starts_with($os, 'macos') || str_starts_with($os, 'mac os') => 'macOS',
+            str_starts_with($os, 'macos') || str_starts_with($os, 'mac os') || str_starts_with($os, 'os x') => 'macOS',
+            str_starts_with($os, 'ipados') || str_starts_with($os, 'ios ') || $os === 'ios' => 'Apple device',
             str_starts_with($os, 'apple device') => 'Apple device',
             str_contains($os, '(nas)') || $os === 'nas' => 'NAS',
             $os === 'printer' => 'Printer',
@@ -58,11 +50,20 @@ final class DeviceRules
         };
     }
 
+    /**
+     * True when the agent's OS guess (OsGuess) is clearly a Windows computer (1.65): Windows identified by its version
+     * over SMB ("Windows 11 23H2", "Windows Server 2022", "Windows 7 or Server 2008 R2", ...). Left out because a network
+     * guess can't tell them from appliances: the bare "Windows" guessed from file-sharing ports alone (NAS boxes and
+     * printers answer there too), Linux/BSD guesses (NAS, Raspberry Pi, phone systems and firewalls run them), Samba,
+     * hypervisors, printers and network gear.
+     * 1.73: also Macs and Linux desktops the guess marked as workstations, which it only does when sure (two independent
+     * signs: OsGuess). A plain Linux or "Apple device" guess is still not a computer.
+     */
     public static function isComputer(string $osName, string $deviceClass = ''): bool
     {
         $os = trim($osName);
         return preg_match('/^Windows \S/', $os) === 1
-            || ($deviceClass === 'workstation' && preg_match('/^(macOS|Ubuntu Linux|Debian Linux|Fedora Linux|Linux Mint|Pop!_OS|Arch Linux)$/', $os) === 1);
+            || ($deviceClass === 'workstation' && preg_match('/^(macOS|Ubuntu Linux|Debian Linux)$/', $os) === 1);
     }
 
     /**

@@ -94,9 +94,9 @@ try {
         $oui = App::macVendors()->refreshIfDue();
         fwrite(STDOUT, $oui === null ? "Network-card makers: up to date\n" : 'Network-card makers: ' . $oui . " prefixes\n");
     } catch (\RuntimeException $ex) {
+        // Not a failed run (the rest is up to date; this list only matters monthly): retried a day later (MacVendors).
         fwrite(STDOUT, 'Network-card makers failed: ' . $ex->getMessage() . "\n");
         $alerts->feedFailed('oui', $ex->getMessage());
-        $exit = 1;
     }
     try {
         fwrite(STDOUT, 'EPSS: ' . $updater->refreshEpss() . " scores\n");

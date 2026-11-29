@@ -21,18 +21,26 @@ final class MacVendors
 {
     /** Days between downloads. */
     public const REFRESH_DAYS = 30;
-    /** A registry with fewer rows than this is treated as broken. */
-    public const MIN_ROWS = 10;
+    /** A registry with fewer rows than this is treated as broken (the real one has about 38,000). */
+    public const MIN_ROWS = 10000;
+    /** Hours to wait after a failed download before trying again (it only matters monthly). */
+    public const RETRY_HOURS = 24;
 
-    public function __construct(private readonly PDO $db, private readonly ?FeedHttp $http = null, private readonly string $url = '', private readonly ?\Sentinel\Vulns\VulnRepository $repo = null)
+    /** @param int $minRows MIN_ROWS; the test suite passes a smaller number for its small mock registry. */
+    public function __construct(private readonly PDO $db, private readonly ?FeedHttp $http = null, private readonly string $url = '', private readonly ?\Sentinel\Vulns\VulnRepository $repo = null,
+        private readonly int $minRows = self::MIN_ROWS)
     {
     }
 
     /** Download when due (monthly). Returns the number of makers, or null when not due. Throws on failure. */
     public function refreshIfDue(): ?int
     {
-        $last = $this->db->query("SELECT last_success FROM feed_status WHERE name = 'oui'")->fetchColumn();
-        if (is_string($last) && strtotime($last . ' UTC') > time() - self::REFRESH_DAYS * 86400) {
+        $row = $this->db->query("SELECT last_success, last_attempt FROM feed_status WHERE name = 'oui'")->fetch();
+        if ($row !== false && is_string($row['last_success']) && strtotime($row['last_success'] . ' UTC') > time() - self::REFRESH_DAYS * 86400) {
+            return null;
+        }
+        // A failing download (the site refusing, a redirect) is retried once a day, not with every hourly feeds run.
+        if ($row !== false && is_string($row['last_attempt']) && $row['last_success'] !== $row['last_attempt'] && strtotime($row['last_attempt'] . ' UTC') > time() - self::RETRY_HOURS * 3600) {
             return null;
         }
         return $this->refresh();
@@ -46,7 +54,7 @@ final class MacVendors
         }
         try {
             $rows = self::parse($this->http->getText($this->url));
-            if (count($rows) < self::MIN_ROWS) {
+            if (count($rows) < $this->minRows) {
                 throw new \RuntimeException('The MAC registry had too few entries; keeping the previous copy.');
             }
             $this->db->beginTransaction();

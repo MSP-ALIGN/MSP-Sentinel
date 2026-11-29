@@ -124,10 +124,12 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 - **Macs and Linux desktops are recognized**, from what the on-premises agent can safely see: the network card's maker
   (from the public IEEE registry, refreshed monthly; nothing about your clients is sent) and the services a computer
   answers on.
-  - **macOS:** an Apple network card **and** a Mac-only service (Screen Sharing, file sharing, or Remote Login).
-    An Apple card alone could be an iPhone, iPad or Apple TV, so it shows as "Apple device".
-  - **Linux desktop:** a distribution in the SSH banner (Ubuntu, Debian, Fedora...), **and** a PC or laptop maker's
-    network card, **and** no server services. Anything less stays a Linux server, as before.
+  - **macOS:** an Apple network card **and** Screen Sharing or Remote Login answering.
+    An Apple card alone could be an iPhone, iPad, Apple TV or Time Capsule, so it shows as "Apple device".
+  - **Linux desktop:** Ubuntu or Debian in the SSH banner, **and** a PC or laptop maker's network card, **and**
+    nothing but remote access (SSH, Remote Desktop, VNC) open. Anything less stays a Linux server, as before.
+  - The network card's maker is only seen on the agent's own network segment, so devices behind a router stay
+    unrecognized there.
 - **Unmanaged computers** now include Macs and Linux desktops recognized this way, alongside Windows. Only when both
   signs agree, so NAS boxes, phones and appliances don't show up.
 - **Why it was guessed.** Each device's page and the Devices list say how the operating system was worked out, for

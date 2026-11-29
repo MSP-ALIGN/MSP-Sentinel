@@ -30,7 +30,9 @@ return [
         Assert::same(['macOS', 'workstation'], [$mac['os_name'], $mac['device_class']]);
         Assert::contains('Screen Sharing', $mac['reason']);
         Assert::same('macOS', OsGuess::guess(null, [$p(22, 'OpenSSH', '9.0')], 'Apple, Inc.')['os_name'], 'Remote Login');
-        Assert::same('macOS', OsGuess::guess(['major' => 6, 'minor' => 1, 'build' => 0], [$p(445, '')], 'Apple, Inc.')['os_name'], 'file sharing over SMB');
+        Assert::same('macOS', OsGuess::guess(['major' => 6, 'minor' => 1, 'build' => 0], [$p(445, ''), $p(5900, 'Apple remote desktop vnc')], 'Apple, Inc.')['os_name'], 'file sharing with Screen Sharing');
+        // File sharing alone: a Time Capsule or AirPort Extreme serves AFP and SMB with an Apple card too.
+        Assert::same('other', OsGuess::guess(null, [$p(548, 'Apple AFP'), $p(445, '')], 'Apple, Inc.')['device_class'], 'Time Capsule is not a Mac');
         // An Apple card alone could be an iPhone or an Apple TV: not a computer.
         $apple = OsGuess::guess(null, [$p(7000, 'Apple AirTunes rtspd')], 'Apple, Inc.');
         Assert::same(['Apple device (Mac, iPhone, iPad or Apple TV)', 'other'], [$apple['os_name'], $apple['device_class']]);
@@ -41,6 +43,13 @@ return [
         Assert::same('server', OsGuess::guess(null, [$p(22, 'OpenSSH', '8.9p1', 'Ubuntu'), $p(443, 'nginx')], 'Dell Inc.')['device_class'], 'a web server is not a desktop');
         Assert::same('server', OsGuess::guess(null, [$p(22, 'OpenSSH', '8.9p1', 'Ubuntu')], '')['device_class'], 'no maker: not sure');
         Assert::same('server', OsGuess::guess(null, [$p(22, 'OpenSSH', '8.9p1', 'Ubuntu')], 'PEGATRON CORPORATION')['device_class'], 'not a PC maker');
+        // Servers and virtual machines (1.73 review): any port but remote access, server-card makers, appliances.
+        Assert::same('server', OsGuess::guess(null, [$p(22, 'OpenSSH', '9.2p1', 'Debian'), $p(8006, 'Proxmox VE')], 'Dell Inc.')['device_class'], 'Proxmox host');
+        Assert::same('server', OsGuess::guess(null, [$p(22, 'OpenSSH', '8.9p1', 'Ubuntu')], 'Microsoft Corporation')['device_class'], 'Hyper-V virtual machine');
+        Assert::same('server', OsGuess::guess(null, [$p(22, 'OpenSSH', '8.9p1', 'Ubuntu')], 'Hewlett Packard Enterprise')['device_class'], 'HPE server card');
+        Assert::same('server', OsGuess::guess(null, [$p(22, 'OpenSSH', '8.9p1', 'Ubuntu'), $p(111, 'rpcbind')], 'Dell Inc.')['device_class'], 'rpcbind open');
+        Assert::same('server', OsGuess::guess(null, [$p(22, 'OpenSSH', '8.9p1', 'Ubuntu'), $p(10000, 'MiniServ', '', 'Webmin')], 'Dell Inc.')['device_class'], 'Webmin open');
+        Assert::same('workstation', OsGuess::guess(null, [$p(22, 'OpenSSH', '8.9p1', 'Ubuntu'), $p(3389, 'xrdp')], 'HP Inc.')['device_class'], 'remote access only');
         Assert::same('Raspberry Pi', OsGuess::guess(null, [$p(22, 'OpenSSH', '9.2p1', 'Debian')], 'Raspberry Pi Trading Ltd')['os_name']);
         Assert::same('Synology DSM (NAS)', OsGuess::guess(null, [$p(5000, 'Synology DiskStation')], 'Dell Inc.')['os_name'], 'appliances still named by their banners');
         // Which count as computers.
@@ -49,8 +58,20 @@ return [
         Assert::true(!DeviceRules::isComputer('Ubuntu Linux', 'server'), 'Linux server');
         Assert::true(!DeviceRules::isComputer('Apple device (Mac, iPhone, iPad or Apple TV)', 'other'), 'Apple device');
         Assert::true(!DeviceRules::isComputer('macOS', 'other'), 'only when the guess was sure');
-        Assert::same(['Windows', 'macOS', 'Linux', 'Network device', 'Printer', 'NAS', 'Apple device', 'Unknown'], array_map([DeviceRules::class, 'osFamily'],
-            ['Windows 11 23H2', 'macOS', 'Ubuntu Linux', 'Fortinet FortiOS (firewall)', 'Printer', 'Synology DSM (NAS)', 'Apple device (Mac, iPhone, iPad or Apple TV)', '']));
+        Assert::same(['Windows', 'macOS', 'macOS', 'Linux', 'Network device', 'Printer', 'NAS', 'Apple device', 'Apple device', 'Unknown'], array_map([DeviceRules::class, 'osFamily'],
+            ['Windows 11 23H2', 'macOS', 'OS X 10.11', 'Ubuntu Linux', 'Fortinet FortiOS (firewall)', 'Printer', 'Synology DSM (NAS)', 'Apple device (Mac, iPhone, iPad or Apple TV)', 'iPadOS 17', '']));
+        // A download much smaller than the real registry keeps the previous copy.
+        $small = new \Sentinel\Inventory\MacVendors($ctx->db, new \Sentinel\Vulns\FeedHttp(10), (string) (require $ctx->configPath)['oui']['url'], null, 10000);
+        try {
+            $small->refresh();
+            Assert::true(false, 'too few rows refused');
+        } catch (\RuntimeException $ex) {
+            Assert::contains('too few entries', $ex->getMessage());
+        }
+        Assert::same('Apple, Inc.', $vendors->lookup('f0:18:98:12:34:56'), 'previous copy kept');
+        // A failing download is retried a day later, not every hourly feeds run.
+        $ctx->db->exec("UPDATE feed_status SET last_success = UTC_TIMESTAMP() - INTERVAL 40 DAY, last_attempt = UTC_TIMESTAMP() - INTERVAL 1 HOUR WHERE name = 'oui'");
+        Assert::same(null, $vendors->refreshIfDue(), 'recent failed attempt: wait');
     },
     'os detection (1.73): unmanaged Macs and Linux desktops; the reason on the pages; counts on the Overview and in the report' => function (TestContext $ctx): void {
         $ctx->db->exec("INSERT INTO clients (name, timezone, scan_window_start, scan_window_end, notes, created_at, updated_at) VALUES ('Mac Linux Example', 'UTC', '22:00', '06:00', '', UTC_TIMESTAMP(), UTC_TIMESTAMP())");

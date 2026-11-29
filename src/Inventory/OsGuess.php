@@ -26,10 +26,12 @@ final class OsGuess
     /**
      * 1.73: Macs and Linux desktops, only when sure (two independent signs, as agreed):
      * - macOS: an Apple network card (IEEE registry, not a randomized address) AND a Mac-only service answering (Screen
-     *   Sharing, file sharing over AFP or SMB, or Remote Login's OpenSSH without a Linux distribution). An Apple card
-     *   alone could be an iPhone, iPad or Apple TV: "Apple device", not a computer.
-     * - Linux desktop: a distribution named in the SSH banner AND a PC or laptop maker's network card AND no server
-     *   services (web, mail, databases, file shares...). Anything less stays a Linux server or "Linux or Unix", as before.
+     *   Sharing or Remote Login's OpenSSH without a Linux distribution; file sharing adds to the reason but isn't enough
+     *   alone, since a Time Capsule serves files too). An Apple card alone could be an iPhone, iPad or Apple TV: "Apple
+     *   device", not a computer.
+     * - Linux desktop: Debian or Ubuntu named in the SSH banner AND a PC or laptop maker's network card AND nothing open
+     *   but remote access (SSH, RDP, VNC). Anything less stays a Linux server or "Linux or Unix", as before.
+     * - The maker is only known on the agent's own network segment (MAC addresses don't cross routers).
      * device_class "workstation" marks a computer someone works at; the reason says which signs decided.
      *
      * @param array<string,mixed>|null $ntlm  major, minor, build (from the agent; validated here)
@@ -71,20 +73,28 @@ final class OsGuess
             if (in_array(22, $open, true) && str_contains($products, 'openssh') && preg_match($distroRe, $products) !== 1) {
                 $signs[] = 'Remote Login (SSH)';
             }
-            return $signs !== []
+            // File sharing alone isn't enough (1.73 review): a Time Capsule or AirPort Extreme serves AFP and SMB with an
+            // Apple card too. Screen Sharing or Remote Login must be among the signs.
+            $macOnly = in_array('Screen Sharing', $signs, true) || in_array('Remote Login (SSH)', $signs, true);
+            return $macOnly
                 ? ['os_name' => 'macOS', 'os_build' => '', 'device_class' => 'workstation', 'reason' => 'Apple network card and ' . implode(', ', $signs) . ' answering']
                 : ['os_name' => 'Apple device (Mac, iPhone, iPad or Apple TV)', 'os_build' => '', 'device_class' => 'other', 'reason' => 'Apple network card, no Mac-only service seen'];
         }
         if ($vendor !== '' && preg_match('/^Raspberry Pi/i', $vendor) === 1) {
             return ['os_name' => 'Raspberry Pi', 'os_build' => '', 'device_class' => 'other', 'reason' => 'Raspberry Pi network card'];
         }
-        // A Linux desktop: a distribution in the SSH banner, a PC maker's card, and nothing a server offers.
-        $pcMaker = $vendor !== '' && preg_match('/^(Dell|Lenovo|LCFC|Hewlett Packard|HP Inc|ASUSTek|Micro-Star|GIGA-BYTE|Framework|Intel Corporate|Acer|Microsoft Corporation)\b/i', $vendor) === 1;
-        $serverPorts = array_intersect($open, [21, 25, 53, 80, 110, 139, 143, 389, 443, 445, 636, 993, 995, 1433, 2049, 3306, 5432, 6379, 8080, 8443, 9000, 9200, 27017]);
-        if ($pcMaker && $serverPorts === [] && preg_match('/\b(ubuntu|debian|fedora|linux mint|pop!_os|arch linux)\b/', $products, $dm) === 1) {
-            $distro = ['ubuntu' => 'Ubuntu Linux', 'debian' => 'Debian Linux', 'fedora' => 'Fedora Linux', 'linux mint' => 'Linux Mint', 'pop!_os' => 'Pop!_OS', 'arch linux' => 'Arch Linux'][$dm[1]];
+        // A Linux desktop: a distribution in the SSH banner, a PC or laptop maker's card, and nothing but remote access open
+        // (1.73 review): any other open port (web admin, Proxmox 8006, rpcbind, Webmin...) means a server or appliance.
+        // Makers whose cards are mostly in servers or virtual machines don't count: Microsoft (Hyper-V's 00:15:5D),
+        // Intel, Hewlett Packard Enterprise. Only Debian and Ubuntu (and their derivatives) name themselves in the banner.
+        $pcMaker = $vendor !== '' && preg_match('/^(Dell|Lenovo|LCFC|Hewlett Packard(?! Enterprise)|HP Inc|ASUSTek|Micro-Star|GIGA-BYTE|Framework|Acer)\b/i', $vendor) === 1;
+        $otherPorts = array_diff($open, [22, 3389, 5900]);
+        $applianceClue = preg_match('/synology|diskstation|qnap|truenas|freenas|vmware esxi|proxmox|idrac|lights-out|\bilo\b|ipmi/', $products) === 1
+            || array_intersect($categories, ['nas_admin', 'oob_admin', 'hypervisor_admin', 'firewall_admin']) !== [];
+        if ($pcMaker && $otherPorts === [] && !$applianceClue && preg_match('/\b(ubuntu|debian)\b/', $products, $dm) === 1) {
+            $distro = ['ubuntu' => 'Ubuntu Linux', 'debian' => 'Debian Linux'][$dm[1]];
             return ['os_name' => $distro, 'os_build' => '', 'device_class' => 'workstation',
-                'reason' => $distro . ' in the SSH banner, a ' . mb_substr($vendor, 0, 40) . ' network card, and no server services'];
+                'reason' => $distro . ' in the SSH banner, a ' . mb_substr($vendor, 0, 40) . ' network card, and nothing but remote access open'];
         }
         // Clues from banners and pages, most specific first.
         $rules = [

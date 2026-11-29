@@ -296,6 +296,7 @@ try {
     $cfg['epss'] = ['base_url' => "http://127.0.0.1:{$feedsPort}"];
     $cfg['eol'] = ['base_url' => "http://127.0.0.1:{$feedsPort}"]; // 1.72: firmware end-of-life (mock endoflife.date)
     $cfg['oui'] = ['url' => "http://127.0.0.1:{$feedsPort}/oui.csv"]; // 1.73: network-card makers (mock IEEE registry)
+    $cfg['testing']['oui_min_rows'] = 5; // the mock registry is small
     $cfg['updates'] = ['url' => "http://127.0.0.1:{$feedsPort}/releases/latest", // never the real releases feed in tests
                        'compare_url' => "http://127.0.0.1:{$feedsPort}/compare/{repo}/{base}...{head}"];
     $cfg['web_update'] = ['state_dir' => $outDir . '/web-update']; // never /var/lib in tests

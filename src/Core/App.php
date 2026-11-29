@@ -301,7 +301,8 @@ final class App
     /** Network-card makers (1.73): the IEEE registry, or the test suite's mock (oui.url). */
     public static function macVendors(): \Sentinel\Inventory\MacVendors
     {
-        return new \Sentinel\Inventory\MacVendors(self::db(), new \Sentinel\Vulns\FeedHttp(120), (string) self::config()->get('oui.url', 'https://standards-oui.ieee.org/oui/oui.csv'), self::vulns());
+        $min = self::webhookTestMode() ? (int) self::config()->get('testing.oui_min_rows', \Sentinel\Inventory\MacVendors::MIN_ROWS) : \Sentinel\Inventory\MacVendors::MIN_ROWS;
+        return new \Sentinel\Inventory\MacVendors(self::db(), new \Sentinel\Vulns\FeedHttp(120), (string) self::config()->get('oui.url', 'https://standards-oui.ieee.org/oui/oui.csv'), self::vulns(), $min);
     }
 
     /** Firmware end-of-life data (1.72): endoflife.date, or the test suite's mock (eol.base_url). */
