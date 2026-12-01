@@ -60,6 +60,8 @@ return [
 
             // 1.74 (migration 0070): scores recorded under the old rule are cleared once, so those days are estimated
             // (calibrated) like days before 1.62. A second run never clears scores recorded under the new rule.
+            // Other clients' recorded scores are put back afterwards, so later tests see the database as it was.
+            $kept = $ctx->db->query("SELECT client_id, day, score, level FROM finding_stats WHERE score IS NOT NULL AND client_id <> {$cid}")->fetchAll();
             $ctx->db->exec("DELETE FROM settings WHERE name = 'risk_score_model'");
             $migration = require dirname(__DIR__, 2) . '/migrations/0070_risk_score_parts.php';
             $m = new \Sentinel\Migrations\Migrator($ctx->db, dirname(__DIR__, 2) . '/migrations');
@@ -69,6 +71,10 @@ return [
             $ctx->db->exec("UPDATE finding_stats SET score = 40, level = 'attention' WHERE client_id = {$cid} AND day = UTC_DATE() - INTERVAL 20 DAY");
             $migration['up']($ctx->db, $m);
             Assert::same('40', (string) $ctx->db->query("SELECT score FROM finding_stats WHERE client_id = {$cid} AND day = UTC_DATE() - INTERVAL 20 DAY")->fetchColumn(), 'second run: nothing cleared');
+            $restore = $ctx->db->prepare('UPDATE finding_stats SET score = :s, level = :l WHERE client_id = :c AND day = :d');
+            foreach ($kept as $k) {
+                $restore->execute(['s' => $k['score'], 'l' => $k['level'], 'c' => $k['client_id'], 'd' => $k['day']]);
+            }
 
             // The daily recorder now stores the exact score.
             (new \Sentinel\Reports\StatsRecorder($ctx->db))->recordToday(true);

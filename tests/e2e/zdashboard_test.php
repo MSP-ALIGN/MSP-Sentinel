@@ -55,6 +55,18 @@ return [
         $svc[] = $f('vuln:203.0.113.5:443:CVE-2099-0103', 'fail', 'external', 'vuln', '203.0.113.5:443', 'CVE-2099-0103', true);
         $r = DashboardData::rate($svc);
         Assert::same([24, 'risk', 1], [$r['score'], $r['level'], $r['external_kev_fail']]);
+        // 1.74 review: pen-test findings group by check, not by port (SMBv1 and SMB signing on port 445 are two problems);
+        // the same software at different versions on different PCs is one problem.
+        $pt = [$f('pentest:smb1:agent:10.1.1.5:445', 'fail', 'agent', 'pentest', '10.1.1.5:445'),
+               $f('pentest:smb_signing:agent:10.1.1.6:445', 'warn', 'agent', 'pentest', '10.1.1.6:445')];
+        Assert::same(8, DashboardData::rate($pt)['parts']['config'], 'two pen-test checks: two problems (10 + 2 points)');
+        $versions = [$f('devvuln:ninjaone:PC-A:Browser', 'fail', 'ninjaone', 'vuln', 'PC-A', 'CVE-2099-0201'),
+                     $f('devvuln:ninjaone:PC-B:Browser', 'fail', 'ninjaone', 'vuln', 'PC-B', 'CVE-2099-0202')];
+        Assert::same(DashboardData::rate([$six[0], $six[1]])['parts']['patching'], DashboardData::rate($versions)['parts']['patching'], 'one product, two versions: one problem');
+        // The parts always add up to the score shown.
+        $all = array_merge($kev, $smb, $six, $pt);
+        $r = DashboardData::rate($all);
+        Assert::same($r['score'], array_sum($r['parts']));
         // Everything at once stays at or below 100.
         Assert::true(DashboardData::rate(array_merge($lots, $kev, $smb, $svc))['score'] <= 100, 'at most 100');
         // Accepted risks, false positives and Info findings never reach rate(); Info rows passed by mistake are skipped.

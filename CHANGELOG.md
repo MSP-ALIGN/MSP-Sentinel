@@ -8,7 +8,7 @@ All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` 
   exposure (up to 60), known-exploited problems inside the network (up to 35), risky configuration inside the network
   (up to 25) and routine patching (up to 25). A client with lots of missing app updates but nothing exposed needs
   attention, but is never at risk.
-- **Each problem counts once per client.** The same browser vulnerability on six PCs, or SMBv1 on three servers, is one
+- **Each problem counts once per client.** Out-of-date Chrome on six PCs (whatever versions), or SMBv1 on three servers, is one
   problem, with a little extra for each additional machine. One internet-facing service with twenty vulnerabilities is
   one problem too.
 - **What still weighs heavily:** anything reachable from the internet, and vulnerabilities on CISA's known-exploited

@@ -101,7 +101,7 @@ score has four parts, each with a ceiling, so one noisy area can't fill it:
 | Risky configuration | SMBv1, Remote Desktop without NLA, default SNMP communities, missing antivirus or encryption, end-of-life systems, unmanaged computers, Active Directory | 25 |
 | Routine patching | Missing updates and software vulnerabilities inside the network that aren't known to be exploited | 25 |
 
-- **Each problem counts once per client, not once per computer.** The same browser vulnerability on six PCs is one
+- **Each problem counts once per client, not once per computer.** Out-of-date Chrome on six PCs (whatever versions) is one
   problem, with a little extra for each additional machine. One internet-facing service with twenty vulnerabilities is
   one problem too.
 - Inside a part, each problem adds less than the one before, so a part only gets close to its ceiling with a lot wrong.
