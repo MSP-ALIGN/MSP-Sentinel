@@ -73,6 +73,13 @@ return [
             $self[] = $f('tls:' . $ip . ':443::self_signed', 'warn', 'external', 'tls', $ip . ':443');
         }
         Assert::same(3, DashboardData::rate($self)['parts']['external'], 'one problem on four addresses (2 points x 1.5)');
+        // 1.74.1: internet exposure of 25 or more (about four serious internet-facing problems) is At risk on its own.
+        $exposed = [];
+        foreach ([3389, 445, 23, 21] as $port) {
+            $exposed[] = $f('port:203.0.113.9:' . $port, 'fail', 'external', 'port', '203.0.113.9:' . $port);
+        }
+        Assert::same([27, 'risk'], [DashboardData::rate($exposed)['score'], DashboardData::rate($exposed)['level']], 'four serious ports open to the internet');
+        Assert::same('attention', DashboardData::rate(array_slice($exposed, 0, 3))['level'], 'three: Needs attention');
         // The ceilings add up to 100.
         Assert::same(100, array_sum(array_column(DashboardData::PARTS, 'cap')));
         // Everything at once stays at or below 100.
@@ -193,8 +200,8 @@ return [
         Assert::same(true, $router->match('GET', '/clients/1/overview')['opts']['passive']);
         Assert::same(false, $router->match('GET', '/')['opts']['passive']);
 
-        // Ranking (1.58): level first, then score. 50 external Warnings (score 39, 1.74.1) rank above one external Fail
-        // (score 9) at the same level (Needs attention); an external known-exploited Fail is At risk whatever its score.
+        // Ranking (1.58): level first, then score. 50 external Warnings (score 39: internet exposure 25+ makes it At risk,
+        // 1.74.1) rank above one external Fail (score 9, Needs attention); an external known-exploited Fail is At risk whatever its score.
         $db = $ctx->db;
         $db->exec("INSERT INTO clients (name, timezone, created_at, updated_at) VALUES ('Rank Warn Example', 'UTC', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
         $w = (int) $db->lastInsertId();
@@ -206,9 +213,9 @@ return [
         $db->exec("INSERT INTO findings (client_id, finding_key, finding_type, severity, title, target, status, first_seen, last_seen) VALUES ({$f}, 'f1', 'port', 'fail', 'F', 't', 'open', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
         $rows = (new \Sentinel\Dashboard\DashboardData(\Sentinel\Core\App::db(), \Sentinel\Core\App::settings(), null))->clients();
         $byId = array_column($rows, null, 'id');
-        Assert::same([39, 'attention', 9, 'attention'], [$byId[$w]['score'], $byId[$w]['level'], $byId[$f]['score'], $byId[$f]['level']]);
+        Assert::same([39, 'risk', 9, 'attention'], [$byId[$w]['score'], $byId[$w]['level'], $byId[$f]['score'], $byId[$f]['level']]);
         $order = array_column($rows, 'id');
-        Assert::true(array_search($w, $order, true) < array_search($f, $order, true), 'a higher score ranks first at the same level');
+        Assert::true(array_search($w, $order, true) < array_search($f, $order, true), 'At risk ranks above Needs attention');
         // The same Fail found by an agent inside the network (source 'agent'): risky configuration (1.74), score 5, Needs attention (any Fail).
         $db->exec("INSERT INTO clients (name, timezone, created_at, updated_at) VALUES ('Rank Internal Example', 'UTC', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
         $in = (int) $db->lastInsertId();

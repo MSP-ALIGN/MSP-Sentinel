@@ -32,8 +32,9 @@ use Sentinel\Scanning\ScanWindow;
  *   (the ceilings add up to 100). So routine patching alone never passes 17, and the score is
  *   high only with internet exposure or known-exploited problems. Accepted
  *   risks and false positives don't count.
- * Level: At risk at score 50+ or with any external known-exploited Fail; Needs
- *   attention at 15+ or with any open Fail; Good otherwise.
+ * Level: At risk at score 50+, with any external known-exploited Fail, or with
+ *   internet exposure of 25+ (of 42, 1.74.1); Needs attention at 15+ or with
+ *   any open Fail; Good otherwise.
  *
  * Ranking puts the level first (At risk before Needs attention before Good),
  * then the score.
@@ -99,10 +100,19 @@ final class DashboardData
         return (int) round(100 * (1 - exp(-$points / self::CURVE)));
     }
 
-    /** Level (1.58): risk at 50+ or with an external known-exploited Fail; attention at 15+ or with any Fail; else good. */
-    public static function level(int $score, int $externalKevFail, int $fail): string
+    /**
+     * Internet exposure (of its 42) at which a client is At risk on its own (1.74.1, agreed with the owner): about four
+     * serious internet-facing problems, such as Remote Desktop or Telnet open to the internet.
+     */
+    public const EXPOSURE_RISK = 25;
+
+    /**
+     * Level (1.58): risk at 50+, with an external known-exploited Fail, or (1.74.1) with internet exposure of
+     * EXPOSURE_RISK or more; attention at 15+ or with any Fail; else good.
+     */
+    public static function level(int $score, int $externalKevFail, int $fail, int $exposure = 0): string
     {
-        if ($score >= 50 || $externalKevFail > 0) {
+        if ($score >= 50 || $externalKevFail > 0 || $exposure >= self::EXPOSURE_RISK) {
             return 'risk';
         }
         return $score >= 15 || $fail > 0 ? 'attention' : 'good';
@@ -211,7 +221,7 @@ final class DashboardData
         }
         // The sum of the parts as shown (so the Overview's parts always add up to the gauge), at most 100.
         $score = min(100, array_sum($parts));
-        return ['score' => $score, 'level' => self::level($score, $externalKev, $fail), 'fail' => $fail, 'warn' => $warn,
+        return ['score' => $score, 'level' => self::level($score, $externalKev, $fail, $parts['external']), 'fail' => $fail, 'warn' => $warn,
                 'external_kev_fail' => $externalKev, 'parts' => $parts];
     }
 

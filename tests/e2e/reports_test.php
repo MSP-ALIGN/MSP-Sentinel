@@ -154,12 +154,12 @@ return [
             $check(11, 'attention', 'Needs attention', '1 serious problem(s) should be fixed soon');
             $add('k1', 'fail', 'external', 'CVE-2099-0588');
             $check(25, 'risk', 'At risk', '1 known-exploited weakness(es) can be reached from the internet');
-            // 1.74.1: Warnings on the internet alone stop at the internet part's ceiling (42): Needs attention, named in the reason.
+            // Many Warnings on the internet reach At risk through internet exposure (1.74.1: 25 or more): the reason names them.
             $ctx->db->exec("DELETE FROM findings WHERE client_id = {$cid}");
             for ($i = 1; $i <= 35; $i++) {
                 $add('many' . $i, 'warn', 'external');
             }
-            $check(35, 'attention', 'Needs attention', 'No serious problems, but 35 item(s) should be fixed soon');
+            $check(35, 'risk', 'At risk', 'No serious problems, but 35 item(s) together put the client at risk');
         } finally {
             // Cleaned up even when a check fails, so a rerun starts clean.
             $ctx->db->exec("DELETE FROM reports WHERE client_id = {$cid}");

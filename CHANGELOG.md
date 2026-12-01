@@ -7,6 +7,8 @@ All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` 
 - **The ceilings add up to 100.** In 1.74.0 the four parts could add up to 145, so moderate problems in every area still
   read close to 100. They are now internet exposure 42, known exploited inside 24, risky configuration 17 and routine
   patching 17, in the same proportions. Routine patching alone stays at 17 or below.
+- **Obvious internet exposure is still At risk.** A client is also At risk when internet exposure reaches 25 of its 42:
+  about four serious internet-facing problems, such as Remote Desktop or Telnet open to the internet.
 - **Internet-side checks count once per problem.** A self-signed certificate, a missing header or a name mismatch on
   several addresses is one problem, not one per address, like inside the network.
 - **Fixed: a bare major version no longer confirms CVEs.** When a scan only reports "Samba smbd 4", Sentinel matched it

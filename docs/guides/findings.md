@@ -106,9 +106,9 @@ score has four parts, each with a ceiling, so one noisy area can't fill it. The 
   one problem too, and so is the same check (a self-signed certificate, a missing header) on several addresses.
 - Inside a part, each problem adds less than the one before, so a part only gets close to its ceiling with a lot wrong.
 - **Routine patching alone never passes 17**, so a client with only missing app updates is never at risk. A high score means internet exposure or known-exploited problems.
-- **Levels:** At risk at 50 or more, or with any known-exploited Fail reachable from the internet; Needs attention at
-  15 or more, or with any open Fail; Good otherwise. Internet Warnings alone stop at 42, so it takes a Fail, a
-  known-exploited problem or trouble in several areas to reach At risk.
+- **Levels:** At risk at 50 or more, with any known-exploited Fail reachable from the internet, or with internet
+  exposure of 25 or more (about four serious internet-facing problems, such as Remote Desktop or Telnet open to the
+  internet); Needs attention at 15 or more, or with any open Fail; Good otherwise.
 - The client's **Overview** shows each part under the gauge. The dashboard, reports and the API use the same score.
 
 ## Good to know
