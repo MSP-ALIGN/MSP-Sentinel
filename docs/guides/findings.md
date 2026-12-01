@@ -92,23 +92,23 @@ Owners get one daily reminder of their overdue findings and those due within 2 d
 ## How the risk score is worked out
 
 Each client gets a risk score from 0 to 100 (higher is worse) from its open Fail and Warning findings. Since 1.74 the
-score has four parts, each with a ceiling, so one noisy area can't fill it:
+score has four parts, each with a ceiling, so one noisy area can't fill it. The ceilings add up to 100 (1.74.1):
 
 | Part | What counts | Ceiling |
 |---|---|---|
-| Internet exposure | Everything found from the internet: open ports, admin pages, certificates, website and email problems, vulnerable services | 60 |
-| Known exploited inside | Vulnerabilities inside the network on CISA's known-exploited list | 35 |
-| Risky configuration | SMBv1, Remote Desktop without NLA, default SNMP communities, missing antivirus or encryption, end-of-life systems, unmanaged computers, Active Directory | 25 |
-| Routine patching | Missing updates and software vulnerabilities inside the network that aren't known to be exploited | 25 |
+| Internet exposure | Everything found from the internet: open ports, admin pages, certificates, website and email problems, vulnerable services | 42 |
+| Known exploited inside | Vulnerabilities inside the network on CISA's known-exploited list | 24 |
+| Risky configuration | SMBv1, Remote Desktop without NLA, default SNMP communities, missing antivirus or encryption, end-of-life systems, unmanaged computers, Active Directory | 17 |
+| Routine patching | Missing updates and software vulnerabilities inside the network that aren't known to be exploited | 17 |
 
-- **Each problem counts once per client, not once per computer.** The same browser vulnerability on six PCs is one
+- **Each problem counts once per client, not once per computer.** Out-of-date Chrome on six PCs (whatever versions) is one
   problem, with a little extra for each additional machine. One internet-facing service with twenty vulnerabilities is
-  one problem too.
+  one problem too, and so is the same check (a self-signed certificate, a missing header) on several addresses.
 - Inside a part, each problem adds less than the one before, so a part only gets close to its ceiling with a lot wrong.
-- **Routine patching alone never passes 25**, so a client with only missing app updates needs attention but is never
-  at risk. A high score means internet exposure or known-exploited problems.
-- **Levels:** At risk at 50 or more, or with any known-exploited Fail reachable from the internet; Needs attention at
-  15 or more, or with any open Fail; Good otherwise.
+- **Routine patching alone never passes 17**, so a client with only missing app updates is never at risk. A high score means internet exposure or known-exploited problems.
+- **Levels:** At risk at 50 or more, with any known-exploited Fail reachable from the internet, or with internet
+  exposure of 25 or more (about four serious internet-facing problems, such as Remote Desktop or Telnet open to the
+  internet); Needs attention at 15 or more, or with any open Fail; Good otherwise.
 - The client's **Overview** shows each part under the gauge. The dashboard, reports and the API use the same score.
 
 ## Good to know

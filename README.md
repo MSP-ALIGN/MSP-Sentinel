@@ -7,7 +7,7 @@
 **Self-hosted security monitoring for MSPs.** Find what attackers can see and reach, across every client,
 inside and outside the network, and get it fixed on time.
 
-![Version 1.74.0](https://img.shields.io/badge/version-1.74.0-ff5a1f?style=flat-square)
+![Version 1.74.1](https://img.shields.io/badge/version-1.74.1-ff5a1f?style=flat-square)
 ![License AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue?style=flat-square)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777bb4?style=flat-square&logo=php&logoColor=white)
 ![MariaDB](https://img.shields.io/badge/MariaDB-10.6%2B-003545?style=flat-square&logo=mariadb&logoColor=white)
@@ -135,13 +135,28 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
+### 1.74.1 (2026-12-01): Risk score: ceilings add up to 100, fewer double counts, vague versions
+
+- **The ceilings add up to 100.** In 1.74.0 the four parts could add up to 145, so moderate problems in every area still
+  read close to 100. They are now internet exposure 42, known exploited inside 24, risky configuration 17 and routine
+  patching 17, in the same proportions. Routine patching alone stays at 17 or below.
+- **Obvious internet exposure is still At risk.** A client is also At risk when internet exposure reaches 25 of its 42:
+  about four serious internet-facing problems, such as Remote Desktop or Telnet open to the internet.
+- **Internet-side checks count once per problem.** A self-signed certificate, a missing header or a name mismatch on
+  several addresses is one problem, not one per address, like inside the network.
+- **Fixed: a bare major version no longer confirms CVEs.** When a scan only reports "Samba smbd 4", Sentinel matched it
+  as if it were an exact release and confirmed every Samba 4 CVE, including ones fixed years ago. A version that is just
+  a major number now counts as unknown: only known-exploited CVEs, as possible (a Warning, not a confirmed Fail).
+  Existing findings are corrected at the next vulnerability-data refresh (daily, or **Refresh now**).
+- Score history days recorded under 1.74.0 are shown as estimated, so the chart doesn't jump.
+
 ### 1.74.0 (2026-12-01): A fairer risk score
 
 - **Routine patching no longer fills the score.** The risk score now has four parts, each with a ceiling: internet
   exposure (up to 60), known-exploited problems inside the network (up to 35), risky configuration inside the network
   (up to 25) and routine patching (up to 25). A client with lots of missing app updates but nothing exposed needs
   attention, but is never at risk.
-- **Each problem counts once per client.** The same browser vulnerability on six PCs, or SMBv1 on three servers, is one
+- **Each problem counts once per client.** Out-of-date Chrome on six PCs (whatever versions), or SMBv1 on three servers, is one
   problem, with a little extra for each additional machine. One internet-facing service with twenty vulnerabilities is
   one problem too.
 - **What still weighs heavily:** anything reachable from the internet, and vulnerabilities on CISA's known-exploited
@@ -160,24 +175,6 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
   with risky and expected changes. Still made-up data only, never scanned or matched against the feeds.
 - **Refreshed screenshots** in the README and guides, including new ones for network devices, the Devices list,
   Changes and prospect scans.
-
-### 1.73.0 (2026-11-29): Mac and Linux coverage
-
-- **Macs and Linux desktops are recognized**, from what the on-premises agent can safely see: the network card's maker
-  (from the public IEEE registry, refreshed monthly; nothing about your clients is sent) and the services a computer
-  answers on.
-  - **macOS:** an Apple network card **and** Screen Sharing or Remote Login answering.
-    An Apple card alone could be an iPhone, iPad, Apple TV or Time Capsule, so it shows as "Apple device".
-  - **Linux desktop:** Ubuntu or Debian in the SSH banner, **and** a PC or laptop maker's network card, **and**
-    nothing but remote access (SSH, Remote Desktop, VNC) open. Anything less stays a Linux server, as before.
-  - The network card's maker is only seen on the agent's own network segment, so devices behind a router stay
-    unrecognized there.
-- **Unmanaged computers** now include Macs and Linux desktops recognized this way, alongside Windows. Only when both
-  signs agree, so NAS boxes, phones and appliances don't show up.
-- **Why it was guessed.** Each device's page and the Devices list say how the operating system was worked out, for
-  example "Apple network card and Screen Sharing answering".
-- **Devices by operating system** on the client Overview and in the technical report.
-- A computer using a randomized ("private") Wi-Fi address has no maker, so it can't be recognized this way.
 
 Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).
 

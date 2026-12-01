@@ -51,6 +51,19 @@ final class Cpe
     }
 
     /**
+     * Whether a parsed CPE's version is precise enough to confirm a match (1.74.1). A bare major number ("4", as nmap
+     * reports for "Samba smbd 4") falls inside the range of almost every CVE for that product line, so it would
+     * "confirm" CVEs fixed long before the installed release; such a version counts as unknown: known-exploited CVEs
+     * are then possible, never confirmed.
+     *
+     * @param array{version:string} $cpe Cpe::parse() output
+     */
+    public static function preciseVersion(array $cpe): bool
+    {
+        return $cpe['version'] !== '' && preg_match('/^\d+$/D', $cpe['version']) !== 1;
+    }
+
+    /**
      * NVD virtualMatchString for a parsed CPE (components escaped as CPE 2.3
      * requires). With a version, NVD matches exact versions and version
      * ranges. Without one, it matches any version of the product.

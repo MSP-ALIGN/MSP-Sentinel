@@ -2,13 +2,28 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.74.1 (2026-12-01): Risk score: ceilings add up to 100, fewer double counts, vague versions
+
+- **The ceilings add up to 100.** In 1.74.0 the four parts could add up to 145, so moderate problems in every area still
+  read close to 100. They are now internet exposure 42, known exploited inside 24, risky configuration 17 and routine
+  patching 17, in the same proportions. Routine patching alone stays at 17 or below.
+- **Obvious internet exposure is still At risk.** A client is also At risk when internet exposure reaches 25 of its 42:
+  about four serious internet-facing problems, such as Remote Desktop or Telnet open to the internet.
+- **Internet-side checks count once per problem.** A self-signed certificate, a missing header or a name mismatch on
+  several addresses is one problem, not one per address, like inside the network.
+- **Fixed: a bare major version no longer confirms CVEs.** When a scan only reports "Samba smbd 4", Sentinel matched it
+  as if it were an exact release and confirmed every Samba 4 CVE, including ones fixed years ago. A version that is just
+  a major number now counts as unknown: only known-exploited CVEs, as possible (a Warning, not a confirmed Fail).
+  Existing findings are corrected at the next vulnerability-data refresh (daily, or **Refresh now**).
+- Score history days recorded under 1.74.0 are shown as estimated, so the chart doesn't jump.
+
 ### 1.74.0 (2026-12-01): A fairer risk score
 
 - **Routine patching no longer fills the score.** The risk score now has four parts, each with a ceiling: internet
   exposure (up to 60), known-exploited problems inside the network (up to 35), risky configuration inside the network
   (up to 25) and routine patching (up to 25). A client with lots of missing app updates but nothing exposed needs
   attention, but is never at risk.
-- **Each problem counts once per client.** The same browser vulnerability on six PCs, or SMBv1 on three servers, is one
+- **Each problem counts once per client.** Out-of-date Chrome on six PCs (whatever versions), or SMBv1 on three servers, is one
   problem, with a little extra for each additional machine. One internet-facing service with twenty vulnerabilities is
   one problem too.
 - **What still weighs heavily:** anything reachable from the internet, and vulnerabilities on CISA's known-exploited
