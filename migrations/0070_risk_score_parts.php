@@ -8,8 +8,8 @@ declare(strict_types=1);
  * cleared (the open Fail/Warning counts stay), and ScoreHistory estimates those days from the counts, calibrated to
  * today's score, as it already does for days before 1.62.
  *
- * Idempotent: a marker in settings ('risk_score_model' = '1.74') records that the old scores were cleared; when it is
- * there, nothing happens, so scores recorded under the new rule are never cleared by a second run.
+ * Idempotent: a marker in settings ('risk_score_model' = '1.74', or a later value) records that the old scores were
+ * cleared; when it is there, nothing happens, so scores recorded under the new rule are never cleared by a second run.
  */
 
 use Sentinel\Migrations\Migrator;
@@ -17,7 +17,8 @@ use Sentinel\Migrations\Migrator;
 return [
     'description' => 'Risk score parts (clear scores recorded under the old rule)',
     'up' => static function (PDO $db, Migrator $m): void {
-        if ((int) $db->query("SELECT COUNT(*) FROM settings WHERE name = 'risk_score_model' AND value = '1.74'")->fetchColumn() > 0) {
+        // Any marker (this one, or a later rule's such as '1.74.1') means the old-rule scores are already gone.
+        if ((int) $db->query("SELECT COUNT(*) FROM settings WHERE name = 'risk_score_model'")->fetchColumn() > 0) {
             return;
         }
         if ($m->tableExists('finding_stats')) {

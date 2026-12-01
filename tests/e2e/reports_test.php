@@ -149,17 +149,17 @@ return [
             $add('w1', 'warn', 'external');
             $add('w2', 'warn', 'external');
             $add('w3', 'warn', 'external');
-            $check(8, 'good', 'Good', '3 minor item(s) are listed in this report');   // used to be "Needs attention" in reports
+            $check(6, 'good', 'Good', '3 minor item(s) are listed in this report');   // used to be "Needs attention" in reports
             $add('f1', 'fail', 'agent');
-            $check(15, 'attention', 'Needs attention', '1 serious problem(s) should be fixed soon');
+            $check(11, 'attention', 'Needs attention', '1 serious problem(s) should be fixed soon');
             $add('k1', 'fail', 'external', 'CVE-2099-0588');
-            $check(36, 'risk', 'At risk', '1 known-exploited weakness(es) can be reached from the internet');
-            // Warnings alone can reach At risk, but only many on the internet (1.74: 35 = 70 points = 50): the reason names them.
+            $check(25, 'risk', 'At risk', '1 known-exploited weakness(es) can be reached from the internet');
+            // 1.74.1: Warnings on the internet alone stop at the internet part's ceiling (42): Needs attention, named in the reason.
             $ctx->db->exec("DELETE FROM findings WHERE client_id = {$cid}");
             for ($i = 1; $i <= 35; $i++) {
                 $add('many' . $i, 'warn', 'external');
             }
-            $check(50, 'risk', 'At risk', 'No serious problems, but 35 item(s) together put the client at risk');
+            $check(35, 'attention', 'Needs attention', 'No serious problems, but 35 item(s) should be fixed soon');
         } finally {
             // Cleaned up even when a check fails, so a rerun starts clean.
             $ctx->db->exec("DELETE FROM reports WHERE client_id = {$cid}");

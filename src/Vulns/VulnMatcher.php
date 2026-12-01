@@ -100,7 +100,7 @@ final class VulnMatcher
             $limited = $this->platformLimits($fetched);
             $cves = array_keys($cves);
             $matches = [];
-            if ($cpe['version'] !== '') {
+            if (Cpe::preciseVersion($cpe)) {
                 $distro = preg_match(self::DISTRO_MARKERS, $svc['product'] . ' ' . $svc['version'] . ' ' . $svc['extra_info']) === 1;
                 foreach ($cves as $id) {
                     // Limited to some platforms (1.49): the service's OS isn't known, so never confirmed.
@@ -220,8 +220,10 @@ final class VulnMatcher
         }
         $platforms = $this->platformLimits($fetched);
         $matches = [];
-        foreach ($cpe['version'] !== '' ? array_keys($cves) : $this->repo->kevSubset(array_keys($cves)) as $id) {
-            $matches[$id] = $cpe['version'] !== '' ? 'confirmed' : 'possible';
+        // A missing or too-vague version (Cpe::preciseVersion, 1.74.1): only known-exploited CVEs, as possible.
+        $precise = Cpe::preciseVersion($cpe);
+        foreach ($precise ? array_keys($cves) : $this->repo->kevSubset(array_keys($cves)) as $id) {
+            $matches[$id] = $precise ? 'confirmed' : 'possible';
         }
         return ['query' => $queries[0], 'matches' => $matches, 'platforms' => array_intersect_key($platforms, $matches)];
     }

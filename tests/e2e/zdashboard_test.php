@@ -14,52 +14,52 @@ use Sentinel\Tests\Assert;
 use Sentinel\Tests\TestContext;
 
 return [
-    'risk score (1.74): four capped parts; each problem once per client; routine patching alone at most 25' => function (TestContext $ctx): void {
+    'risk score (1.74.1): four capped parts adding up to 100; each problem once per client; routine patching alone at most 17' => function (TestContext $ctx): void {
         // Made-up findings, scored directly (the same rule as the dashboard, reports and API).
         $f = static fn (string $key, string $sev, string $src, string $type, string $target, string $cve = '', bool $kev = false): array
             => ['finding_key' => $key, 'severity' => $sev, 'source' => $src, 'finding_type' => $type, 'target' => $target, 'cve_id' => $cve, 'in_kev' => $kev];
         Assert::same(0, DashboardData::rate([])['score'], 'nothing open: 0');
-        // The same browser CVE on six computers is one problem (spread x1.65), not six: 8 of 25.
+        // The same browser CVE on six computers is one problem (spread x1.65), not six: 6 of 17.
         $six = [];
         foreach (['PC-A', 'PC-B', 'PC-C', 'PC-D', 'PC-E', 'PC-F'] as $pc) {
             $six[] = $f('devvuln:ninjaone:' . $pc . ':Browser', 'fail', 'ninjaone', 'vuln', $pc, 'CVE-2099-0101');
         }
         $r = DashboardData::rate($six);
-        Assert::same(['patching' => 8, 'score' => 8, 'level' => 'attention'], ['patching' => $r['parts']['patching'], 'score' => $r['score'], 'level' => $r['level']]);
+        Assert::same(['patching' => 6, 'score' => 6, 'level' => 'attention'], ['patching' => $r['parts']['patching'], 'score' => $r['score'], 'level' => $r['level']]);
         Assert::true(DashboardData::rate([$six[0]])['score'] < $r['score'], 'more computers add a little');
-        // Routine patching alone never passes 25, however much there is: Needs attention, never At risk.
+        // Routine patching alone never passes 17, however much there is: Needs attention at most, never At risk.
         $lots = [];
         for ($i = 0; $i < 400; $i++) {
             $lots[] = $f('devvuln:ninjaone:pc' . ($i % 40) . ':App' . $i, $i % 3 === 0 ? 'fail' : 'warn', 'ninjaone', $i % 5 === 0 ? 'patch' : 'vuln', 'pc' . ($i % 40), 'CVE-2099-' . (1000 + $i));
         }
         $r = DashboardData::rate($lots);
-        Assert::true($r['score'] <= 25 && $r['score'] >= 20 && $r['level'] === 'attention', 'patching alone: ' . $r['score']);
+        Assert::true($r['score'] <= 17 && $r['score'] >= 15 && $r['level'] === 'attention', 'patching alone: ' . $r['score']);
         // A known-exploited CVE inside the network weighs heavily (its own part), the same CVE on two machines once.
         $kev = [$f('devvuln:ninjaone:SRV1:Samba', 'fail', 'agent', 'vuln', '10.1.2.12', 'CVE-2099-0102', true),
                 $f('devvuln:ninjaone:SRV2:Samba', 'fail', 'agent', 'vuln', '10.1.1.25', 'CVE-2099-0102', true)];
         $r = DashboardData::rate($kev);
-        Assert::same([0, 0, 0, 16], [$r['parts']['external'], $r['parts']['config'], $r['parts']['patching'], $r['parts']['exploited']]);
+        Assert::same([0, 0, 0, 11], [$r['parts']['external'], $r['parts']['config'], $r['parts']['patching'], $r['parts']['exploited']]);
         Assert::same('attention', $r['level'], 'inside the network: not At risk on its own');
         // Risky configuration groups by check: SMBv1 on three servers is one problem.
         $smb = [];
         foreach (['S1', 'S2', 'S3'] as $s) {
             $smb[] = $f('proto:agent:' . $s . ':smb1', 'fail', 'agent', 'device', $s);
         }
-        Assert::same(9, DashboardData::rate($smb)['parts']['config']);
+        Assert::same(6, DashboardData::rate($smb)['parts']['config']);
         // Internet exposure: one service with twenty CVEs is one problem; an external known-exploited Fail is At risk.
         $svc = [];
         for ($i = 0; $i < 20; $i++) {
             $svc[] = $f('vuln:203.0.113.5:443:CVE-2099-2' . $i, 'fail', 'external', 'vuln', '203.0.113.5:443', 'CVE-2099-2' . $i);
         }
-        Assert::same(13, DashboardData::rate($svc)['score'], 'one exposed service, not twenty problems');
+        Assert::same(9, DashboardData::rate($svc)['score'], 'one exposed service, not twenty problems');
         $svc[] = $f('vuln:203.0.113.5:443:CVE-2099-0103', 'fail', 'external', 'vuln', '203.0.113.5:443', 'CVE-2099-0103', true);
         $r = DashboardData::rate($svc);
-        Assert::same([24, 'risk', 1], [$r['score'], $r['level'], $r['external_kev_fail']]);
+        Assert::same([17, 'risk', 1], [$r['score'], $r['level'], $r['external_kev_fail']]);
         // 1.74 review: pen-test findings group by check, not by port (SMBv1 and SMB signing on port 445 are two problems);
         // the same software at different versions on different PCs is one problem.
         $pt = [$f('pentest:smb1:agent:10.1.1.5:445', 'fail', 'agent', 'pentest', '10.1.1.5:445'),
                $f('pentest:smb_signing:agent:10.1.1.6:445', 'warn', 'agent', 'pentest', '10.1.1.6:445')];
-        Assert::same(8, DashboardData::rate($pt)['parts']['config'], 'two pen-test checks: two problems (10 + 2 points)');
+        Assert::same(6, DashboardData::rate($pt)['parts']['config'], 'two pen-test checks: two problems (10 + 2 points)');
         $versions = [$f('devvuln:ninjaone:PC-A:Browser', 'fail', 'ninjaone', 'vuln', 'PC-A', 'CVE-2099-0201'),
                      $f('devvuln:ninjaone:PC-B:Browser', 'fail', 'ninjaone', 'vuln', 'PC-B', 'CVE-2099-0202')];
         Assert::same(DashboardData::rate([$six[0], $six[1]])['parts']['patching'], DashboardData::rate($versions)['parts']['patching'], 'one product, two versions: one problem');
@@ -67,6 +67,14 @@ return [
         $all = array_merge($kev, $smb, $six, $pt);
         $r = DashboardData::rate($all);
         Assert::same($r['score'], array_sum($r['parts']));
+        // 1.74.1: other internet-side checks group by check too: a self-signed certificate on four addresses is one problem.
+        $self = [];
+        foreach (['203.0.113.4', '203.0.113.5', '203.0.113.6', '203.0.113.7'] as $ip) {
+            $self[] = $f('tls:' . $ip . ':443::self_signed', 'warn', 'external', 'tls', $ip . ':443');
+        }
+        Assert::same(3, DashboardData::rate($self)['parts']['external'], 'one problem on four addresses (2 points x 1.5)');
+        // The ceilings add up to 100.
+        Assert::same(100, array_sum(array_column(DashboardData::PARTS, 'cap')));
         // Everything at once stays at or below 100.
         Assert::true(DashboardData::rate(array_merge($lots, $kev, $smb, $svc))['score'] <= 100, 'at most 100');
         // Accepted risks, false positives and Info findings never reach rate(); Info rows passed by mistake are skipped.
@@ -103,11 +111,13 @@ return [
         Assert::contains('class="sonar"', $dash);
         $ctx->db->exec("INSERT INTO clients (name, timezone, created_at, updated_at) VALUES ('Sonar <b>Example</b>', 'UTC', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
         $sonarId = (int) $ctx->db->lastInsertId();
-        // At risk (eight external Fails: score 52, 1.74), so it is drawn even when there are more clients than the sonar shows.
+        // At risk (an internet-facing known-exploited Fail among them, 1.74.1), so it is drawn even when there are more clients than the sonar shows.
+        $ctx->db->exec("INSERT IGNORE INTO kev_catalog (cve_id, vendor, product, name) VALUES ('CVE-2099-0577', 'Example', 'Example', 'Made-up test entry')");
         for ($i = 0; $i < 8; $i++) {
             $ctx->db->exec("INSERT INTO findings (client_id, finding_key, finding_type, severity, title, detail, target, evidence, status, first_seen, last_seen, opened_at, due_at)
                             VALUES ({$sonarId}, 'port:203.0.113.101:2{$i}', 'port', 'fail', 'Telnet open', '', '203.0.113.101:2{$i}', 'x', 'open', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP())");
         }
+        $ctx->db->exec("UPDATE findings SET cve_id = 'CVE-2099-0577' WHERE client_id = {$sonarId} AND finding_key = 'port:203.0.113.101:20'");
         $dash = $admin->get('/')->body;
         $active = (int) $ctx->db->query('SELECT COUNT(*) FROM clients WHERE is_archived = 0')->fetchColumn();
         // Drawn when it is among the first SONAR_MAX of the dashboard's own ranking.
@@ -183,8 +193,8 @@ return [
         Assert::same(true, $router->match('GET', '/clients/1/overview')['opts']['passive']);
         Assert::same(false, $router->match('GET', '/')['opts']['passive']);
 
-        // Ranking (1.58): level first, then score. 50 external Warnings (score 55, 1.74) are At risk and rank above one
-        // external Fail (score 13, Needs attention); an external known-exploited Fail is At risk whatever its score.
+        // Ranking (1.58): level first, then score. 50 external Warnings (score 39, 1.74.1) rank above one external Fail
+        // (score 9) at the same level (Needs attention); an external known-exploited Fail is At risk whatever its score.
         $db = $ctx->db;
         $db->exec("INSERT INTO clients (name, timezone, created_at, updated_at) VALUES ('Rank Warn Example', 'UTC', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
         $w = (int) $db->lastInsertId();
@@ -196,15 +206,15 @@ return [
         $db->exec("INSERT INTO findings (client_id, finding_key, finding_type, severity, title, target, status, first_seen, last_seen) VALUES ({$f}, 'f1', 'port', 'fail', 'F', 't', 'open', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
         $rows = (new \Sentinel\Dashboard\DashboardData(\Sentinel\Core\App::db(), \Sentinel\Core\App::settings(), null))->clients();
         $byId = array_column($rows, null, 'id');
-        Assert::same([55, 'risk', 13, 'attention'], [$byId[$w]['score'], $byId[$w]['level'], $byId[$f]['score'], $byId[$f]['level']]);
+        Assert::same([39, 'attention', 9, 'attention'], [$byId[$w]['score'], $byId[$w]['level'], $byId[$f]['score'], $byId[$f]['level']]);
         $order = array_column($rows, 'id');
-        Assert::true(array_search($w, $order, true) < array_search($f, $order, true), 'At risk ranks above Needs attention');
-        // The same Fail found by an agent inside the network (source 'agent'): risky configuration (1.74), score 7, Needs attention (any Fail).
+        Assert::true(array_search($w, $order, true) < array_search($f, $order, true), 'a higher score ranks first at the same level');
+        // The same Fail found by an agent inside the network (source 'agent'): risky configuration (1.74), score 5, Needs attention (any Fail).
         $db->exec("INSERT INTO clients (name, timezone, created_at, updated_at) VALUES ('Rank Internal Example', 'UTC', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
         $in = (int) $db->lastInsertId();
         $db->exec("INSERT INTO findings (client_id, finding_key, finding_type, severity, title, target, status, source, first_seen, last_seen) VALUES ({$in}, 'p1', 'port', 'fail', 'F', 't', 'open', 'agent', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
         $byId = array_column((new \Sentinel\Dashboard\DashboardData(\Sentinel\Core\App::db(), \Sentinel\Core\App::settings(), null))->clients(), null, 'id');
-        Assert::same([7, 'attention'], [$byId[$in]['score'], $byId[$in]['level']], 'an internal Fail weighs less than one on the internet');
+        Assert::same([5, 'attention'], [$byId[$in]['score'], $byId[$in]['level']], 'an internal Fail weighs less than one on the internet');
         $db->exec("DELETE FROM findings WHERE client_id = {$in}");
         $db->exec("UPDATE clients SET is_archived = 1 WHERE id = {$in}");
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');

@@ -138,6 +138,14 @@ return [
         App::vulnMatcher()->matchClient($id, 0);
         App::findingsEngine()->refreshClient($id);
         Assert::same('open', $finding($ctx, $id, 'vuln:203.0.113.160:22:CVE-2099-0001')['status'], 'not resolved without data');
+        // 1.74.1: a bare major version ("8", as nmap reports some services) is too vague to confirm anything: only the
+        // known-exploited CVEs, as possible (a Warning, not a confirmed Fail).
+        $ctx->db->exec("UPDATE services s JOIN assets a ON a.id = s.asset_id SET s.cpe = 'cpe:/a:openbsd:openssh:8' WHERE {$svcWhere}");
+        App::vulnMatcher()->matchClient($id, 5);
+        $svcId = (int) $ctx->db->query("SELECT s.id FROM services s JOIN assets a ON a.id = s.asset_id WHERE {$svcWhere}")->fetchColumn();
+        Assert::same([['CVE-2099-0001', 'possible']], array_map(static fn (array $r): array => [$r['cve_id'], $r['confidence']],
+            $ctx->db->query("SELECT cve_id, confidence FROM service_vulns WHERE service_id = {$svcId} ORDER BY cve_id")->fetchAll()), 'vague version: known-exploited only, possible');
+        Assert::true(\Sentinel\Vulns\Cpe::preciseVersion(['version' => '8.9p1']) && !\Sentinel\Vulns\Cpe::preciseVersion(['version' => '4']) && !\Sentinel\Vulns\Cpe::preciseVersion(['version' => '']), 'precise versions');
         $ctx->db->exec("UPDATE services s JOIN assets a ON a.id = s.asset_id SET s.cpe = 'cpe:/a:openbsd:openssh:8.9p1' WHERE {$svcWhere}");
         App::vulnMatcher()->matchClient($id, 0);
         App::findingsEngine()->refreshClient($id);
