@@ -14,13 +14,23 @@ use Sentinel\Scanning\ScanWindow;
 /**
  * Numbers for the main dashboard and each client's overview.
  *
- * Risk score (0-100, higher is worse; 1.58), explained in Help:
- *   points: 20 for each open known-exploited Fail, 10 for each other open Fail,
- *   2 for each open Warning; findings inside the client's network (agents,
- *   RMMs: source <> 'external') count INTERNAL_WEIGHT (40%) of that, since an
- *   attacker must be inside first. score = 100 x (1 - e^(-points / CURVE)): each
- *   finding adds less than the last, so the score approaches 100 only with a lot
- *   of serious exposure (1 external known-exploited Fail = 28, 3 = 63). Accepted
+ * Risk score (0-100, higher is worse; 1.74), explained in Help. Open Fail and
+ * Warning findings fall into four parts, each with a ceiling (rate(), PARTS):
+ *   - internet exposure (source 'external'): up to 60;
+ *   - known exploited inside the network (an internal finding whose CVE is on
+ *     CISA's KEV list): up to 35;
+ *   - risky configuration inside the network (protocols, Active Directory,
+ *     antivirus, encryption, end-of-life systems, unmanaged computers): up to 25;
+ *   - routine patching inside the network (missing updates and software CVEs
+ *     not known to be exploited): up to 25.
+ *   Each problem counts once per client, not once per computer: findings are
+ *   grouped (the same CVE, or the same check, on several machines), and a group
+ *   counts its worst finding (Fail 10 points, Warning 2, an external
+ *   known-exploited Fail 20, an internal known-exploited one 20) times a small
+ *   spread factor, 1 + 0.25 x log2(machines). A part's score is
+ *   ceiling x (1 - e^(-points / scale)), and the score is the sum of the parts,
+ *   at most 100. So routine patching alone never passes 25, and the score is
+ *   high only with internet exposure or known-exploited problems. Accepted
  *   risks and false positives don't count.
  * Level: At risk at score 50+ or with any external known-exploited Fail; Needs
  *   attention at 15+ or with any open Fail; Good otherwise.
@@ -51,20 +61,33 @@ final class DashboardData
         return \Sentinel\Auth\ClientAccess::sql($column, $this->clientIds);
     }
 
-    /** How much a finding inside the client's network counts against the same finding on the internet (1.58). */
+    /**
+     * The four parts of the score (1.74): ceiling (the most the part can add) and scale (the points at which it reaches
+     * 63% of its ceiling). Agreed with the owner: routine patching alone stays at 25 or below ("Needs attention", never
+     * "At risk"); only internet exposure and known-exploited problems weigh heavily.
+     */
+    public const PARTS = [
+        'external' => ['cap' => 60, 'scale' => 40],
+        'exploited' => ['cap' => 35, 'scale' => 40],
+        'config' => ['cap' => 25, 'scale' => 30],
+        'patching' => ['cap' => 25, 'scale' => 40],
+    ];
+
+    /** Count-based estimate only (1.58 rule, used for days recorded without a score; see ScoreHistory): internal weight. */
     public const INTERNAL_WEIGHT = 0.4;
-    /** The curve's scale: points at which the score reaches 63 (1.58). */
+    /** Count-based estimate only: the curve's scale. */
     public const CURVE = 60;
 
-    /** Risk points from counts: 20 per known-exploited Fail, 10 per other Fail, 2 per Warning (the counts' own weight). */
+    /** Count-based estimate points: 20 per known-exploited Fail, 10 per other Fail, 2 per Warning. */
     public static function points(int $kevFail, int $fail, int $warn): float
     {
         return 20 * $kevFail + 10 * max(0, $fail - $kevFail) + 2 * $warn;
     }
 
     /**
-     * Score from external and internal counts (see class notes): external points in full, internal ones at
-     * INTERNAL_WEIGHT, on a curve that approaches 100. Counts are [kevFail, fail, warn]; fail includes kevFail.
+     * Count-based estimate (the 1.58 rule): external points in full, internal ones at INTERNAL_WEIGHT, on a curve that
+     * approaches 100. Counts are [kevFail, fail, warn]; fail includes kevFail. Since 1.74 only ScoreHistory uses it, to
+     * estimate days that have counts but no recorded score (calibrated to today's real score); the live score is rate().
      *
      * @param array{0:int,1:int,2:int} $external
      * @param array{0:int,1:int,2:int} $internal
@@ -85,45 +108,105 @@ final class DashboardData
     }
 
     /**
-     * Score and level from one client's open findings, with the same rule as the dashboard (1.58.2), so reports and the
-     * API's client summary always agree with it. Each row needs severity, source and in_kev (truthy when its CVE is
-     * known exploited); rows that are not Fail or Warning are skipped. The caller passes open findings only.
+     * Which part of the score a finding belongs to (1.74, see class notes): 'external', 'exploited', 'config' or
+     * 'patching'. Internal vulnerability and patch findings are routine patching unless their CVE is known exploited.
      *
-     * Untrusted: the rows are scan data, but only compared with fixed strings and counted.
+     * Untrusted: the row is scan data; only compared with fixed strings.
+     *
+     * @param array<string,mixed> $f
+     */
+    public static function part(array $f): string
+    {
+        if ((string) ($f['source'] ?? 'external') === 'external') {
+            return 'external';
+        }
+        if ((bool) ($f['in_kev'] ?? false)) {
+            return 'exploited';
+        }
+        return in_array((string) ($f['finding_type'] ?? ''), ['vuln', 'patch'], true) ? 'patching' : 'config';
+    }
+
+    /**
+     * The problem a finding is part of, for counting once per client (1.74): the same CVE (or the same check) on several
+     * machines is one problem. External vulnerabilities group by the service they were found on (one exposed service
+     * with twenty CVEs is one problem); other external findings stand alone. Inside the network, findings with a CVE
+     * group by CVE (a software group's worst CVE), others by check: the code at the end of the finding key.
+     *
+     * @param array<string,mixed> $f
+     */
+    private static function problem(string $part, array $f): string
+    {
+        $type = (string) ($f['finding_type'] ?? '');
+        $key = (string) ($f['finding_key'] ?? '');
+        if ($part === 'external') {
+            return $type === 'vuln' ? 'v|' . (string) ($f['target'] ?? '') : 'f|' . $key;
+        }
+        $cve = (string) ($f['cve_id'] ?? '');
+        if ($cve !== '') {
+            return 'c|' . $cve;
+        }
+        // "dev:ninjaone:123:av_missing" -> "av_missing"; a long key ends with "#<hash>", which is not part of the code.
+        $code = (string) preg_replace('/#[0-9a-f]+$/', '', substr($key, (int) strrpos($key, ':') + (str_contains($key, ':') ? 1 : 0)));
+        return 'k|' . $type . '|' . $code;
+    }
+
+    /**
+     * Score and level from one client's open findings (1.74 rule, see class notes). The dashboard, client pages, reports
+     * and the API's client summary all use this, so they always agree. Each row needs severity, source and in_kev (truthy
+     * when its CVE is known exploited), and for grouping finding_type, finding_key, target and cve_id (missing ones count
+     * each finding on its own). Rows that are not Fail or Warning are skipped; the caller passes open findings only.
+     *
+     * Untrusted: the rows are scan data, but only compared with fixed strings, grouped and counted.
      *
      * @param iterable<array<string,mixed>> $open
-     * @return array{score:int, level:string, fail:int, warn:int, external_kev_fail:int}
+     * @return array{score:int, level:string, fail:int, warn:int, external_kev_fail:int, parts:array<string,int>}
      */
     public static function rate(iterable $open): array
     {
-        $n = ['external' => [0, 0, 0], 'internal' => [0, 0, 0]];  // [kevFail, fail, warn] per side
+        $fail = $warn = $externalKev = $rows = 0;
+        $groups = []; // part => problem => ['points' => worst points, 'targets' => [target => true]]
         foreach ($open as $f) {
             $sev = (string) ($f['severity'] ?? '');
             if ($sev !== 'fail' && $sev !== 'warn') {
                 continue;
             }
-            // The same split as clients(): anything not found from the internet is internal.
-            $side = (string) ($f['source'] ?? 'external') === 'external' ? 'external' : 'internal';
-            if ($sev === 'warn') {
-                $n[$side][2]++;
-                continue;
+            $sev === 'fail' ? $fail++ : $warn++;
+            $rows++;
+            $part = self::part($f);
+            $kev = (bool) ($f['in_kev'] ?? false);
+            if ($part === 'external' && $kev && $sev === 'fail') {
+                $externalKev++;
             }
-            $n[$side][1]++;
-            if ((bool) ($f['in_kev'] ?? false)) {
-                $n[$side][0]++;
-            }
+            $points = $sev === 'warn' ? 2 : ($kev ? 20 : 10);
+            $g = &$groups[$part][self::problem($part, $f)];
+            $g ??= ['points' => 0, 'targets' => []];
+            $g['points'] = max($g['points'], $points);
+            // The machines (or services) with this problem; a finding without a target counts as its own.
+            $target = (string) ($f['target'] ?? '');
+            $g['targets'][$target !== '' ? $target : '#' . (string) ($f['finding_key'] ?? ('row' . $rows))] = true;
+            unset($g);
         }
-        [$external, $internal] = [$n['external'], $n['internal']];
-        $score = self::score($external, $internal);
-        $fail = $external[1] + $internal[1];
-        return ['score' => $score, 'level' => self::level($score, $external[0], $fail), 'fail' => $fail,
-                'warn' => $external[2] + $internal[2], 'external_kev_fail' => $external[0]];
+        $parts = [];
+        $score = 0.0;
+        foreach (self::PARTS as $part => $p) {
+            $points = 0.0;
+            foreach ($groups[$part] ?? [] as $g) {
+                // Spread: more machines with the same problem add a little, not one problem each (4 machines: x1.5).
+                $points += $g['points'] * (1 + 0.25 * log(count($g['targets']), 2));
+            }
+            $value = $p['cap'] * (1 - exp(-$points / $p['scale']));
+            $parts[$part] = (int) round($value);
+            $score += $value;
+        }
+        $score = (int) round(min(100.0, $score));
+        return ['score' => $score, 'level' => self::level($score, $externalKev, $fail), 'fail' => $fail, 'warn' => $warn,
+                'external_kev_fail' => $externalKev, 'parts' => $parts];
     }
 
     /**
      * Every active client with its counts, score and level, worst first.
      *
-     * @return list<array{id:int, name:string, fail:int, warn:int, kev:int, score:int, level:string, paused:bool, last_scan:?string}>
+     * @return list<array{id:int, name:string, fail:int, warn:int, kev:int, score:int, level:string, parts:array<string,int>, paused:bool, last_scan:?string}>
      */
     public function clients(?int $onlyId = null): array
     {
@@ -131,9 +214,6 @@ final class DashboardData
                        COALESCE(SUM(f.status = 'open' AND f.severity = 'fail'), 0) AS fail,
                        COALESCE(SUM(f.status = 'open' AND f.severity = 'warn'), 0) AS warn,
                        COALESCE(SUM(f.status = 'open' AND f.severity = 'fail' AND k.cve_id IS NOT NULL), 0) AS kev,
-                       COALESCE(SUM(f.status = 'open' AND f.severity = 'fail' AND f.source <> 'external'), 0) AS int_fail,
-                       COALESCE(SUM(f.status = 'open' AND f.severity = 'warn' AND f.source <> 'external'), 0) AS int_warn,
-                       COALESCE(SUM(f.status = 'open' AND f.severity = 'fail' AND k.cve_id IS NOT NULL AND f.source <> 'external'), 0) AS int_kev,
                        GREATEST(COALESCE((SELECT MAX(j.finished_at) FROM scan_jobs j WHERE j.client_id = c.id AND j.finished_at IS NOT NULL AND j.job_type <> 'verify'), '1000-01-01'),
                                 COALESCE((SELECT MAX(aj.finished_at) FROM agent_jobs aj WHERE aj.client_id = c.id AND aj.status IN ('done', 'partial')), '1000-01-01')) AS last_scan
                 FROM clients c
@@ -142,16 +222,26 @@ final class DashboardData
                 WHERE c.is_archived = 0" . ($onlyId !== null ? ' AND c.id = ' . (int) $onlyId : '') . $this->only('c.id') . '
                 GROUP BY c.id, c.name, c.scanning_paused';
         $rows = [];
-        foreach ($this->db->query($sql)->fetchAll() as $r) {
+        $clients = $this->db->query($sql)->fetchAll();
+        // 1.74: the score groups findings (once per problem per client), so it needs the open findings, not only counts.
+        $open = [];
+        if ($clients !== []) {
+            $ids = implode(',', array_map(static fn (array $r): int => (int) $r['id'], $clients)); // integers only
+            $stmt = $this->db->query("SELECT f.client_id, f.severity, f.source, f.finding_type, f.finding_key, f.target, f.cve_id, (k.cve_id IS NOT NULL) AS in_kev
+                                      FROM findings f LEFT JOIN kev_catalog k ON k.cve_id = f.cve_id
+                                      WHERE f.status = 'open' AND f.severity IN ('fail', 'warn') AND f.client_id IN ({$ids})");
+            foreach ($stmt as $f) {
+                $open[(int) $f['client_id']][] = $f;
+            }
+        }
+        foreach ($clients as $r) {
             $fail = (int) $r['fail'];
             $warn = (int) $r['warn'];
             $kev = (int) $r['kev'];
-            // 1.58: internal findings (agents, RMMs) weigh less than what the internet can reach.
-            $internal = [(int) $r['int_kev'], (int) $r['int_fail'], (int) $r['int_warn']];
-            $external = [$kev - $internal[0], $fail - $internal[1], $warn - $internal[2]];
-            $score = self::score($external, $internal);
+            $rate = self::rate($open[(int) $r['id']] ?? []);
+            $score = $rate['score'];
             $rows[] = ['id' => (int) $r['id'], 'name' => (string) $r['name'], 'fail' => $fail, 'warn' => $warn, 'kev' => $kev,
-                       'score' => $score, 'level' => self::level($score, $external[0], $fail),
+                       'score' => $score, 'level' => $rate['level'], 'parts' => $rate['parts'],
                        'paused' => (int) $r['scanning_paused'] === 1, 'last_scan' => str_starts_with((string) $r['last_scan'], '1000-01-01') ? null : $r['last_scan']];  // '1000-01-01': never scanned (the GREATEST above)
         }
         $rank = ['risk' => 2, 'attention' => 1, 'good' => 0];

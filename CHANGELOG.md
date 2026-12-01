@@ -2,6 +2,22 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.74.0 (2026-12-01): A fairer risk score
+
+- **Routine patching no longer fills the score.** The risk score now has four parts, each with a ceiling: internet
+  exposure (up to 60), known-exploited problems inside the network (up to 35), risky configuration inside the network
+  (up to 25) and routine patching (up to 25). A client with lots of missing app updates but nothing exposed needs
+  attention, but is never at risk.
+- **Each problem counts once per client.** The same browser vulnerability on six PCs, or SMBv1 on three servers, is one
+  problem, with a little extra for each additional machine. One internet-facing service with twenty vulnerabilities is
+  one problem too.
+- **What still weighs heavily:** anything reachable from the internet, and vulnerabilities on CISA's known-exploited
+  list. The levels are unchanged: At risk at 50+ or with a known-exploited Fail reachable from the internet.
+- **See why.** The client's Overview shows each part under the gauge; the API's client summary has `score_parts`.
+- Findings themselves don't change (same Fail/Warning and due dates); only how they add up. The dashboard, reports and
+  the API use the new score. Days recorded before this release show as estimated in the score history, so the chart
+  doesn't jump on the day you upgrade.
+
 ### 1.73.1 (2026-11-29): Overview layout fix, demo data and screenshots
 
 - **Fixed:** on a client's Overview, the "Devices by operating system" panel (1.73.0) was squeezed into a narrow

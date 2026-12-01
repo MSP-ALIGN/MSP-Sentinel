@@ -11,7 +11,7 @@ use Sentinel\Core\Settings;
  * A client's risk score over time (1.62), from the daily finding_stats rows.
  *
  * Days recorded since 1.62 carry the exact score and level (StatsRecorder, the dashboard's rule). Earlier days only
- * have open Fail/Warning counts, so their score is estimated, and marked 'estimated' so charts and reports can show it
+ * have open Fail/Warning counts (and 1.74 cleared the scores recorded under the old rule, migration 0070), so their score is estimated, and marked 'estimated' so charts and reports can show it
  * differently. The estimate is calibrated to the client: the counts are scored as if all were internet-facing (the
  * raw estimate), then scaled by how today's exact score compares with today's raw estimate. A client whose mix of
  * internal, external and known-exploited findings is like today's gets a fair estimate, and a client that changed

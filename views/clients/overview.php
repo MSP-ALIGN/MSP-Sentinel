@@ -19,6 +19,13 @@ $w = $ov['window'];
         <?php else: ?>
         <?= Svg::gauge($c['score'], $c['level'], __('Client risk')) ?>
         <p class="gauge-level level-<?= e($c['level']) ?>"><i class="bi <?= e($levelIcon($c['level'])) ?>" aria-hidden="true"></i> <?= e($levelWord($c['level'])) ?></p>
+        <?php if (($c['parts'] ?? []) !== []): // 1.74: what the score is made of (each part has a ceiling, see Help) ?>
+        <dl class="score-parts small mb-0" aria-label="<?= e(__('What makes up the score')) ?>">
+            <?php foreach (['external' => __('Internet exposure'), 'exploited' => __('Known exploited inside'), 'config' => __('Risky configuration'), 'patching' => __('Routine patching')] as $part => $word): ?>
+            <div><dt><?= e($word) ?></dt><dd><?= (int) ($c['parts'][$part] ?? 0) ?> <span class="text-body-secondary">/ <?= (int) \Sentinel\Dashboard\DashboardData::PARTS[$part]['cap'] ?></span></dd></div>
+            <?php endforeach; ?>
+        </dl>
+        <?php endif; ?>
         <?php endif; ?>
     </section>
     <section class="hud hud-kpis" aria-label="<?= e(__('Totals')) ?>">

@@ -7,7 +7,7 @@
 **Self-hosted security monitoring for MSPs.** Find what attackers can see and reach, across every client,
 inside and outside the network, and get it fixed on time.
 
-![Version 1.73.1](https://img.shields.io/badge/version-1.73.1-ff5a1f?style=flat-square)
+![Version 1.74.0](https://img.shields.io/badge/version-1.74.0-ff5a1f?style=flat-square)
 ![License AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue?style=flat-square)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777bb4?style=flat-square&logo=php&logoColor=white)
 ![MariaDB](https://img.shields.io/badge/MariaDB-10.6%2B-003545?style=flat-square&logo=mariadb&logoColor=white)
@@ -135,6 +135,22 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
+### 1.74.0 (2026-12-01): A fairer risk score
+
+- **Routine patching no longer fills the score.** The risk score now has four parts, each with a ceiling: internet
+  exposure (up to 60), known-exploited problems inside the network (up to 35), risky configuration inside the network
+  (up to 25) and routine patching (up to 25). A client with lots of missing app updates but nothing exposed needs
+  attention, but is never at risk.
+- **Each problem counts once per client.** The same browser vulnerability on six PCs, or SMBv1 on three servers, is one
+  problem, with a little extra for each additional machine. One internet-facing service with twenty vulnerabilities is
+  one problem too.
+- **What still weighs heavily:** anything reachable from the internet, and vulnerabilities on CISA's known-exploited
+  list. The levels are unchanged: At risk at 50+ or with a known-exploited Fail reachable from the internet.
+- **See why.** The client's Overview shows each part under the gauge; the API's client summary has `score_parts`.
+- Findings themselves don't change (same Fail/Warning and due dates); only how they add up. The dashboard, reports and
+  the API use the new score. Days recorded before this release show as estimated in the score history, so the chart
+  doesn't jump on the day you upgrade.
+
 ### 1.73.1 (2026-11-29): Overview layout fix, demo data and screenshots
 
 - **Fixed:** on a client's Overview, the "Devices by operating system" panel (1.73.0) was squeezed into a narrow
@@ -162,19 +178,6 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
   example "Apple network card and Screen Sharing answering".
 - **Devices by operating system** on the client Overview and in the technical report.
 - A computer using a randomized ("private") Wi-Fi address has no maker, so it can't be recognized this way.
-
-### 1.72.0 (2026-11-29): Firmware vulnerabilities and end-of-life
-
-- **Known vulnerabilities in network firmware.** The firmware Sentinel reads over SNMP is now matched against the
-  vulnerability feeds, like installed software: FortiOS, SonicOS and Cisco IOS XE. Actively exploited or critical
-  vulnerabilities are a **Fail**, high ones a **Warning**, with the usual guidance, owners and tickets.
-- **End-of-life firmware.** A new daily feed (the public endoflife.date data, no account, nothing about your clients
-  sent) says when each release line stops getting security updates. Firmware on a line that has ended becomes a
-  **Warning**, and each device's page shows its vendor support status. The feed covers **FortiOS and Cisco IOS XE**;
-  for SonicOS, UniFi, Meraki and classic Cisco IOS the page says the support status isn't known, rather than guessing.
-- Only exact versions are matched: when a version can't be read in full, or the firmware has no reliable product ID in
-  the feeds (UniFi, classic Cisco IOS, Cisco ASA and NX-OS), it is shown but not matched, and the device page says so.
-  A read that doesn't include the firmware keeps the last one, and an upgrade clears the old version's matches at once.
 
 Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).
 
