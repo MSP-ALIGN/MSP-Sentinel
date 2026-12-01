@@ -102,8 +102,8 @@ final class ApiController
             $byType[$t['finding_type']][$t['severity']] = (int) $t['n'];
         }
         $assets = (int) $this->db->query('SELECT COUNT(*) FROM assets WHERE client_id = ' . $cid)->fetchColumn();
-        // 1.58.2: the dashboard's score and level (DashboardData::rate), like the reports.
-        $open = $this->db->prepare("SELECT f.severity, f.source, (k.cve_id IS NOT NULL) AS in_kev FROM findings f
+        // 1.58.2: the dashboard's score and level (DashboardData::rate), like the reports; 1.74: with what it groups by.
+        $open = $this->db->prepare("SELECT f.severity, f.source, f.finding_type, f.finding_key, f.target, f.cve_id, (k.cve_id IS NOT NULL) AS in_kev FROM findings f
                                     LEFT JOIN kev_catalog k ON k.cve_id = f.cve_id WHERE f.client_id = :c AND f.status = 'open'");
         $open->execute(['c' => $cid]);
         $rate = DashboardData::rate($open->fetchAll());
@@ -113,6 +113,7 @@ final class ApiController
             'archived' => (int) $c['is_archived'] === 1,
             'rating' => ['risk' => 'at_risk', 'attention' => 'needs_attention', 'good' => 'good'][$rate['level']],
             'score' => $rate['score'],
+            'score_parts' => $rate['parts'], // 1.74: internet exposure, known exploited, risky configuration, routine patching
             'open' => ['fail' => $counts['fail'], 'warn' => $counts['warn']],
             'accepted' => $counts['accepted'],
             'false_positive' => $counts['false_positive'],

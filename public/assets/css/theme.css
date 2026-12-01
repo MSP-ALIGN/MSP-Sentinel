@@ -232,6 +232,10 @@ code, kbd, pre, .font-monospace { font-family: var(--st-mono); }
 .client-console .hud-trend { grid-column: span 5; }
 .client-console .hud-surface { grid-column: span 5; }
 .client-console .hud-score, .client-console .hud-os { grid-column: span 12; }
+.score-parts { display: grid; gap: .1rem .75rem; margin-top: .6rem; }
+.score-parts > div { display: flex; justify-content: space-between; gap: .5rem; border-bottom: 1px dashed var(--st-hud-line); }
+.score-parts dt { font-weight: 400; }
+.score-parts dd { margin: 0; font-variant-numeric: tabular-nums; }
 /* Risk score history (1.62): level bands behind a 0-100 line; estimated days dashed. */
 .score-history { display: block; width: 100%; height: auto; max-height: 230px; margin-top: .5rem; }
 .score-history .sh-band-good { fill: color-mix(in srgb, var(--st-ok) 9%, transparent); }
