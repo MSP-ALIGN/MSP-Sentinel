@@ -153,7 +153,7 @@ final class EngagementFindings
                 }
                 $refs = array_values(array_filter((array) ($m['references'] ?? []), 'is_string'));
                 $add($sev, 'tpl:' . $m['id'], $title, (string) ($m['target'] ?? $ip), $origin,
-                    trim((string) ($m['evidence'] ?? '') . ($refs !== [] ? ' — ' . implode(' ', array_slice($refs, 0, 2)) : '')), $fix);
+                    implode(' — ', array_filter([trim((string) ($m['evidence'] ?? '')), implode(' ', array_slice($refs, 0, 2))], static fn (string $s): bool => $s !== '')), $fix);
             }
             if ($is('ntp')) {
                 $add('info', 'ntp', __('A time service (NTP) answers'), $ip . ':123/udp', $origin, '', $external ? __('Allow NTP from the internet only if this is meant to be a public time server.') : __('Normal for servers and network gear.'));

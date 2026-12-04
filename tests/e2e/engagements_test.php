@@ -234,6 +234,8 @@ return [
         $tech->post('/engagements/' . $id . '/run-internal', ['_csrf' => $tech->get('/engagements/' . $id)->csrf()]);
         $jobs = App::agents()->engagementJobs($id);
         Assert::same(1, count($jobs), 'queued for the site agent');
+        // (Regular discovery by the same agent may already list the host; the engagement must add nothing.)
+        $inventoryBefore = (int) $ctx->db->query("SELECT COUNT(*) FROM devices WHERE client_id = {$cid} AND FIND_IN_SET('10.97.0.20', REPLACE(ip_addresses, ' ', '')) > 0")->fetchColumn();
         @unlink($ctx->nmapLog);
         [$code, $out] = $run();
         Assert::same(0, $code, 'agent: ' . $out);
@@ -248,7 +250,7 @@ return [
         Assert::contains("dialects:\n  NT LM 0.12", (string) ($results[0]['checks_list']['hostscripts'][0]['output'] ?? ''), 'script output kept line by line');
         Assert::same([445, 2049, 40000], array_column($results[0]['ports_list'], 'port'));
         Assert::same('done', (string) $ctx->db->query('SELECT status FROM agent_jobs WHERE id = ' . (int) $jobs[0]['id'])->fetchColumn());
-        Assert::same(0, (int) $ctx->db->query("SELECT COUNT(*) FROM devices WHERE client_id = {$cid} AND FIND_IN_SET('10.97.0.20', REPLACE(ip_addresses, ' ', '')) > 0")->fetchColumn(), 'engagement results stay out of the inventory');
+        Assert::same($inventoryBefore, (int) $ctx->db->query("SELECT COUNT(*) FROM devices WHERE client_id = {$cid} AND FIND_IN_SET('10.97.0.20', REPLACE(ip_addresses, ' ', '')) > 0")->fetchColumn(), 'engagement results stay out of the inventory');
         // The kill switch: a queued engagement job is never handed out once the engagement is stopped.
         $tech->post('/engagements/' . $id . '/run-internal', ['_csrf' => $tech->get('/engagements/' . $id)->csrf()]);
         $second = App::agents()->engagementJobs($id);
