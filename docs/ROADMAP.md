@@ -26,11 +26,13 @@ the way. **Feature freeze: Friday, December 19.** After the freeze, only fixes.
 
 ### Week 0, December 4–8: release machinery (blocker)
 
-- [ ] **Automated tests on every pull request:** a GitHub Actions workflow runs the full suite (PHP 8.4, MariaDB).
+- [x] **Automated tests on every pull request:** a GitHub Actions workflow runs the full suite (PHP 8.4, MariaDB).
 - [ ] **Release dry run:** tag a 1.x release, build and sign the archive (`bin/build-release.sh`,
   `bin/release-sign.php`), publish the GitHub Release, build the agent image and make it public. Then update a test
   server from an older version with **Update now**. Nothing has ever been released this way yet: the update check reads
-  GitHub's releases, and the Docker agent's image only exists once a tag is pushed.
+  GitHub's releases, and the Docker agent's image only exists once a tag is pushed. Prepared: the archive builds and
+  is reproducible, and [releasing.md](releasing.md) has the steps; the tag, signatures and GitHub Release are the
+  owner's (one-time setup there first).
 - [ ] Merge the open pull request (1.75.0, admin-side Microsoft sign-in).
 
 ### Week 1, December 7–12: pen-test detection engine (1.76, 1.77)

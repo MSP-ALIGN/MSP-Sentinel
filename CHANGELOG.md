@@ -18,6 +18,8 @@ All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` 
   blocked, and admins are told after three failed checks.
 - **One extra permission.** This needs Microsoft Graph's read-only *User.Read.All* for Sentinel's app. Servers set up
   before 1.75 click **Connect to Microsoft 365** once more to grant it.
+- **Fixed: vulnerability feeds on MariaDB 11.** Clearing NVD's "wait until" deadline failed on MariaDB 11 in strict
+  mode (the version Debian 13 ships). Found by the new automated test run on every pull request.
 
 ### 1.74.1 (2026-12-01): Risk score: ceilings add up to 100, fewer double counts, vague versions
 
