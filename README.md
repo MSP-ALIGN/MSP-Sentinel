@@ -7,7 +7,7 @@
 **Self-hosted security monitoring for MSPs.** Find what attackers can see and reach, across every client,
 inside and outside the network, and get it fixed on time.
 
-![Version 1.75.0](https://img.shields.io/badge/version-1.75.0-ff5a1f?style=flat-square)
+![Version 1.75.1](https://img.shields.io/badge/version-1.75.1-ff5a1f?style=flat-square)
 ![License AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue?style=flat-square)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777bb4?style=flat-square&logo=php&logoColor=white)
 ![MariaDB](https://img.shields.io/badge/MariaDB-10.6%2B-003545?style=flat-square&logo=mariadb&logoColor=white)
@@ -135,6 +135,13 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
+### 1.75.1 (2026-12-04): Vulnerability feeds on MariaDB 11; automated tests
+
+- **Fixed: vulnerability feeds on MariaDB 11.** Clearing NVD's "wait until" deadline failed on MariaDB 11 in strict
+  mode (the version Debian 13 ships). Found by the new automated test run on every pull request.
+- **Automated tests on every pull request.** The full test suite now runs on GitHub for every pull request and push
+  (PHP 8.4, MariaDB 11). Maintainers have a release checklist in [docs/releasing.md](docs/releasing.md).
+
 ### 1.75.0 (2026-12-04): Admin-side Microsoft sign-in
 
 - **Require Microsoft sign-in.** Under Integrations → Sign in with Microsoft, admins can make everyone sign in with
@@ -151,23 +158,6 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
   blocked, and admins are told after three failed checks.
 - **One extra permission.** This needs Microsoft Graph's read-only *User.Read.All* for Sentinel's app. Servers set up
   before 1.75 click **Connect to Microsoft 365** once more to grant it.
-- **Fixed: vulnerability feeds on MariaDB 11.** Clearing NVD's "wait until" deadline failed on MariaDB 11 in strict
-  mode (the version Debian 13 ships). Found by the new automated test run on every pull request.
-
-### 1.74.1 (2026-12-01): Risk score: ceilings add up to 100, fewer double counts, vague versions
-
-- **The ceilings add up to 100.** In 1.74.0 the four parts could add up to 145, so moderate problems in every area still
-  read close to 100. They are now internet exposure 42, known exploited inside 24, risky configuration 17 and routine
-  patching 17, in the same proportions. Routine patching alone stays at 17 or below.
-- **Obvious internet exposure is still At risk.** A client is also At risk when internet exposure reaches 25 of its 42:
-  about four serious internet-facing problems, such as Remote Desktop or Telnet open to the internet.
-- **Internet-side checks count once per problem.** A self-signed certificate, a missing header or a name mismatch on
-  several addresses is one problem, not one per address, like inside the network.
-- **Fixed: a bare major version no longer confirms CVEs.** When a scan only reports "Samba smbd 4", Sentinel matched it
-  as if it were an exact release and confirmed every Samba 4 CVE, including ones fixed years ago. A version that is just
-  a major number now counts as unknown: only known-exploited CVEs, as possible (a Warning, not a confirmed Fail).
-  Existing findings are corrected at the next vulnerability-data refresh (daily, or **Refresh now**).
-- Score history days recorded under 1.74.0 are shown as estimated, so the chart doesn't jump.
 
 Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).
 

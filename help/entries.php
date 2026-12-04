@@ -411,11 +411,17 @@ return [
     ],
     'releases' => [
         [
+            'version' => '1.75.1',
+            'date' => '2026-12-04',
+            'items' => [
+                'Fixed: the vulnerability feeds work on MariaDB 11 (the version Debian 13 ships).',
+            ],
+        ],
+        [
             'version' => '1.75.0',
             'date' => '2026-12-04',
             'items' => [
                 'Admin-side Microsoft sign-in: "Require Microsoft sign-in" stops Sentinel passwords for everyone but one or two emergency accounts; admins link users from the Microsoft 365 directory; disabled or deleted Microsoft 365 accounts are signed out and blocked within 15 minutes, and unblocked when enabled again. Click "Connect to Microsoft 365" once more to grant the read-users permission it needs.',
-                'Fixed: the vulnerability feeds work on MariaDB 11 (Debian 13).',
             ],
         ],
         [

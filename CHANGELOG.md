@@ -2,6 +2,13 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.75.1 (2026-12-04): Vulnerability feeds on MariaDB 11; automated tests
+
+- **Fixed: vulnerability feeds on MariaDB 11.** Clearing NVD's "wait until" deadline failed on MariaDB 11 in strict
+  mode (the version Debian 13 ships). Found by the new automated test run on every pull request.
+- **Automated tests on every pull request.** The full test suite now runs on GitHub for every pull request and push
+  (PHP 8.4, MariaDB 11). Maintainers have a release checklist in [docs/releasing.md](docs/releasing.md).
+
 ### 1.75.0 (2026-12-04): Admin-side Microsoft sign-in
 
 - **Require Microsoft sign-in.** Under Integrations → Sign in with Microsoft, admins can make everyone sign in with
@@ -18,8 +25,6 @@ All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` 
   blocked, and admins are told after three failed checks.
 - **One extra permission.** This needs Microsoft Graph's read-only *User.Read.All* for Sentinel's app. Servers set up
   before 1.75 click **Connect to Microsoft 365** once more to grant it.
-- **Fixed: vulnerability feeds on MariaDB 11.** Clearing NVD's "wait until" deadline failed on MariaDB 11 in strict
-  mode (the version Debian 13 ships). Found by the new automated test run on every pull request.
 
 ### 1.74.1 (2026-12-01): Risk score: ceilings add up to 100, fewer double counts, vague versions
 
