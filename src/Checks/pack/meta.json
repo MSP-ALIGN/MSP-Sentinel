@@ -1,0 +1,7 @@
+{
+    "source": "https://github.com/projectdiscovery/nuclei-templates",
+    "commit": "0790c92c47c4ac7a65cfd5a6211c24b1ba040475",
+    "license": "MIT (LICENSE-nuclei-templates.md)",
+    "built_at": "2026-12-04T19:47:46Z",
+    "count": 4333
+}

@@ -210,7 +210,15 @@ switch ($command) {
             new \Sentinel\Scanning\DefaultCredentials($connector, $testMode && ($c['testing']['allow_documentation_ranges'] ?? false) === true
                 && is_numeric($c['testing']['creds_spacing'] ?? null) ? (float) $c['testing']['creds_spacing'] : 5.0),
             new \Sentinel\Scanning\SmbShares($connector),
-            $snmpCredentials, new \Sentinel\Snmp\SnmpClient($connector));
+            $snmpCredentials, new \Sentinel\Snmp\SnmpClient($connector),
+            // Check templates (1.76): the vetted pack shipped with this agent's (signed) code; no pauses in the test suite.
+            static function (string $pace) use ($connector, $testMode, $c): \Sentinel\Checks\Engine {
+                static $pack = null;
+                $pack ??= new \Sentinel\Checks\TemplatePack();
+                $t = new \Sentinel\Checks\Transport($connector);
+                $test = $testMode && ($c['testing']['allow_documentation_ranges'] ?? false) === true;
+                return new \Sentinel\Checks\Engine($pack->templates(), \Closure::fromCallable([$t, 'http']), \Closure::fromCallable([$t, 'tcp']), $test ? 'test' : $pace);
+            });
         $say('Agent #' . $c['agent_id'] . ' started (version ' . Runner::version() . ').');
         do {
             try {

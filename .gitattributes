@@ -4,3 +4,4 @@
 /.gitignore export-ignore
 /bin/build-release.sh export-ignore
 /.github export-ignore
+/bin/build-check-pack.py export-ignore

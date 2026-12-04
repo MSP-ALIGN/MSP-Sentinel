@@ -84,6 +84,8 @@ final class ScanWorker
         private readonly ?\Sentinel\Web\DomainChecker $domains = null,
         private readonly ?DefaultCredentials $creds = null,
         private readonly ?SmbShares $smb = null,
+        /** 1.76: makes the check-template engine for a pace ('gentle' or 'normal'). */
+        private readonly ?\Closure $checkEngine = null,
     ) {
         $this->log ??= static function (string $line): void {
         };
@@ -702,6 +704,14 @@ final class ScanWorker
                     $checks['creds'] = $this->creds->check($ip, $parsed['open'], fn (): bool => $shouldStop($ip) || !$allowed($ip, $names),
                         $plan['retest'] === null ? null : ($plan['retest'][$ip] ?? []));
                 }
+            }
+            // Check templates (1.76): read-only detection checks against this host's web services and named ports; the
+            // stop callback re-checks the engagement and this host's scope before every request.
+            if (in_array('templates', $tests, true) && $this->checkEngine !== null && !$shouldStop($ip)) {
+                $run = ($this->checkEngine)($e['intensity'] === 'normal' ? 'normal' : 'gentle')->run($ip, $parsed['open'], fn (): bool => $shouldStop($ip) || !$allowed($ip, $names));
+                $checks['templates'] = $run['matches'];
+                $checks['templates_complete'] = !$run['stopped'];
+                $checks['templates_requests'] = $run['requests'];
             }
             $engagements->addResult($eid, 'external', null, 'scan:' . $jobId, $ip, array_values(array_unique($names)), $parsed['open'], $checks, $complete);
             $this->scans->logFinish($logId, 'scanned', __('{n} open port(s)', ['n' => count($parsed['open'])]) . ($complete ? '' : ' ' . __('(incomplete)')));

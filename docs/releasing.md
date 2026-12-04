@@ -61,3 +61,23 @@ maintainer's hands.
   that has been published: release a fix (`x.y.Z+1`) instead.
 - A broken release that servers already updated to: publish a fix release; see [upgrade.md](upgrade.md) for the manual
   rollback with the previous archive and the pre-update backup.
+
+## Rebuilding the check-template pack
+
+The pen-test check templates (1.76) ship in `src/Checks/pack/`. Rebuild them when you want newer checks, at least
+once per feature release, and review the result before committing it. The pack is data, and it goes into the
+release archive like everything else.
+
+```sh
+git clone https://github.com/projectdiscovery/nuclei-templates /tmp/nt
+C=$(git -C /tmp/nt rev-parse HEAD)
+python3 -I bin/build-check-pack.py /tmp/nt > /tmp/templates.json      # needs PyYAML (python3-yaml)
+php bin/check-pack.php build /tmp/templates.json "$C" /tmp/nt/LICENSE.md
+php bin/check-pack.php stats
+php tests/run.php checks                                              # the pack test: over 4,000, none skipped
+```
+
+`build` keeps only templates that pass every safety rule (see [engagements.md](engagements.md#the-check-template-pack)),
+writes them to `pack-*.json` (at most 4 MB each), with `meta.json` and the license, and prints how many were left
+out and why. Look over the list of new checks in the diff before committing: the rules make every template
+read-only, but a noisy or wrong check is still worth removing from a release.

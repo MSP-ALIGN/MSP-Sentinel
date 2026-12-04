@@ -339,6 +339,7 @@ return [
             'title' => 'Pen-test tests in detail',
             'paragraphs' => [
                 'Standard tests: all 65,535 TCP ports, common UDP services (one read-only request each to SNMP, NTP and SSDP), nmap\'s safe service scripts (without vulnerability checks) and read-only anonymous-access checks: FTP, NFS exports, and SMB file shares through an anonymous session with no username (the share list and the number of items in each share\'s top folder; no file is opened, no file names kept). Never password guessing, exploits or anything that changes the systems tested.',
+                'Check templates (1.76, optional): about 4,300 detection checks that ship with each release, vetted for Sentinel, for known vulnerabilities (CVEs), exposed files and admin panels, misconfigurations and products. Each sends only read-only requests (GET or HEAD, no request body, never a login, an exploit or a callback to another server), at most 25 per check, only to the web services and ports the port scan found, and only to the host under test (redirects to another host are not followed). Identical requests are sent once per host. Critical and high matches are Fails, medium Warnings, low and informational are listed in the evidence only. Agents need version 1.76.0. On a busy web server a full run takes several thousand requests per site, paced like the rest of the engagement.',
                 'Vendor default passwords (optional): needs a second tick confirming the signed authorization explicitly allows it. At most three published vendor defaults per service (FTP, web admin pages with a Basic login, MySQL/MariaDB, PostgreSQL); no username is tried twice on one host, so no account sees more than one failed attempt; 5 seconds apart; stopping at the first success, any lockout, or after 10 minutes per host.',
                 'Never tried: Windows services (IIS, WinRM, IIS FTP, pages offering Windows sign-in), SSH, Remote Desktop or directory logins. Running the tests again doesn\'t repeat attempts; a retest tries only the accounts that worked, once each. A working login is closed at once and nothing is read; the report shows the username and the password masked (a•••n).',
                 'It also checks whether Redis, MongoDB, Elasticsearch/OpenSearch and Memcached answer without any password. Internal runs of the default-password test need agents 1.29.1 or later.',
@@ -410,6 +411,13 @@ return [
         ],
     ],
     'releases' => [
+        [
+            'version' => '1.76.0',
+            'date' => '2026-12-04',
+            'items' => [
+                'Check templates for pen-test engagements: about 4,300 vetted, read-only detection checks for known vulnerabilities, exposed files and panels, misconfigurations and products, from Sentinel and through the site agent (1.76.0 or later). Critical and high matches are Fails, medium Warnings, the rest listed in the evidence.',
+            ],
+        ],
         [
             'version' => '1.75.1',
             'date' => '2026-12-04',

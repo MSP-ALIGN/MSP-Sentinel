@@ -2,6 +2,54 @@
 
 Earlier releases of MSP Sentinel, newest first. The latest ones are under [What's new](../README.md#whats-new) in the README, and every change is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.75.0 (2026-12-04): Admin-side Microsoft sign-in
+
+- **Require Microsoft sign-in.** Under Integrations → Sign in with Microsoft, admins can make everyone sign in with
+  their Microsoft 365 account. Sentinel passwords then stop working, so disabling someone in Microsoft 365 locks them
+  out of Sentinel too.
+- **Emergency accounts.** One or two active Admins who see every client can be marked as emergency accounts. They keep
+  password sign-in (with Sentinel's code) in case Microsoft is unavailable. The switch only goes on with at least one,
+  and the last one can't be removed while it's on.
+- **Admins link accounts from the directory.** On a user's page, search your Microsoft 365 directory and link their
+  account (with your password). The user is told. Guests and disabled accounts can't be linked.
+- **Disabled accounts are blocked within 15 minutes.** Every 15 minutes Sentinel asks Microsoft whether linked accounts
+  are still enabled. A disabled or deleted account is signed out, and its sign-in and API tokens are refused until it
+  is enabled again, which unblocks it automatically. Admins are notified. If Microsoft can't be asked, nobody is
+  blocked, and admins are told after three failed checks.
+- **One extra permission.** This needs Microsoft Graph's read-only *User.Read.All* for Sentinel's app. Servers set up
+  before 1.75 click **Connect to Microsoft 365** once more to grant it.
+
+### 1.74.1 (2026-12-01): Risk score: ceilings add up to 100, fewer double counts, vague versions
+
+- **The ceilings add up to 100.** In 1.74.0 the four parts could add up to 145, so moderate problems in every area still
+  read close to 100. They are now internet exposure 42, known exploited inside 24, risky configuration 17 and routine
+  patching 17, in the same proportions. Routine patching alone stays at 17 or below.
+- **Obvious internet exposure is still At risk.** A client is also At risk when internet exposure reaches 25 of its 42:
+  about four serious internet-facing problems, such as Remote Desktop or Telnet open to the internet.
+- **Internet-side checks count once per problem.** A self-signed certificate, a missing header or a name mismatch on
+  several addresses is one problem, not one per address, like inside the network.
+- **Fixed: a bare major version no longer confirms CVEs.** When a scan only reports "Samba smbd 4", Sentinel matched it
+  as if it were an exact release and confirmed every Samba 4 CVE, including ones fixed years ago. A version that is just
+  a major number now counts as unknown: only known-exploited CVEs, as possible (a Warning, not a confirmed Fail).
+  Existing findings are corrected at the next vulnerability-data refresh (daily, or **Refresh now**).
+- Score history days recorded under 1.74.0 are shown as estimated, so the chart doesn't jump.
+
+### 1.74.0 (2026-12-01): A fairer risk score
+
+- **Routine patching no longer fills the score.** The risk score now has four parts, each with a ceiling: internet
+  exposure (up to 60), known-exploited problems inside the network (up to 35), risky configuration inside the network
+  (up to 25) and routine patching (up to 25). A client with lots of missing app updates but nothing exposed needs
+  attention, but is never at risk.
+- **Each problem counts once per client.** Out-of-date Chrome on six PCs (whatever versions), or SMBv1 on three servers, is one
+  problem, with a little extra for each additional machine. One internet-facing service with twenty vulnerabilities is
+  one problem too.
+- **What still weighs heavily:** anything reachable from the internet, and vulnerabilities on CISA's known-exploited
+  list. The levels are unchanged: At risk at 50+ or with a known-exploited Fail reachable from the internet.
+- **See why.** The client's Overview shows each part under the gauge; the API's client summary has `score_parts`.
+- Findings themselves don't change (same Fail/Warning and due dates); only how they add up. The dashboard, reports and
+  the API use the new score. Days recorded before this release show as estimated in the score history, so the chart
+  doesn't jump on the day you upgrade.
+
 ### 1.73.0 (2026-11-29): Mac and Linux coverage
 
 - **Macs and Linux desktops are recognized**, from what the on-premises agent can safely see: the network card's maker

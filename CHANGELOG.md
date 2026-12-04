@@ -2,6 +2,23 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.76.0 (2026-12-04): Check templates for pen-test engagements
+
+- **About 4,300 more checks in pen-test engagements.** A new engagement test, **Check templates**, looks for known
+  vulnerabilities (CVEs), exposed files and admin panels (an open `.git/config` or `.env`, a server status page),
+  misconfigurations and products, on every web service and port the port scan found. It runs from Sentinel for
+  internet targets and through the site agent inside (agents need 1.76.0).
+- **Read-only, always.** Each check sends only GET or HEAD requests: no request body, no logins, no exploits, no
+  callbacks to other servers, at most 25 requests per check, and only to the host under test (a redirect to another
+  host is not followed). Identical requests are sent once per host. Checks that would need more are left out of the
+  pack, and the rules are applied again every time the pack is loaded, on Sentinel and on the agent.
+- **A vetted pack ships with each release,** built from a public open-source template library (MIT license, included
+  in `src/Checks/pack/`). Sentinel takes the name, severity and fix from its own copy, so an agent can't change what a
+  finding says.
+- **Severity:** critical and high matches are Fails, medium Warnings, and low and informational matches are listed in
+  the evidence only. Fails and Warnings become Pen test findings like the other engagement tests, and appear in the
+  penetration test report.
+
 ### 1.75.1 (2026-12-04): Vulnerability feeds on MariaDB 11; automated tests
 
 - **Fixed: vulnerability feeds on MariaDB 11.** Clearing NVD's "wait until" deadline failed on MariaDB 11 in strict

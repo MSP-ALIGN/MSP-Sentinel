@@ -655,7 +655,9 @@ final class FindingsEngine
                 $c = (array) ($r['checks_list'] ?? []);
                 $smb = in_array(445, array_map(static fn ($p): int => (int) ($p['port'] ?? 0), (array) ($r['ports_list'] ?? [])), true);
                 $ran = ['' => true, 'nse_safe' => in_array('nse_safe', $tests, true), 'udp_common' => isset($c['udp']),
-                        'anon_access' => in_array('anon_access', $tests, true) && (!$smb || isset($c['smb_shares'])), 'default_creds' => isset($c['creds'])];
+                        'anon_access' => in_array('anon_access', $tests, true) && (!$smb || isset($c['smb_shares'])), 'default_creds' => isset($c['creds']),
+                        // 1.76: a template run cut short (budget, kill switch) proves nothing about what wasn't checked.
+                        'templates' => isset($c['templates']) && ($c['templates_complete'] ?? false) === true];
                 foreach ($ran as $t => $yes) {
                     if ($yes) {
                         $decided[(string) $r['origin'] . '|' . (string) $r['ip'] . '|' . $t] ??= ['id' => (int) $e['id'], 'full' => $full];

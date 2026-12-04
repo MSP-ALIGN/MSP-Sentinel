@@ -135,29 +135,29 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
+### 1.76.0 (2026-12-04): Check templates for pen-test engagements
+
+- **About 4,300 more checks in pen-test engagements.** A new engagement test, **Check templates**, looks for known
+  vulnerabilities (CVEs), exposed files and admin panels (an open `.git/config` or `.env`, a server status page),
+  misconfigurations and products, on every web service and port the port scan found. It runs from Sentinel for
+  internet targets and through the site agent inside (agents need 1.76.0).
+- **Read-only, always.** Each check sends only GET or HEAD requests: no request body, no logins, no exploits, no
+  callbacks to other servers, at most 25 requests per check, and only to the host under test (a redirect to another
+  host is not followed). Identical requests are sent once per host. Checks that would need more are left out of the
+  pack, and the rules are applied again every time the pack is loaded, on Sentinel and on the agent.
+- **A vetted pack ships with each release,** built from a public open-source template library (MIT license, included
+  in `src/Checks/pack/`). Sentinel takes the name, severity and fix from its own copy, so an agent can't change what a
+  finding says.
+- **Severity:** critical and high matches are Fails, medium Warnings, and low and informational matches are listed in
+  the evidence only. Fails and Warnings become Pen test findings like the other engagement tests, and appear in the
+  penetration test report.
+
 ### 1.75.1 (2026-12-04): Vulnerability feeds on MariaDB 11; automated tests
 
 - **Fixed: vulnerability feeds on MariaDB 11.** Clearing NVD's "wait until" deadline failed on MariaDB 11 in strict
   mode (the version Debian 13 ships). Found by the new automated test run on every pull request.
 - **Automated tests on every pull request.** The full test suite now runs on GitHub for every pull request and push
   (PHP 8.4, MariaDB 11). Maintainers have a release checklist in [docs/releasing.md](docs/releasing.md).
-
-### 1.75.0 (2026-12-04): Admin-side Microsoft sign-in
-
-- **Require Microsoft sign-in.** Under Integrations → Sign in with Microsoft, admins can make everyone sign in with
-  their Microsoft 365 account. Sentinel passwords then stop working, so disabling someone in Microsoft 365 locks them
-  out of Sentinel too.
-- **Emergency accounts.** One or two active Admins who see every client can be marked as emergency accounts. They keep
-  password sign-in (with Sentinel's code) in case Microsoft is unavailable. The switch only goes on with at least one,
-  and the last one can't be removed while it's on.
-- **Admins link accounts from the directory.** On a user's page, search your Microsoft 365 directory and link their
-  account (with your password). The user is told. Guests and disabled accounts can't be linked.
-- **Disabled accounts are blocked within 15 minutes.** Every 15 minutes Sentinel asks Microsoft whether linked accounts
-  are still enabled. A disabled or deleted account is signed out, and its sign-in and API tokens are refused until it
-  is enabled again, which unblocks it automatically. Admins are notified. If Microsoft can't be asked, nobody is
-  blocked, and admins are told after three failed checks.
-- **One extra permission.** This needs Microsoft Graph's read-only *User.Read.All* for Sentinel's app. Servers set up
-  before 1.75 click **Connect to Microsoft 365** once more to grant it.
 
 Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).
 
@@ -202,3 +202,6 @@ Please report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
 Served from `public/assets/vendor/`, each with its license file: Bootstrap 5.3.8 (MIT), AdminLTE 4.10.0 (MIT),
 Bootstrap Icons 1.13.1 (MIT), qrcode-generator 2.0.4 (MIT, license notice in the file header), and the fonts
 Chakra Petch and JetBrains Mono (SIL Open Font License 1.1, license files in `public/assets/vendor/fonts/`).
+
+The check-template pack in `src/Checks/pack/` is converted from the nuclei-templates library by ProjectDiscovery
+(MIT license, `src/Checks/pack/LICENSE-nuclei-templates.md`; the source commit is in `meta.json`).

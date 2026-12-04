@@ -195,6 +195,9 @@ try {
         '10.90.0.20:80' => ['plain', '-', $page('printer', '<html><head><title>Example Printer Status</title></head><body>Toner OK</body></html>')],
         '10.90.0.30:8080' => ['plain', '-', $page('intranet', '<html><head><title>Intranet</title></head><body>Welcome</body></html>')],
         '10.92.0.40:80' => ['plain', '-', $page('camera', '<html><head><title>Example Camera Login</title></head><body><form><input type="password" name="pw"></form></body></html>')],
+        // Check templates (1.76): an intranet with an exposed .git/config, .env and server status, from the internet and inside.
+        '203.0.113.12:80' => ['plain', '-', __DIR__ . '/fixtures/sites/tpl-exposed.json'],
+        '10.97.0.200:80' => ['plain', '-', __DIR__ . '/fixtures/sites/tpl-exposed.json'],
         // Subdomain takeover: a cloud storage name nobody owns any more (its "no such bucket" page), and a live site.
         '203.0.113.77:443' => ['modern', $certs['good'], $page('nobucket', '<?xml version="1.0"?><Error><Code>NoSuchBucket</Code><Message>The specified bucket does not exist</Message></Error>')],
         '203.0.113.78:443' => ['modern', $certs['good'], $page('livesite', '<html><head><title>Example Docs</title></head><body>Welcome to the docs.</body></html>')],

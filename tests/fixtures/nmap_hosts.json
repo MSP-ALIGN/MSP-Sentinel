@@ -490,5 +490,27 @@
         "product": "Example SSH"
       }
     ]
+  },
+  "203.0.113.12": {
+    "open": [
+      {
+        "port": 80,
+        "name": "http",
+        "product": "Apache httpd",
+        "version": "2.4.29"
+      }
+    ]
+  },
+  "10.97.0.200": {
+    "mac": "02:00:00:00:97:c8",
+    "open": [
+      {
+        "port": 80,
+        "name": "http",
+        "product": "Apache httpd",
+        "version": "2.4.29"
+      }
+    ],
+    "hostscripts": []
   }
 }
