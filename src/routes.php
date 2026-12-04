@@ -195,6 +195,7 @@ $router->add('POST', '/users/{id}', [UserController::class, 'update'], ['perm' =
 $router->add('POST', '/users/{id}/password', [UserController::class, 'resetPassword'], ['perm' => 'users.manage']);
 $router->add('POST', '/users/{id}/2fa-reset', [UserController::class, 'resetTwoFactor'], ['perm' => 'users.manage']);
 $router->add('POST', '/users/{id}/sso-unlink', [UserController::class, 'unlinkSso'], ['perm' => 'users.manage']);
+$router->add('POST', '/users/{id}/sso-directory-link', [UserController::class, 'linkFromDirectory'], ['perm' => 'users.manage']);
 // Roles (1.40): built-in ones read-only, custom ones made from the permission list
 $router->add('GET', '/admin/roles', [\Sentinel\Controllers\RoleController::class, 'index'], ['perm' => 'users.manage']);
 $router->add('GET', '/admin/roles/new', [\Sentinel\Controllers\RoleController::class, 'create'], ['perm' => 'users.manage']);
@@ -221,6 +222,7 @@ $router->add('POST', '/admin/integrations/itflow/tickets', [IntegrationsControll
 $router->add('POST', '/admin/integrations/mspalign', [IntegrationsController::class, 'saveAlign'], ['perm' => 'integrations.manage', 'all_clients' => true]);
 $router->add('POST', '/admin/integrations/mspalign/test', [IntegrationsController::class, 'testAlign'], ['perm' => 'integrations.manage', 'all_clients' => true]);
 $router->add('POST', '/admin/integrations/sso', [IntegrationsController::class, 'saveSso'], ['perm' => 'integrations.manage', 'all_clients' => true]);
+$router->add('POST', '/admin/integrations/sso/required', [IntegrationsController::class, 'saveSsoRequired'], ['perm' => 'integrations.manage', 'all_clients' => true]);
 $router->add('POST', '/admin/integrations/sso/connect', [IntegrationsController::class, 'ssoConnect'], ['perm' => 'integrations.manage', 'all_clients' => true]);
 $router->add('POST', '/admin/integrations/sso/connect/check', [IntegrationsController::class, 'ssoConnectCheck'], ['perm' => 'integrations.manage', 'all_clients' => true]);
 $router->add('POST', '/admin/integrations/sso/connect/cancel', [IntegrationsController::class, 'ssoConnectCancel'], ['perm' => 'integrations.manage', 'all_clients' => true]);

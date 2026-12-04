@@ -21,8 +21,8 @@ final class SsoSetup
      */
     public static function clearAllLinks(): int
     {
-        return (int) App::db()->exec("UPDATE users SET sso_subject = NULL, sso_name = '', password_login = 1, session_version = session_version + 1,
-                                      updated_at = UTC_TIMESTAMP() WHERE sso_subject IS NOT NULL");
+        return (int) App::db()->exec("UPDATE users SET sso_subject = NULL, sso_name = '', sso_blocked_at = NULL, sso_blocked_reason = '', password_login = 1, session_version = session_version + 1,
+                                      updated_at = UTC_TIMESTAMP() WHERE sso_subject IS NOT NULL OR sso_blocked_at IS NOT NULL");
     }
 
     /**

@@ -96,6 +96,17 @@ if ($what === 'oauth2/v2.0/authorize') {
     http_response_code(302);
     exit;
 }
+// 1.75: the app's own token (client credentials) for reading the directory; scenario.json "app_token_fail": true refuses it.
+if (($_POST['grant_type'] ?? '') === 'client_credentials') {
+    header('Content-Type: application/json');
+    if (!empty($scenario['app_token_fail']) || ($_POST['client_secret'] ?? '') !== 'mock-client-secret-value' || ($_POST['scope'] ?? '') !== 'https://graph.microsoft.com/.default') {
+        http_response_code(401);
+        echo json_encode(['error' => 'invalid_client']);
+        exit;
+    }
+    echo json_encode(['token_type' => 'Bearer', 'access_token' => 'mock-app-token', 'expires_in' => 3600]);
+    exit;
+}
 // Token endpoint
 $code = preg_replace('/[^0-9a-f]/', '', (string) ($_POST['code'] ?? ''));
 $stored = is_file($dir . '/code-' . $code . '.json') ? json_decode((string) file_get_contents($dir . '/code-' . $code . '.json'), true) : null;

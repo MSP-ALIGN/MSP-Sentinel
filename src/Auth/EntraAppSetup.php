@@ -18,7 +18,8 @@ use Sentinel\Core\App;
  *   allowed);
  * - creates or updates the app registration tagged for this Sentinel (single tenant, Web redirect to Sentinel's
  *   callback, sign-in permissions openid/profile/email, the auth_time claim);
- * - creates its service principal and grants organization-wide consent for those sign-in permissions only;
+ * - creates its service principal and grants organization-wide consent for those sign-in permissions, plus (1.75) the
+ *   read-only application permission User.Read.All (directory linking and blocking disabled accounts);
  * - adds a 24-month client secret, saves the tenant ID, client ID and secret (in one transaction with the tenant check),
  *   then removes the older secrets it made. "Sign in with Microsoft" is never switched on here.
  *
@@ -44,7 +45,12 @@ final class EntraAppSetup
     public const AUTHORITY = 'https://login.microsoftonline.com';
     public const GRAPH = 'https://graph.microsoft.com/v1.0';
     /** Delegated permissions the signing-in admin consents to, for this setup only. */
-    private const SCOPES = 'openid https://graph.microsoft.com/User.Read https://graph.microsoft.com/Application.ReadWrite.All https://graph.microsoft.com/DelegatedPermissionGrant.ReadWrite.All';
+    private const SCOPES = 'openid https://graph.microsoft.com/User.Read https://graph.microsoft.com/Application.ReadWrite.All https://graph.microsoft.com/DelegatedPermissionGrant.ReadWrite.All https://graph.microsoft.com/AppRoleAssignment.ReadWrite.All';
+    /**
+     * 1.75: Microsoft Graph's application permission User.Read.All (the same ID in every tenant): read users, so admins can
+     * link accounts from the directory and Sentinel can block users whose account is disabled. Read-only.
+     */
+    public const USER_READ_ALL = 'df021288-bdef-4463-88db-98f22de89214';
     private const GRAPH_APP_ID = '00000003-0000-0000-c000-000000000000';
     /** openid, profile, email: Microsoft Graph's delegated permission IDs (the same in every tenant). */
     private const SIGN_IN_SCOPES = ['37f7f235-527c-4136-accd-4a02d197296e', '14dad69e-099b-42c9-810b-d002981feec1', '64a6cdd6-aab1-4aaf-94b8-3cc8405e90d0'];
@@ -263,7 +269,8 @@ final class EntraAppSetup
         $port = isset($p['port']) && (int) $p['port'] !== 443 ? ':' . $p['port'] : '';
         $hostName = strtolower(($p['host'] ?? '') . $port . rtrim(substr((string) ($p['path'] ?? ''), 0, -strlen('/login/sso/callback')), '/'));
         $tag = 'msp-sentinel-sso:' . $hostName;
-        $access = ['resourceAppId' => self::GRAPH_APP_ID, 'resourceAccess' => array_map(static fn (string $id): array => ['id' => $id, 'type' => 'Scope'], self::SIGN_IN_SCOPES)];
+        $access = ['resourceAppId' => self::GRAPH_APP_ID, 'resourceAccess' => array_merge(array_map(static fn (string $id): array => ['id' => $id, 'type' => 'Scope'], self::SIGN_IN_SCOPES),
+            [['id' => self::USER_READ_ALL, 'type' => 'Role']])];
         $app = $this->first($token, '/applications?$filter=' . rawurlencode("tags/any(t:t eq '" . str_replace("'", "''", $tag) . "')") . '&$select=id,appId,displayName,web,optionalClaims,requiredResourceAccess');
         if ($app === null) {
             $app = $this->graph('POST', $token, '/applications', [
@@ -331,6 +338,23 @@ final class EntraAppSetup
             }
         } catch (SsoException) {
             $consentNote = ' ' . __('Consent for the organization could not be granted: in the Entra admin center, open the app\'s API permissions and click "Grant admin consent", or each user is asked the first time.');
+        }
+        // 1.75: read users (application permission User.Read.All), for linking from the directory and blocking disabled
+        // accounts. Granted to the app's service principal once; best effort (sign-in works without it).
+        try {
+            $spId = strtolower((string) ($sp['id'] ?? ''));
+            $graphSp = $this->first($token, '/servicePrincipals?$filter=' . rawurlencode("appId eq '" . self::GRAPH_APP_ID . "'") . '&$select=id');
+            $graphSpId = strtolower((string) ($graphSp['id'] ?? ''));
+            if (!EntraSso::validGuid($spId) || !EntraSso::validGuid($graphSpId)) {
+                throw new SsoException('unexpected IDs');
+            }
+            $have = $this->graph('GET', $token, '/servicePrincipals/' . rawurlencode($spId) . '/appRoleAssignments');
+            $granted = array_filter((array) ($have['value'] ?? []), static fn ($a): bool => is_array($a) && strtolower((string) ($a['appRoleId'] ?? '')) === self::USER_READ_ALL);
+            if ($granted === []) {
+                $this->graph('POST', $token, '/servicePrincipals/' . rawurlencode($spId) . '/appRoleAssignments', ['principalId' => $spId, 'resourceId' => $graphSpId, 'appRoleId' => self::USER_READ_ALL]);
+            }
+        } catch (SsoException) {
+            $consentNote .= ' ' . __('Reading users could not be granted, so linking from the directory and blocking disabled accounts won\'t work: in the Entra admin center, open the app\'s API permissions and click "Grant admin consent" for User.Read.All.');
         }
 
         // A new client secret.

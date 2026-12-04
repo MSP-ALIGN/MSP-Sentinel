@@ -166,6 +166,11 @@ final class Settings
         // can't see it. Off: the code is skipped only when Microsoft's token proves a recent MFA (1.43).
         'sso_trust_mfa' => '0',
         'sso_secret_warned' => '',
+        // 1.75: admin-side Microsoft sign-in. Required: everyone but emergency accounts must use it. The directory check
+        // (every 15 minutes) blocks users whose Microsoft 365 account is disabled; its last run and result.
+        'sso_required' => '0',
+        'sso_dir_checked_at' => '',
+        'sso_dir_status' => '',
         'breach_last_run' => '',
         'breach_last_ok_run' => '',
         'breach_last_result' => '',

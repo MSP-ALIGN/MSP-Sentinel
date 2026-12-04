@@ -104,6 +104,16 @@ final class IntegrationsController extends Controller
                 'secret_expires' => $s->get('sso_entra_secret_expires'),
                 'secret_days' => \Sentinel\Auth\SsoSetup::secretDaysLeft(),
                 'public_url' => rtrim((string) App::config()->get('app.public_url', ''), '/'),
+                // 1.75: admin-side Microsoft sign-in.
+                'required' => $s->get('sso_required') === '1',
+                'break_glass' => App::db()->query("SELECT id, username, display_name FROM users WHERE break_glass = 1 ORDER BY username")->fetchAll(),
+                'working_break_glass' => \Sentinel\Auth\SsoPolicy::workingBreakGlass(App::db()),
+                'unlinked' => \Sentinel\Auth\SsoPolicy::unlinkedUsers(App::db()),
+                'blocked' => App::db()->query("SELECT id, username, sso_blocked_reason FROM users WHERE sso_blocked_at IS NOT NULL ORDER BY username")->fetchAll(),
+                'dir_status' => (static function () use ($s): ?array {
+                    $d = json_decode($s->get('sso_dir_status'), true);
+                    return is_array($d) ? $d : null;
+                })(),
             ],
             'breach' => [
                 'enabled' => $s->get('breach_enabled') === '1',
@@ -303,6 +313,10 @@ final class IntegrationsController extends Controller
             // Password sign-in comes back on for everyone who had it off, so nobody is locked out (1.46.1).
             $changed['links_cleared'] = \Sentinel\Auth\SsoSetup::clearAllLinks();
             App::auth()->refreshSessionVersion(); // this admin stays signed in
+            if ($s->get('sso_required') === '1') { // 1.75: with every link gone, nobody could sign in with Microsoft
+                $s->set('sso_required', '0');
+                $changed['sso_required'] = false;
+            }
         }
         foreach (['sso_entra_tenant' => $tenant, 'sso_entra_client' => $client] as $name => $value) {
             if ($s->get($name) !== $value) {
@@ -323,6 +337,11 @@ final class IntegrationsController extends Controller
             $enabled = false;
             Session::flash('warning', __('Not turned on yet: it needs the tenant ID, application (client) ID, client secret, and Sentinel\'s public address (app.public_url in the config file).'));
         }
+        // 1.75: while Microsoft sign-in is required, it can't be turned off (nobody but emergency accounts could sign in).
+        if (!$enabled && $s->get('sso_required') === '1') {
+            $enabled = $s->get('sso_entra_enabled') === '1';
+            Session::flash('warning', __('Turn off "Require Microsoft sign-in" first: while it is on, Sign in with Microsoft stays on.'));
+        }
         if ($s->get('sso_entra_enabled') !== ($enabled ? '1' : '0')) {
             $s->set('sso_entra_enabled', $enabled ? '1' : '0');
             $changed['sso_entra_enabled'] = $enabled;
@@ -338,6 +357,57 @@ final class IntegrationsController extends Controller
             $this->audit($request, 'settings.sso_updated', null, null, ['changed' => $changed]);
         }
         Session::flash('success', __('Sign in with Microsoft settings saved.'));
+        return $back;
+    }
+
+    /**
+     * POST /admin/integrations/sso/required (1.75): require Microsoft sign-in for everyone but emergency accounts, or stop
+     * requiring it. Same rule as saveSso: an Admin who sees every client, with their own password. Turning it on needs
+     * Sign in with Microsoft on, at least one working emergency account, and the admin themselves able to sign in after
+     * (linked, or an emergency account); everyone else's sessions end, so password sessions don't outlive the change.
+     * Untrusted: the on/off field and the password. CSRF is checked for every POST.
+     */
+    public function saveSsoRequired(Request $request): Response
+    {
+        $back = Response::redirect('/admin/integrations/sso');
+        $this->requireSsoAdmin();
+        if (($why = $this->confirmWithOwnPassword($request)) !== null) {
+            Session::flash('danger', $why);
+            return $back;
+        }
+        $s = App::settings();
+        $on = $request->input('required') === '1';
+        if ($on === ($s->get('sso_required') === '1')) {
+            Session::flash('info', __('Nothing changed.'));
+            return $back;
+        }
+        $db = App::db();
+        $me = $this->user();
+        if ($on) {
+            $problem = match (true) {
+                App::entraSso() === null => __('Turn on Sign in with Microsoft first.'),
+                \Sentinel\Auth\SsoPolicy::workingBreakGlass($db) < 1 => __('Mark at least one emergency account first: an active Admin who sees every client, with password sign-in on (Users → edit the user). It keeps password sign-in in case Microsoft is unavailable.'),
+                ($me['sso_subject'] ?? null) === null && (int) ($me['break_glass'] ?? 0) !== 1 => __('Link your own Microsoft account first (My profile), or use an emergency account: otherwise you could not sign in afterwards.'),
+                default => null,
+            };
+            if ($problem !== null) {
+                Session::flash('danger', $problem);
+                return $back;
+            }
+        }
+        $s->set('sso_required', $on ? '1' : '0');
+        $ended = 0;
+        if ($on) {
+            // Everyone who signed in with a password must come back through Microsoft (emergency accounts and this admin excepted).
+            $stmt = $db->prepare('UPDATE users SET session_version = session_version + 1 WHERE break_glass = 0 AND id <> :me AND is_active = 1');
+            $stmt->execute(['me' => (int) $me['id']]);
+            $ended = $stmt->rowCount();
+        }
+        $unlinked = \Sentinel\Auth\SsoPolicy::unlinkedUsers($db);
+        $this->audit($request, 'settings.sso_required', null, null, ['required' => $on, 'sessions_ended' => $ended, 'unlinked_users' => count($unlinked)]);
+        Session::flash('success', $on
+            ? __('Microsoft sign-in is now required. Sentinel passwords work only on emergency accounts.') . ($unlinked !== [] ? ' ' . __('{n} active user(s) are not linked yet and can\'t sign in until you link them (Users → edit → Microsoft account).', ['n' => count($unlinked)]) : '')
+            : __('Microsoft sign-in is no longer required. Users whose own password sign-in is on can use their password again.'));
         return $back;
     }
 

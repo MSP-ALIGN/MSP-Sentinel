@@ -37,6 +37,50 @@ $out = static function (int $status, array $data = []): void {
     echo $status === 204 ? '' : json_encode($data);
     exit;
 };
+$p0 = substr($path, strlen('/graph/v1.0'));
+// 1.75: the directory, read with the app's own token ("mock-app-token"). scenario.json "directory": list of users
+// {id, displayName, userPrincipalName, mail, accountEnabled, userType}; "directory_forbidden": true answers 403 (the
+// read-users permission not granted); "directory_error": true answers 503.
+if ($method === 'GET' && ($p0 === '/users' || str_starts_with($p0, '/users/'))) {
+    if (($_SERVER['HTTP_AUTHORIZATION'] ?? '') !== 'Bearer mock-app-token') {
+        $out(401, ['error' => ['code' => 'InvalidAuthenticationToken']]);
+    }
+    if (!empty($sc['directory_forbidden'])) {
+        $out(403, ['error' => ['code' => 'Authorization_RequestDenied']]);
+    }
+    if (!empty($sc['directory_error'])) {
+        $out(503, ['error' => ['code' => 'serviceNotAvailable']]);
+    }
+    $people = array_values(array_filter((array) ($sc['directory'] ?? []), 'is_array'));
+    if ($p0 !== '/users') {
+        $id = strtolower(rawurldecode(substr($p0, strlen('/users/'))));
+        foreach ($people as $u) {
+            if (strtolower((string) $u['id']) === $id) {
+                $out(200, $u);
+            }
+        }
+        $out(404, ['error' => ['code' => 'Request_ResourceNotFound']]);
+    }
+    if (isset($q['$search'])) {
+        if (($_SERVER['HTTP_CONSISTENCYLEVEL'] ?? '') !== 'eventual') {
+            $out(400, ['error' => ['code' => 'Request_UnsupportedQuery', 'message' => '$search needs ConsistencyLevel: eventual']]);
+        }
+        preg_match('/"displayName:([^"]*)"/', (string) $q['$search'], $m);
+        $needle = strtolower($m[1] ?? '');
+        $out(200, ['value' => array_values(array_filter($people, static fn (array $u): bool => $needle !== ''
+            && (str_starts_with(strtolower((string) ($u['displayName'] ?? '')), $needle) || str_starts_with(strtolower((string) ($u['userPrincipalName'] ?? '')), $needle))))]);
+    }
+    // "filter_empty": true answers the batch lookup with no users (a Graph glitch), while single lookups still work.
+    if (!empty($sc['filter_empty']) && str_starts_with((string) ($q['$filter'] ?? ''), 'id in (')) {
+        $out(200, ['value' => []]);
+    }
+    if (preg_match("/^id in \\((.*)\\)$/", (string) ($q['$filter'] ?? ''), $m) === 1) {
+        preg_match_all("/'([0-9a-f-]+)'/", $m[1], $ids);
+        $out(200, ['value' => array_values(array_map(static fn (array $u): array => ['id' => $u['id'], 'accountEnabled' => $u['accountEnabled'] ?? true],
+            array_filter($people, static fn (array $u): bool => in_array(strtolower((string) $u['id']), $ids[1], true))))]);
+    }
+    $out(400, ['error' => ['code' => 'unsupported']]);
+}
 if (($_SERVER['HTTP_AUTHORIZATION'] ?? '') !== 'Bearer mock-graph-token') {
     $out(401, ['error' => ['code' => 'InvalidAuthenticationToken']]);
 }
@@ -110,6 +154,22 @@ if ($p === '/servicePrincipals') {
         $state['sps'][] = $sp;
         $save();
         $out(201, $sp);
+    }
+}
+// 1.75: application permission assignments (User.Read.All) on the app's service principal; "role_fail": true refuses.
+if (preg_match('#^/servicePrincipals/([0-9a-f-]+)/appRoleAssignments$#', $p, $m) === 1) {
+    if (!empty($g['role_fail'])) {
+        $out(403, ['error' => ['code' => 'Authorization_RequestDenied']]);
+    }
+    $state += ['roles' => []];
+    if ($method === 'GET') {
+        $out(200, ['value' => array_values(array_filter($state['roles'], static fn (array $r): bool => $r['principalId'] === $m[1]))]);
+    }
+    if ($method === 'POST') {
+        $role = $body + ['id' => 'role-' . bin2hex(random_bytes(4))];
+        $state['roles'][] = $role;
+        $save();
+        $out(201, $role);
     }
 }
 if ($p === '/oauth2PermissionGrants' || str_starts_with($p, '/oauth2PermissionGrants/')) {

@@ -67,11 +67,12 @@ final class SsoController extends Controller
     public function unlink(Request $request): Response
     {
         $me = $this->user();
-        if ((int) ($me['password_login'] ?? 1) === 0) {
+        // Not when it is your only way in: password sign-in off (1.43), or Microsoft sign-in required (1.75).
+        if (!\Sentinel\Auth\SsoPolicy::passwordAllowed($me, App::settings())) {
             Session::flash('warning', __('Password sign-in is turned off for your account, so your Microsoft link must stay. Ask an admin.'));
             return Response::redirect('/profile#security');
         }
-        App::db()->prepare("UPDATE users SET sso_subject = NULL, sso_name = '', updated_at = UTC_TIMESTAMP() WHERE id = :id")->execute(['id' => (int) $me['id']]);
+        App::db()->prepare("UPDATE users SET sso_subject = NULL, sso_name = '', sso_blocked_at = NULL, sso_blocked_reason = '', updated_at = UTC_TIMESTAMP() WHERE id = :id")->execute(['id' => (int) $me['id']]);
         $this->audit($request, 'user.sso_unlinked', 'user', (int) $me['id']);
         Session::flash('success', __('Your Microsoft account is no longer linked.'));
         return Response::redirect('/profile#security');
@@ -154,11 +155,21 @@ final class SsoController extends Controller
         }
 
         if ($owner === false) {
-            return $fail('not_linked', __('This Microsoft account is not linked to a Sentinel user. Sign in with your password once, then link it under My profile.'));
+            // 1.75: while Microsoft sign-in is required, only an admin links accounts (from the directory).
+            return $fail('not_linked', \Sentinel\Auth\SsoPolicy::required(App::settings())
+                ? __('This Microsoft account is not linked to a Sentinel user yet. Ask an admin to link it.')
+                : __('This Microsoft account is not linked to a Sentinel user. Sign in with your password once, then link it under My profile.'));
         }
         $user = App::users()->find((int) $owner);
         if ($user === null || (int) $user['is_active'] !== 1) {
             return $fail('inactive', __('This account is disabled.'));
+        }
+        // 1.75: blocked because the directory check saw the Microsoft account disabled. Microsoft just signed this account
+        // in, so it is enabled again: unblock now rather than wait for the next check (as that check would).
+        if (\Sentinel\Auth\SsoPolicy::blocked($user)) {
+            $db->prepare("UPDATE users SET sso_blocked_at = NULL, sso_blocked_reason = '', updated_at = UTC_TIMESTAMP() WHERE id = :id")->execute(['id' => (int) $user['id']]);
+            App::audit()->log('user.sso_unblocked', (int) $user['id'], (string) $user['username'], 'user', (int) $user['id'], ['via' => 'microsoft sign-in'], $request->ip());
+            $user = App::users()->find((int) $owner) ?? $user;
         }
         $limiter->clear($bucket);
         // 1.64: the admin may trust Microsoft's sign-in for the second step (they confirmed Entra enforces MFA).

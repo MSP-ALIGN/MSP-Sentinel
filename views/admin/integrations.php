@@ -349,7 +349,7 @@ $words = ['on' => [__('On'), 'text-bg-success', 'bi-check-circle'], 'attention' 
         <span class="ms-auto small text-body-secondary"><?= e(__('{n} user(s) linked', ['n' => $so['linked']])) ?></span>
     </div>
     <div class="card-body">
-        <p class="small"><?= e(__('Your team signs in with their Microsoft 365 work account. Each user links their own Microsoft account once, under My profile, while signed in with their password and Sentinel\'s code; only linked accounts can sign in, and guests from other directories never can. Roles and clients stay managed here. Sentinel\'s own code is skipped when Microsoft confirms a recent MFA, or for every Microsoft sign-in if you trust Microsoft below. Password sign-in keeps working as a fallback unless you turn it off for a user.')) ?></p>
+        <p class="small"><?= e(__('Your team signs in with their Microsoft 365 work account. Each user links their own Microsoft account once, under My profile, while signed in with their password and Sentinel\'s code; only linked accounts can sign in, and guests from other directories never can. Roles and clients stay managed here. Sentinel\'s own code is skipped when Microsoft confirms a recent MFA, or for every Microsoft sign-in if you trust Microsoft below. Password sign-in keeps working as a fallback unless you turn it off for a user, or require Microsoft sign-in below. Admins can also link a user\'s account from the directory on the user\'s page.')) ?></p>
         <?php // Connect to Microsoft 365 (1.63): sign in at Microsoft with a code, and Sentinel creates the Entra app itself. ?>
         <?php if ($so['secret_days'] !== null): ?>
         <div class="alert <?= $so['secret_days'] <= 30 ? 'alert-warning' : 'alert-light' ?> small py-2" role="status">
@@ -424,6 +424,56 @@ $words = ['on' => [__('On'), 'text-bg-success', 'bi-check-circle'], 'attention' 
                 <input class="form-control sn-w-20" type="password" id="sso-mine" name="my_password" required autocomplete="current-password"></div>
             <div class="form-text"><?= e(__('Only an Admin who sees every client can change this. Changing the tenant clears every user\'s Microsoft link.')) ?></div>
             <button class="btn btn-primary mt-3" type="submit"><?= e(__('Save sign-in settings')) ?></button>
+        </form>
+    </div>
+</div>
+<?php // 1.75: admin-side Microsoft sign-in: required for everyone but emergency accounts; disabled Microsoft accounts are blocked. ?>
+<div class="card mb-3" id="sso-required">
+    <div class="card-header d-flex align-items-center gap-2">
+        <h2 class="card-title h5 mb-0"><?= e(__('Require Microsoft sign-in')) ?></h2>
+        <span class="badge <?= $so['required'] ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= e($so['required'] ? __('Required') : __('Not required')) ?></span>
+    </div>
+    <div class="card-body">
+        <p class="small"><?= e(__('When required, everyone signs in with their linked Microsoft 365 account and Sentinel passwords stop working, so disabling someone in Microsoft 365 also locks them out of Sentinel. Emergency accounts (one or two Admins who see every client) keep password sign-in and Sentinel\'s code, in case Microsoft is unavailable. Admins link each user\'s Microsoft account from the directory (Users → edit the user).')) ?></p>
+        <h3 class="h6"><?= e(__('Disabled Microsoft 365 accounts')) ?></h3>
+        <p class="small mb-1"><?= e(__('Every 15 minutes Sentinel asks Microsoft whether linked accounts are still enabled. A disabled or deleted account is signed out, and its sign-in and API tokens are refused until Microsoft shows it enabled again. This works whether or not sign-in is required.')) ?></p>
+        <?php $ds = $so['dir_status']; ?>
+        <p class="small" data-testid="sso-dir-status">
+            <?php if ($ds === null): ?>
+                <?= e(__('Not checked yet. The first check runs within 15 minutes of setup.')) ?>
+            <?php else: ?>
+                <span class="badge <?= !empty($ds['ok']) ? 'text-bg-success' : 'text-bg-warning' ?>"><?= e(!empty($ds['ok']) ? __('Working') : __('Not working')) ?></span>
+                <?= e(__('Last check {at}: {msg}', ['at' => when((string) ($ds['at'] ?? '')), 'msg' => (string) ($ds['message'] ?? '')])) ?>
+            <?php endif; ?>
+        </p>
+        <?php if ($so['blocked'] !== []): ?>
+        <p class="small mb-1"><?= e(__('Blocked now:')) ?></p>
+        <ul class="small">
+            <?php foreach ($so['blocked'] as $b): ?><li><a href="<?= e(url('/users/' . (int) $b['id'])) ?>"><?= e($b['username']) ?></a> (<?= e($b['sso_blocked_reason'] === 'deleted' ? __('deleted in Microsoft 365') : __('disabled in Microsoft 365')) ?>)</li><?php endforeach; ?>
+        </ul>
+        <?php endif; ?>
+        <h3 class="h6 mt-3"><?= e(__('Emergency accounts')) ?></h3>
+        <?php if ($so['break_glass'] === []): ?>
+        <p class="small"><?= e(__('None yet. Mark one or two on the Users page (edit an Admin who sees every client).')) ?></p>
+        <?php else: ?>
+        <ul class="small">
+            <?php foreach ($so['break_glass'] as $b): ?><li><a href="<?= e(url('/users/' . (int) $b['id'])) ?>"><?= e($b['display_name'] !== '' ? $b['display_name'] . ' (' . $b['username'] . ')' : $b['username']) ?></a></li><?php endforeach; ?>
+        </ul>
+        <?php if ($so['working_break_glass'] < 1): ?><p class="small text-danger"><?= e(__('None of them would work right now (each must be an active Admin who sees every client, with password sign-in on).')) ?></p><?php endif; ?>
+        <?php endif; ?>
+        <?php if ($so['unlinked'] !== []): ?>
+        <p class="small mb-1"><?= e(__('Not linked to a Microsoft account ({n}): they can\'t sign in while Microsoft sign-in is required.', ['n' => count($so['unlinked'])])) ?></p>
+        <ul class="small">
+            <?php foreach (array_slice($so['unlinked'], 0, 20) as $u): ?><li><a href="<?= e(url('/users/' . (int) $u['id'])) ?>"><?= e($u['username']) ?></a></li><?php endforeach; ?>
+        </ul>
+        <?php endif; ?>
+        <form method="post" action="<?= e(url('/admin/integrations/sso/required')) ?>" autocomplete="off" novalidate
+              data-confirm="<?= e($so['required'] ? __('Stop requiring Microsoft sign-in? Users whose own password sign-in is on can use their Sentinel password again.') : __('Require Microsoft sign-in? Sentinel passwords stop working except on emergency accounts, and everyone else is signed out now.')) ?>">
+            <?= Csrf::field() ?>
+            <input type="hidden" name="required" value="<?= $so['required'] ? '0' : '1' ?>">
+            <div class="mt-2"><label class="form-label" for="sso-req-mine"><?= e(__('Your own password (to confirm)')) ?></label>
+                <input class="form-control sn-w-20" type="password" id="sso-req-mine" name="my_password" required autocomplete="current-password"></div>
+            <button class="btn <?= $so['required'] ? 'btn-outline-secondary' : 'btn-primary' ?> mt-3" type="submit"><?= e($so['required'] ? __('Stop requiring Microsoft sign-in') : __('Require Microsoft sign-in')) ?></button>
         </form>
     </div>
 </div>

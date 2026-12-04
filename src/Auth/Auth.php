@@ -109,10 +109,16 @@ final class Auth
             return $generic;
         }
 
-        // Password sign-in turned off for this user (1.43): Sign in with Microsoft only. Said only after a correct
-        // password, so it reveals nothing to someone guessing.
-        if ((int) ($user['password_login'] ?? 1) === 0) {
-            $this->audit->log('auth.login_failed', (int) $user['id'], $auditName, null, null, ['reason' => 'password_off'], $request->ip());
+        // Said only after a correct password, so these reveal nothing to someone guessing.
+        // 1.75: blocked while the linked Microsoft 365 account is disabled or deleted (SsoAccountWatch).
+        if (SsoPolicy::blocked($user)) {
+            $this->audit->log('auth.login_failed', (int) $user['id'], $auditName, null, null, ['reason' => 'sso_blocked'], $request->ip());
+            return __('This account is blocked because its Microsoft 365 account is disabled. Ask an admin.');
+        }
+        // Password sign-in turned off for this user (1.43), or (1.75) Microsoft sign-in required for everyone but
+        // emergency accounts: Sign in with Microsoft only.
+        if (!SsoPolicy::passwordAllowed($user, \Sentinel\Core\App::settings())) {
+            $this->audit->log('auth.login_failed', (int) $user['id'], $auditName, null, null, ['reason' => (int) ($user['password_login'] ?? 1) === 0 ? 'password_off' : 'sso_required'], $request->ip());
             return __('Password sign-in is turned off for this account: use "Sign in with Microsoft".');
         }
         if (Passwords::needsRehash((string) $user['password_hash'])) {
@@ -171,7 +177,7 @@ final class Auth
             return null;
         }
         $user = $this->users->find($id);
-        if ($user === null || (int) $user['is_active'] !== 1 || (int) $user['session_version'] !== Session::get('pending_sv')) {
+        if ($user === null || (int) $user['is_active'] !== 1 || SsoPolicy::blocked($user) || (int) $user['session_version'] !== Session::get('pending_sv')) {
             return null;
         }
         return $user;
@@ -246,7 +252,8 @@ final class Auth
             return null;
         }
         $user = $this->users->find($id);
-        if ($user === null || (int) $user['is_active'] !== 1 || (int) $user['session_version'] !== Session::get('sv')) {
+        // A block (1.75) also moves session_version; checked here too so no request slips through in between.
+        if ($user === null || (int) $user['is_active'] !== 1 || SsoPolicy::blocked($user) || (int) $user['session_version'] !== Session::get('sv')) {
             Session::reset();
             return null;
         }

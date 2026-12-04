@@ -7,7 +7,7 @@
 **Self-hosted security monitoring for MSPs.** Find what attackers can see and reach, across every client,
 inside and outside the network, and get it fixed on time.
 
-![Version 1.74.1](https://img.shields.io/badge/version-1.74.1-ff5a1f?style=flat-square)
+![Version 1.75.0](https://img.shields.io/badge/version-1.75.0-ff5a1f?style=flat-square)
 ![License AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue?style=flat-square)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777bb4?style=flat-square&logo=php&logoColor=white)
 ![MariaDB](https://img.shields.io/badge/MariaDB-10.6%2B-003545?style=flat-square&logo=mariadb&logoColor=white)
@@ -135,6 +135,23 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
+### 1.75.0 (2026-12-04): Admin-side Microsoft sign-in
+
+- **Require Microsoft sign-in.** Under Integrations → Sign in with Microsoft, admins can make everyone sign in with
+  their Microsoft 365 account. Sentinel passwords then stop working, so disabling someone in Microsoft 365 locks them
+  out of Sentinel too.
+- **Emergency accounts.** One or two active Admins who see every client can be marked as emergency accounts. They keep
+  password sign-in (with Sentinel's code) in case Microsoft is unavailable. The switch only goes on with at least one,
+  and the last one can't be removed while it's on.
+- **Admins link accounts from the directory.** On a user's page, search your Microsoft 365 directory and link their
+  account (with your password). The user is told. Guests and disabled accounts can't be linked.
+- **Disabled accounts are blocked within 15 minutes.** Every 15 minutes Sentinel asks Microsoft whether linked accounts
+  are still enabled. A disabled or deleted account is signed out, and its sign-in and API tokens are refused until it
+  is enabled again, which unblocks it automatically. Admins are notified. If Microsoft can't be asked, nobody is
+  blocked, and admins are told after three failed checks.
+- **One extra permission.** This needs Microsoft Graph's read-only *User.Read.All* for Sentinel's app. Servers set up
+  before 1.75 click **Connect to Microsoft 365** once more to grant it.
+
 ### 1.74.1 (2026-12-01): Risk score: ceilings add up to 100, fewer double counts, vague versions
 
 - **The ceilings add up to 100.** In 1.74.0 the four parts could add up to 145, so moderate problems in every area still
@@ -149,32 +166,6 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
   a major number now counts as unknown: only known-exploited CVEs, as possible (a Warning, not a confirmed Fail).
   Existing findings are corrected at the next vulnerability-data refresh (daily, or **Refresh now**).
 - Score history days recorded under 1.74.0 are shown as estimated, so the chart doesn't jump.
-
-### 1.74.0 (2026-12-01): A fairer risk score
-
-- **Routine patching no longer fills the score.** The risk score now has four parts, each with a ceiling: internet
-  exposure (up to 60), known-exploited problems inside the network (up to 35), risky configuration inside the network
-  (up to 25) and routine patching (up to 25). A client with lots of missing app updates but nothing exposed needs
-  attention, but is never at risk.
-- **Each problem counts once per client.** Out-of-date Chrome on six PCs (whatever versions), or SMBv1 on three servers, is one
-  problem, with a little extra for each additional machine. One internet-facing service with twenty vulnerabilities is
-  one problem too.
-- **What still weighs heavily:** anything reachable from the internet, and vulnerabilities on CISA's known-exploited
-  list. The levels are unchanged: At risk at 50+ or with a known-exploited Fail reachable from the internet.
-- **See why.** The client's Overview shows each part under the gauge; the API's client summary has `score_parts`.
-- Findings themselves don't change (same Fail/Warning and due dates); only how they add up. The dashboard, reports and
-  the API use the new score. Days recorded before this release show as estimated in the score history, so the chart
-  doesn't jump on the day you upgrade.
-
-### 1.73.1 (2026-11-29): Overview layout fix, demo data and screenshots
-
-- **Fixed:** on a client's Overview, the "Devices by operating system" panel (1.73.0) was squeezed into a narrow
-  column. It now spans the full width.
-- **The demo data shows the newer features:** a firewall and a core switch read over SNMP (model, firmware, uptime and
-  the SNMPv2c and long-uptime findings), a Mac and a Linux desktop with how each was recognized, and a change log
-  with risky and expected changes. Still made-up data only, never scanned or matched against the feeds.
-- **Refreshed screenshots** in the README and guides, including new ones for network devices, the Devices list,
-  Changes and prospect scans.
 
 Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).
 
