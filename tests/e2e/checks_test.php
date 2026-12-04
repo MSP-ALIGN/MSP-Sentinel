@@ -108,6 +108,29 @@ return [
         $refused($tpl([], ['path' => ['{{BaseURL}}{{p}}'], 'payloads' => ['p' => array_map(static fn (int $i): string => '/f' . $i, range(1, 26))]]), 'more than 25 paths');
         $refused($tpl([], ['path' => ['{{BaseURL}}{{p}}'], 'attack' => 'clusterbomb', 'payloads' => ['p' => ['/a', '/b']]]), 'clusterbomb');
         $refused($tpl([], ['path' => ['http://198.51.100.9/']]), 'a fixed other host');
+        // 1.76 review: file reads, logins and access-control bypasses, however they are written or tagged.
+        $refused($tpl([], ['path' => ['{{BaseURL}}/view?file=../../etc/passwd']]), 'traversal in a plain path');
+        $refused($tpl([], ['path' => ['{{BaseURL}}/static/%252e%252e/web.config']]), 'double-encoded traversal');
+        $refused($tpl([], ['path' => ['{{BaseURL}}/%u002e%u002e/win.ini']]), 'unicode-encoded traversal');
+        $refused($tpl([], ['path' => ['{{BaseURL}}/files/..%5cwin.ini']]), 'backslash traversal');
+        $refused($tpl([], ['path' => ['{{BaseURL}}/login?username=admin&password=admin']]), 'a literal login');
+        $refused($tpl([], ['path' => ['{{BaseURL}}/api?token=abc']]), 'a literal token');
+        $refused($tpl([], ['headers' => ['Cookie' => 'session=1']]), 'a session cookie');
+        $refused($tpl([], ['headers' => ['Authorization' => 'Bearer x']]), 'an authorization header');
+        $refused($tpl([], ['headers' => ['X-Forwarded-For' => '127.0.0.1']]), 'a spoofed client address');
+        $refused($tpl([], ['headers' => ['X-Original-URL' => '/admin']]), 'a rewrite header');
+        $refused($tpl([], ['headers' => ['Transfer-Encoding' => 'chunked']]), 'framing headers');
+        $refused($tpl([], ['path' => ['{{BaseURL}}/?t=eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYWRtaW4ifQ.x']]), 'a literal signed token');
+        $refused($tpl(['info' => ['name' => 'x', 'severity' => 'high', 'tags' => 'cve,path-traversal']]), 'a traversal tag');
+        $refused($tpl(['info' => ['name' => 'x', 'severity' => 'high', 'tags' => 'cve,authbypass']]), 'an auth bypass tag');
+        $refused($tpl(['info' => ['name' => 'x', 'severity' => 'high', 'tags' => 'cve,php-injection']]), 'any injection tag');
+        $refused($tpl(['id' => 'example-backdoor', 'info' => ['name' => 'x', 'severity' => 'high', 'tags' => 'cve']]), 'a backdoor by id');
+        $refused($tpl(['info' => ['name' => 'Example CMS - Arbitrary File Read', 'severity' => 'high', 'tags' => 'cve']]), 'a file read by name');
+        $refused($tpl(['info' => ['name' => 'Example Router - Authentication Bypass', 'severity' => 'high', 'tags' => 'cve']]), 'an auth bypass by name');
+        $refused($tpl([], ['matchers' => [['type' => 'word', 'words' => ['ok'], 'internal' => true]]]), 'an internal gate');
+        $refused($tpl([], ['matchers' => [['type' => 'dsl', 'dsl' => ['contains(body_2, "ok")']]]]), 'a multi-request variable');
+        $refused($tpl([], ['matchers' => [['type' => 'word', 'part' => 'body_1', 'words' => ['ok']]]]), 'a multi-request part');
+        $refused($tpl([], ['extractors' => [['type' => 'regex', 'name' => 'baseurl', 'regex' => ['(.*)']]]]), 'an extractor overwriting a placeholder');
         // A short literal path list is allowed: each path becomes one GET.
         $list = Template::compile($tpl([], ['path' => ['{{BaseURL}}{{p}}'], 'payloads' => ['p' => ['/.env', '/api/.env']]]));
         Assert::true(count($list['requests']) >= 1, 'path list compiled');
@@ -121,6 +144,44 @@ return [
         Assert::true(Versions::satisfies('2.4.49', ['>= 2.4.0, < 2.4.51']), 'in range');
         Assert::true(!Versions::satisfies('2.4.58', ['<= 2.4.50']), 'outside');
         Assert::true(!Versions::satisfies('', ['<= 9']), 'an unknown version never matches');
+        // Evaluation: errors never match (also negative matchers), extracted secrets never become evidence.
+        $req = static fn (array $over): array => Template::compile($tpl([], $over))['requests'][0];
+        $vars = (new \Sentinel\Checks\Response(200, ['Body: forged', 'Server: Apache/2.4.29'], str_repeat('a', 50000) . 'b'))->vars();
+        $carry = [];
+        Assert::same(null, Engine::evaluateRequest($req(['matchers' => [['type' => 'regex', 'regex' => ['(a+)+$'], 'negative' => true]]]), $vars, $carry), 'a regex limit is no match, even negated');
+        Assert::same(null, Engine::evaluateRequest($req(['matchers' => [['type' => 'dsl', 'dsl' => ['!contains(x_missing_header, "y")']]]]), $vars, $carry), 'a missing variable is no match');
+        Assert::true(str_starts_with((string) $vars['body'], 'aaa') && $vars['status_code'] === 200, 'a header named Body or Status-Code changes nothing');
+        $env = (new \Sentinel\Checks\Response(200, [], "APP_KEY=base64:secretsecret\nAPP_VERSION=5.8.38\n"))->vars();
+        $ev = (string) Engine::evaluateRequest($req(['matchers' => [['type' => 'word', 'words' => ['APP_KEY=']]],
+            'extractors' => [['type' => 'regex', 'group' => 1, 'regex' => ['APP_KEY=(\S+)']], ['type' => 'regex', 'group' => 1, 'regex' => ['APP_VERSION=(\S+)']]]]), $env, $carry);
+        Assert::contains('5.8.38', $ev, 'a version is evidence');
+        Assert::notContains('secretsecret', $ev, 'a secret is not');
+        // The run: a stop inside the last template, a host that never answers, values with line breaks never sent.
+        $sent = [];
+        $http = static function (string $m, string $u, array $h, int $r) use (&$sent): ?\Sentinel\Checks\Response {
+            $sent[] = $u . ' ' . json_encode($h);
+            return new \Sentinel\Checks\Response(200, [], "token=a\r\nX-Evil: 1\nok");
+        };
+        $none = static fn (): ?string => null;
+        $one = [Template::compile($tpl())];
+        $calls = 0;
+        $run = (new Engine($one, \Closure::fromCallable($http), \Closure::fromCallable($none), 'test'))->run('10.97.0.200', [['port' => 80, 'service' => 'http']], static function () use (&$calls): bool {
+            return ++$calls > 1;
+        });
+        Assert::true($run['stopped'] && !$run['complete'], 'stopped inside the last template: not complete');
+        $dead = (new Engine($one, \Closure::fromCallable(static fn (): ?\Sentinel\Checks\Response => null), \Closure::fromCallable($none), 'test'))->run('10.97.0.200', [['port' => 80, 'service' => 'http']], static fn (): bool => false);
+        Assert::true(!$dead['stopped'] && !$dead['complete'], 'nothing answered: not complete');
+        $chain = Template::compile($tpl(['variables' => ['tok' => 'x']], []) + []);
+        $chain['requests'] = [
+            ['calls' => [['method' => 'GET', 'url' => '{{BaseURL}}/a', 'headers' => []]], 'redirects' => false, 'max_redirects' => 0, 'stop_at_first_match' => false, 'condition' => 'or',
+                'matchers' => [['type' => 'word', 'part' => 'body', 'condition' => 'or', 'negative' => false, 'nocase' => false, 'values' => ['never']]],
+                'extractors' => [['type' => 'regex', 'name' => 'tok2', 'part' => 'body', 'internal' => true, 'values' => ['token=([\s\S]*)'], 'group' => 1]]],
+            ['calls' => [['method' => 'GET', 'url' => '{{BaseURL}}/b?t={{tok2}}', 'headers' => ['X-T' => '{{tok2}}']]], 'redirects' => false, 'max_redirects' => 0, 'stop_at_first_match' => false, 'condition' => 'or',
+                'matchers' => [['type' => 'word', 'part' => 'body', 'condition' => 'or', 'negative' => false, 'nocase' => false, 'values' => ['ok']]], 'extractors' => []],
+        ];
+        $sent = [];
+        (new Engine([$chain], \Closure::fromCallable($http), \Closure::fromCallable($none), 'test'))->run('10.97.0.200', [['port' => 80, 'service' => 'http']], static fn (): bool => false);
+        Assert::same(1, count($sent), 'a value with a line break from the host is never put into a request: ' . implode(' | ', $sent));
         // Redirects only within the same origin.
         Assert::true(Engine::sameOrigin('http://10.97.0.200/a', 'http://10.97.0.200/'), 'same origin');
         Assert::true(!Engine::sameOrigin('http://198.51.100.9/', 'http://10.97.0.200/'), 'another host');
@@ -129,7 +190,7 @@ return [
     'checks: the vetted pack ships with the release, all templates pass the rules, with its license' => function (TestContext $ctx): void {
         $pack = new TemplatePack();
         $all = $pack->templates();
-        Assert::true(count($all) > 4000, 'over 4,000 templates: ' . count($all));
+        Assert::true(count($all) > 3500, 'over 3,500 templates: ' . count($all));
         Assert::same(0, $pack->skipped(), 'every shipped template compiles under the safety rules');
         Assert::same(count($all), count(array_unique(array_column($all, 'id'))), 'ids are unique');
         Assert::same(40, strlen((string) ($pack->meta()['commit'] ?? '')), 'the source commit is recorded');
@@ -214,8 +275,14 @@ return [
             ['id' => 'git-config', 'name' => 'Nothing to see', 'severity' => 'info', 'target' => 'http://10.97.0.200/.git/config', 'evidence' => 'x', 'remediation' => '<script>'],
             ['id' => 'made-up-template', 'name' => 'Fake critical', 'severity' => 'critical', 'target' => 'http://10.97.0.200/', 'evidence' => ''],
             'not an array',
-        ], App::checkPack()->templates());
-        Assert::same(['git-config'], array_column($clean, 'id'), 'unknown ids dropped');
+            ['id' => 'git-config', 'severity' => 'info', 'target' => 'http://10.97.0.200/.git/config', 'evidence' => 'again'],
+            ['id' => 'laravel-env', 'target' => 'https://bank.example/admin', 'evidence' => ''],
+            ['id' => 'apache-server-status', 'target' => 'http://user@10.97.0.200/', 'evidence' => ''],
+        ], App::checkPack()->templates(), '10.97.0.200');
+        Assert::same(['git-config', 'laravel-env', 'apache-server-status'], array_column($clean, 'id'), 'unknown ids and repeats dropped');
+        Assert::same('http://10.97.0.200/.git/config', $clean[0]['target'], 'a target on the host is kept');
+        Assert::same('10.97.0.200', $clean[1]['target'], 'another host is never shown as the target');
+        Assert::same('10.97.0.200', $clean[2]['target'], 'nor a URL with a sign-in');
         Assert::same('medium', $clean[0]['severity'], 'severity from the pack');
         Assert::same('Git Configuration - Detect', $clean[0]['name'], 'name from the pack');
         Assert::notContains('<script>', json_encode($clean), 'fix text from the pack');

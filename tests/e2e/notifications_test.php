@@ -121,7 +121,7 @@ return [
         }
 
         $page = $admin->get('/')->body;
-        Assert::true((bool) preg_match('/notification-count">\d+</', $page), 'unread count shown in the header');
+        Assert::true((bool) preg_match('/notification-count">\d+\+?</', $page), 'unread count shown in the header');
         $list = $admin->get('/notifications')->body;
         Assert::contains('Fail: Remote Desktop open to the internet', $list);
         Assert::true((bool) preg_match('/notification-count">\d+</', $admin->get('/')->body), 'opening the list changes nothing (a GET never writes)');

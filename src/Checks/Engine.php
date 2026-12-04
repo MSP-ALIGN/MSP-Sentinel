@@ -28,9 +28,15 @@ final class Engine
     public const MAX_REQUESTS = 6000;
     public const MAX_SECONDS = 2700;
 
+    /** Most bytes of answers kept for reuse (a host answering every path with 1 MB can't exhaust memory). */
+    private const CACHE_BYTES = 33_554_432;
+
     /** @var array<string,Response|null> */
     private array $cache = [];
+    private int $cacheBytes = 0;
     private int $sent = 0;
+    private int $answered = 0;
+    private bool $halted = false;
     private float $started;
 
     /**
@@ -48,7 +54,9 @@ final class Engine
      *
      * @param list<array{port:int, service?:string, tunnel?:string}> $openPorts what nmap found open
      * @param callable(): bool $stop true when the run must stop now
-     * @return array{matches:list<array<string,mixed>>, requests:int, stopped:bool, web:list<string>}
+     * @return array{matches:list<array<string,mixed>>, requests:int, stopped:bool, complete:bool, web:list<string>}
+     *         complete: ran to the end (not stopped) and either some service answered or there was nothing to test, so
+     *         a match that is missing now really is gone (a host that didn't answer at all proves nothing)
      */
     public function run(string $host, array $openPorts, callable $stop): array
     {
@@ -56,8 +64,9 @@ final class Engine
         $stopped = false;
         $bases = self::webBases($host, $openPorts);
         $open = array_map(static fn (array $p): int => (int) $p['port'], $openPorts);
+        $tcpTargets = false;
         foreach ($this->templates as $t) {
-            if ($stopped = $stopped || $this->overBudget() || $stop()) {
+            if ($stopped = $stopped || $this->halted || $this->overBudget() || $stop()) {
                 break;
             }
             if ($t['kind'] === 'http') {
@@ -70,6 +79,7 @@ final class Engine
             } else {
                 foreach ($t['requests'] as $req) {
                     foreach (array_intersect($req['ports'], $open) as $port) {
+                        $tcpTargets = true;
                         if ($stop() || $this->overBudget()) {
                             $stopped = true;
                             break 2;
@@ -82,7 +92,10 @@ final class Engine
                 }
             }
         }
-        return ['matches' => $matches, 'requests' => $this->sent, 'stopped' => $stopped, 'web' => $bases];
+        // A stop or the budget can also end the run inside the last template.
+        $stopped = $stopped || $this->halted;
+        $complete = !$stopped && ($this->answered > 0 || ($bases === [] && !$tcpTargets));
+        return ['matches' => $matches, 'requests' => $this->sent, 'stopped' => $stopped, 'complete' => $complete, 'web' => $bases];
     }
 
     /**
@@ -124,6 +137,7 @@ final class Engine
         foreach ($t['requests'] as $req) {
             foreach ($req['calls'] as $call) {
                 if ($stop() || $this->overBudget()) {
+                    $this->halted = true;
                     return null;
                 }
                 $url = self::fill($call['url'], $fill + $vars);
@@ -131,11 +145,16 @@ final class Engine
                     continue; // a template may only ask the service under test
                 }
                 $headers = array_map(static fn (string $v): string => self::fill($v, $fill + $vars), $call['headers']);
+                // Values extracted from earlier answers came from the host: never let them add a header line or a
+                // second request.
+                if (preg_match('/[\x00-\x1F\x7F]/', $url . implode('', $headers)) === 1) {
+                    continue;
+                }
                 $res = $this->fetch($call['method'], $url, $headers, $req['redirects'] ? $req['max_redirects'] : 0);
                 if ($res === null) {
                     continue;
                 }
-                $evidence = self::evaluateRequest($req, $res->vars() + $vars, $vars);
+                $evidence = self::evaluateRequest($req, $res->vars() + $vars + $fill, $vars);
                 if ($evidence !== null) {
                     return self::result($t, $url, $evidence);
                 }
@@ -157,6 +176,7 @@ final class Engine
         if ($answer === null) {
             return null;
         }
+        $this->answered++;
         $answer = substr($answer, 0, Response::MAX_BODY);
         $vars = ['raw' => $answer, 'body' => $answer, 'data' => $answer, 'response' => $answer, 'all' => $answer];
         $extracted = [];
@@ -175,15 +195,23 @@ final class Engine
         $this->pause();
         $this->sent++;
         $res = ($this->http)($method, $url, $headers, $redirects);
-        if (count($this->cache) < 20000) {
+        if ($res !== null) {
+            $this->answered++;
+        }
+        $bytes = $res === null ? 0 : strlen($res->body) + 2048;
+        if ($this->cacheBytes + $bytes <= self::CACHE_BYTES) {
             $this->cache[$key] = $res;
+            $this->cacheBytes += $bytes + strlen($key);
         }
         return $res;
     }
 
     /**
      * Matchers and extractors of one request against a response's variables; the evidence when it matches, else null.
-     * Named extractors add variables (also for the template's next requests, through $carry).
+     * Named extractors add variables (also for the template's next requests, through $carry). An evaluation error (a
+     * regex limit, a missing variable) means no match, even for negative matchers. Extracted values are shown as
+     * evidence only when they look like a version number: anything else could be a password or token from an exposed
+     * file, which must not be copied into Sentinel's database and reports.
      *
      * @param array<string,mixed> $req
      * @param array<string,mixed> $vars
@@ -193,7 +221,11 @@ final class Engine
     {
         $found = [];
         foreach ($req['extractors'] as $x) {
-            $value = self::extract($x, $vars);
+            try {
+                $value = self::extract($x, $vars);
+            } catch (EvaluationError) {
+                $value = null;
+            }
             if ($value === null) {
                 continue;
             }
@@ -201,22 +233,26 @@ final class Engine
                 $vars[$x['name']] = $value;
                 $carry[$x['name']] = $value;
             }
-            if (!$x['internal']) {
+            if (!$x['internal'] && preg_match('/^v?\d{1,6}(?:\.\d{1,6}){1,4}(?:[-._+]?[A-Za-z0-9]{1,12}){0,2}$/', $value) === 1) {
                 $found[] = $value;
             }
         }
         $results = [];
         $evidence = [];
-        foreach ($req['matchers'] as $m) {
-            [$ok, $what] = self::matcher($m, $vars);
-            if ($m['negative']) {
-                $ok = !$ok;
-                $what = '';
+        try {
+            foreach ($req['matchers'] as $m) {
+                [$ok, $what] = self::matcher($m, $vars);
+                if ($m['negative']) {
+                    $ok = !$ok;
+                    $what = '';
+                }
+                $results[] = $ok;
+                if ($ok && $what !== '') {
+                    $evidence[] = $what;
+                }
             }
-            $results[] = $ok;
-            if ($ok && $what !== '') {
-                $evidence[] = $what;
-            }
+        } catch (EvaluationError) {
+            return null;
         }
         $hit = $req['condition'] === 'and' ? !in_array(false, $results, true) : in_array(true, $results, true);
         if (!$hit) {
@@ -285,7 +321,7 @@ final class Engine
         $subject = self::partOf($x['part'], $vars);
         foreach ($x['values'] as $re) {
             $p = Dsl::delimit((string) $re);
-            if ($p !== null && @preg_match($p, $subject, $mm) === 1 && isset($mm[$x['group']]) && $mm[$x['group']] !== '') {
+            if ($p !== null && @preg_match($p, $subject, $mm) === 1 && isset($mm[$x['group']]) && is_string($mm[$x['group']]) && $mm[$x['group']] !== '') {
                 return mb_substr($mm[$x['group']], 0, 200);
             }
         }
@@ -317,13 +353,14 @@ final class Engine
 
     /**
      * Results that came from an agent (untrusted), made safe: only templates Sentinel's own pack has count, and their
-     * name, severity, CVE and fix text come from that pack, never from the agent; the target and evidence are cut short
-     * and stripped of control characters. At most 500 results.
+     * name, severity, CVE and fix text come from that pack, never from the agent; the target must be the tested host
+     * itself (its address and a port, or a web address on it), otherwise the address is shown; the evidence is cut
+     * short and stripped of control characters. One result per template and target, at most 500.
      *
      * @param list<array<string,mixed>> $templates the pack (compiled)
      * @return list<array<string,mixed>>
      */
-    public static function cleanResults(mixed $raw, array $templates): array
+    public static function cleanResults(mixed $raw, array $templates, string $ip): array
     {
         $byId = [];
         foreach ($templates as $t) {
@@ -336,9 +373,25 @@ final class Engine
             if (!isset($byId[$id])) {
                 continue;
             }
-            $out[] = self::result($byId[$id], $clean($r['target'] ?? '', 300), $clean($r['evidence'] ?? '', 300));
+            $target = self::targetOn($clean($r['target'] ?? '', 300), $ip);
+            $out[$id . '|' . $target] = self::result($byId[$id], $target, $clean($r['evidence'] ?? '', 300));
         }
-        return $out;
+        return array_values($out);
+    }
+
+    /** $target when it points at $ip ("ip:port" or an http(s) URL on that address), otherwise $ip. */
+    private static function targetOn(string $target, string $ip): string
+    {
+        $h = str_contains($ip, ':') ? '[' . $ip . ']' : $ip;
+        if (preg_match('/^' . preg_quote($h, '/') . ':\d{1,5}$/', $target) === 1) {
+            return $target;
+        }
+        $p = parse_url($target);
+        if (is_array($p) && in_array(strtolower((string) ($p['scheme'] ?? '')), ['http', 'https'], true) && !isset($p['user']) && !isset($p['pass'])
+            && strtolower(trim((string) ($p['host'] ?? ''), '[]')) === strtolower($ip)) {
+            return $target;
+        }
+        return $ip;
     }
 
     /** @param array<string,string> $values */

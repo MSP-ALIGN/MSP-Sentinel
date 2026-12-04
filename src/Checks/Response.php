@@ -30,7 +30,10 @@ final class Response
         foreach (array_slice($this->headerLines, 0, 100) as $line) {
             if (preg_match('/^([A-Za-z0-9-]{1,60}):\s*(.*)$/', $line, $m) === 1) {
                 $name = strtolower(str_replace('-', '_', $m[1]));
-                $vars[$name] = isset($vars[$name]) && is_string($vars[$name]) && !in_array($name, ['body', 'header', 'all', 'response', 'raw'], true) ? $vars[$name] . ', ' . $m[2] : $m[2];
+                if (in_array($name, ['body', 'header', 'all', 'all_headers', 'response', 'raw', 'status_code'], true)) {
+                    continue; // a header named "Body" or "Status-Code" must not replace the answer's own variables
+                }
+                $vars[$name] = isset($vars[$name]) && is_string($vars[$name]) ? $vars[$name] . ', ' . $m[2] : $m[2];
                 if ($name === 'content_length' && ctype_digit(trim($m[2]))) {
                     $length = (int) trim($m[2]);
                 }

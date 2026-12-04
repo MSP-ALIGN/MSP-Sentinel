@@ -42,7 +42,7 @@ final class EngagementController extends Controller
             'udp_common' => __('Common UDP services: one read-only request each to SNMP (default communities), NTP and SSDP/UPnP'),
             'nse_safe' => __('nmap\'s "safe" service scripts (details of each service; no vulnerability or intrusive checks)'),
             'anon_access' => __('Anonymous access checks (anonymous FTP login, NFS exports, SMB file shares through an anonymous session: share list and top-folder item counts; read only)'),
-            'templates' => __('Check templates (1.76): about 4,300 safe detection checks for known vulnerabilities, exposed files and panels, misconfigurations and products, from a public open-source template library, vetted for Sentinel. Read-only requests (GET and HEAD) to the web services and ports found, paced, never an exploit or a login'),
+            'templates' => __('Check templates (1.76): almost 4,000 safe detection checks for known vulnerabilities, exposed files and panels, misconfigurations and products, from a public open-source template library, vetted for Sentinel. Read-only requests (GET and HEAD) to the web services and ports found, paced, never an exploit or a login'),
             'default_creds' => __('Vendor default passwords: at most 3 per service (FTP, web admin pages with Basic login, MySQL/MariaDB, PostgreSQL), each a different account, 5 seconds apart, stopping at any lockout; and databases open without a password (Redis, MongoDB, Elasticsearch, Memcached)'),
         ];
     }

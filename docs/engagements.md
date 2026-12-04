@@ -16,7 +16,7 @@ Chosen per engagement, from a fixed list:
 | Anonymous access | Anonymous FTP login (lists the top folder), NFS exports, and SMB file shares (1.30). Read only. For SMB, Sentinel's own check signs in anonymously, with no username, so no account can be locked. It reads the share list, then opens each disk share's top folder for listing only and counts the items in it: it never opens a file, never goes into a subfolder and never writes. Only share names and counts are kept, never file names. (nmap's share script isn't used: it writes and deletes a test file in every share.) Agents need version 1.30.0 for the SMB part. |
 | Vendor default passwords (1.29) | Needs a second tick: the signed authorization must allow it explicitly (annex P3). At most three published vendor defaults per service, on FTP, web admin pages that ask for a Basic login, MySQL/MariaDB and PostgreSQL. No username is ever tried twice on one host (whatever the port or service), so no account sees more than one failed attempt. Attempts on a host run one at a time, 5 seconds apart, and stop at the first success, at any lockout or block, or after 10 minutes per host. Windows services are never tried: IIS, WinRM/HTTP.sys and IIS FTP are skipped, and so is any web page that also offers Windows sign-in (Negotiate/NTLM), because its Basic login checks directory accounts. Running the tests again in the same engagement doesn't try again (the earlier result stands); a retest tries only the accounts that worked before, once each. A device reachable both from the internet and inside the network is tested from both sides (different addresses): list it in one place only if that matters. A login that works is closed at once; nothing is read. Also checks, without guessing, whether Redis, MongoDB, Elasticsearch/OpenSearch and Memcached answer with no password at all. Only services the port scan found are tried, so tick all ports to cover unusual ports. Agents need version 1.29.1. |
 
-| Check templates (1.76) | About 4,300 detection checks for known vulnerabilities (CVEs), exposed files and admin panels, misconfigurations and products, on every web service and port the port scan found. Read-only: GET or HEAD only, no request body, never a login, an exploit or a callback to another server, at most 25 requests per check, only to the host under test (a redirect to another host or port isn't followed). Identical requests are sent once per host; at most 6,000 requests and 45 minutes per host. A vetted pack ships with each release (see [below](#the-check-template-pack)). Agents need version 1.76.0. |
+| Check templates (1.76) | Almost 4,000 detection checks for known vulnerabilities (CVEs), exposed files and admin panels, misconfigurations and products, on every web service and port the port scan found. Read-only: GET or HEAD only, no request body, never a login, an exploit or a callback to another server, at most 25 requests per check, only to the host under test (a redirect to another host or port isn't followed). Identical requests are sent once per host; at most 6,000 requests and 45 minutes per host. A vetted pack ships with each release (see [below](#the-check-template-pack)). Agents need version 1.76.0. |
 
 Pace, per engagement: gentle (the same as day-to-day scans) or normal (nmap `-T3`, at most 200 packets a second).
 Nothing faster exists. All 65,535 ports need the normal pace: at the gentle pace one host would take about 7 hours.
@@ -116,10 +116,21 @@ The checks come from a public open-source template library (MIT license; the lic
 and the rules are applied again every time the pack is loaded, on Sentinel and on the agent:
 
 - HTTP GET or HEAD, or a short plain TCP exchange (at most 1 KB sent, no TLS), to the target only;
-- at most 4 requests, or one literal list of at most 25 paths (none with `..`);
-- left out: anything tagged intrusive, denial of service, fuzzing, brute force, injection, remote code execution and
-  similar; out-of-band callbacks; logins and credentials; browser, code, file, DNS and other protocols; templates over
-  400 KB; expressions with functions outside a short, safe list.
+- at most 4 requests, or one literal list of at most 25 paths;
+- no path traversal in any form (`..`, encoded or double-encoded dots, backslashes);
+- no sign-in of any kind: no username, password, token or session parameter, no Cookie or Authorization header, no
+  signed tokens, and none of the headers used to slip past access controls (X-Forwarded-For, X-Original-URL and
+  similar);
+- left out by tag, id or name: intrusive tests, denial of service, fuzzing, brute force, injection, remote code
+  execution, file reads and downloads, authentication bypasses, backdoors and hard-coded or default credentials;
+  out-of-band callbacks; browser, code, file, DNS and other protocols; checks that chain several requests; templates
+  over 400 KB; expressions with functions outside a short, safe list.
+
+Of the library's HTTP and TCP templates, 3,978 pass. A check that would need more simply isn't in the pack.
+
+**What is kept.** The check's name, the address it matched on, and short evidence: the words or patterns that
+matched, and a version number when the check reads one. Other values a check reads (for example a key in an exposed
+`.env` file) are never stored or shown: the finding says the file is exposed, not what is in it.
 
 An agent reports only which checks matched, where, and the evidence. Sentinel takes each check's name, severity and fix
 from its own copy of the pack and drops any check it doesn't know.
@@ -132,6 +143,9 @@ from its own copy of the pack and drops any check it doesn't know.
   refused or not readable: the share check doesn't encrypt. It can miss an open share there; it never invents one.
 - **No breached-credential checks yet.** These are next on the [security roadmap](ROADMAP-security.md). Zone
   transfers and subdomain takeover are checked every day for every client (1.28), not only in engagements.
+- **A host with no open port isn't tested with check templates,** and a run where no service answered doesn't
+  count as complete: neither proves anything, so earlier template findings stay open until a run that reached the
+  host. Closing the port alone leaves a template finding "not retested" in a retest letter.
 - **Check templates detect, they don't prove.** A match shows that a known problem or product is present from the
   outside; some vulnerabilities can only be confirmed by trying them, which Sentinel never does. A site that answers
   every address with the same page is recognized by most checks, but may still give an occasional informational

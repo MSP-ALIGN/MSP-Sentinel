@@ -93,7 +93,9 @@ final class Transport
             CURLOPT_PROXY => '',
             CURLOPT_NOPROXY => '*',
             CURLOPT_ENCODING => '',
-            CURLOPT_CONNECT_TO => [(str_contains($host, ':') ? '[' . $host . ']' : $host) . ':' . $port . ':' . (str_contains($toIp, ':') ? '[' . $toIp . ']' : $toIp) . ':' . $toPort],
+            // Any host and port curl reads from the URL connects to the endpoint (empty host and port match all), so a
+            // URL that PHP and curl parse differently still can't reach another address.
+            CURLOPT_CONNECT_TO => ['::' . (str_contains($toIp, ':') ? '[' . $toIp . ']' : $toIp) . ':' . $toPort],
             CURLOPT_HEADERFUNCTION => static function ($c, string $line) use (&$lines, &$statusLine, &$location): int {
                 $t = rtrim($line, "\r\n");
                 if (preg_match('/^HTTP\/[0-9.]+ \d{3}/', $t) === 1) {

@@ -70,7 +70,12 @@ final class Dsl
             case 'lit':
                 return $node[1];
             case 'var':
-                return $vars[$node[1]] ?? '';
+                // A variable the response doesn't have (a missing header, a value an earlier request should have
+                // extracted) is an error, not '': otherwise contains(header, missing_token) would be true.
+                if (!array_key_exists($node[1], $vars)) {
+                    throw new EvaluationError('unknown variable ' . $node[1]);
+                }
+                return $vars[$node[1]];
             case 'not':
                 return !self::truthy(self::evaluate($node[1], $vars));
             case 'neg':
@@ -358,14 +363,45 @@ final class Dsl
         return (string) $v;
     }
 
-    /** A regex from a template, matched safely (bounded backtracking; an invalid pattern never matches). */
+    /**
+     * A regex from a template, matched safely: an invalid pattern never matches, and a match that hits PCRE's
+     * backtracking or recursion limit (a hostile answer against a slow pattern) throws EvaluationError, so the request
+     * doesn't match even when the matcher is negative.
+     */
     public static function regex(string $pattern, string $subject): bool
     {
         $re = self::delimit($pattern);
         if ($re === null) {
             return false;
         }
-        return @preg_match($re, $subject) === 1;
+        $r = @preg_match($re, $subject);
+        if ($r === false) {
+            throw new EvaluationError('regex error ' . preg_last_error());
+        }
+        return $r === 1;
+    }
+
+    /** The variable names an expression reads (to refuse templates that need multi-request variables). */
+    public static function variables(array $node): array
+    {
+        if (($node[0] ?? '') === 'var') {
+            return [(string) $node[1]];
+        }
+        $out = [];
+        foreach (array_slice($node, 1) as $child) {
+            if (is_array($child)) {
+                if (isset($child[0]) && is_string($child[0])) {
+                    $out = array_merge($out, self::variables($child));
+                } else {
+                    foreach ($child as $c) {
+                        if (is_array($c)) {
+                            $out = array_merge($out, self::variables($c));
+                        }
+                    }
+                }
+            }
+        }
+        return array_values(array_unique($out));
     }
 
     /**
@@ -381,10 +417,23 @@ final class Dsl
         return @preg_match($re, '') === false ? null : $re;
     }
 
+    /** Longest string a function may build (a body is at most 1 MB; this leaves room for an encoding of it). */
+    private const MAX_RESULT = 4_194_304;
+
     /** @param list<mixed> $a */
     private static function call(string $fn, array $a): mixed
     {
         $s = static fn (int $i): string => self::str($a[$i] ?? '');
+        // Check the size before building, so replace(body, "a", body) or nested concat() can't exhaust memory.
+        $size = match ($fn) {
+            'concat' => array_sum(array_map(static fn (mixed $v): int => strlen(self::str($v)), $a)),
+            'replace' => $s(1) === '' ? strlen($s(0)) : strlen($s(0)) + substr_count($s(0), $s(1)) * max(0, strlen($s(2)) - strlen($s(1))),
+            'base64', 'base64_py', 'hex_encode', 'url_encode' => strlen($s(0)) * 3,
+            default => 0,
+        };
+        if ($size > self::MAX_RESULT) {
+            throw new EvaluationError('result too large');
+        }
         switch ($fn) {
             case 'contains':
                 return str_contains($s(0), $s(1));

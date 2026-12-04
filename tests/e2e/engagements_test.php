@@ -29,10 +29,10 @@ $engSetup = static function (TestContext $ctx): array {
         $admin->submit('/clients/' . $cid . '/sites/' . $site . '/internal-authorisations/new', '/clients/' . $cid . '/sites/' . $site . '/internal-authorisations', [
             'approved_by_name' => 'Sam Example', 'approved_by_role' => 'IT Manager', 'approved_on' => gmdate('Y-m-d'), 'valid_from' => gmdate('Y-m-d', time() - 86400),
             'valid_until' => gmdate('Y-m-d', time() + 86400 * 300), 'document_ref' => 'TICKET-9001', 'notes' => '', 'ranges' => '10.97.0.0/24', 'confirm' => '1']);
-        foreach (['engtech' => 'technician', 'engadmin2' => 'admin', 'engviewer' => 'viewer'] as $u => $role) {
-            if ((int) $ctx->db->query("SELECT COUNT(*) FROM users WHERE username = '{$u}'")->fetchColumn() === 0) {
-                $ctx->createUser($u, $role, ucfirst($u) . '-Pass-0001!');
-            }
+    }
+    foreach (['engtech' => 'technician', 'engadmin2' => 'admin', 'engviewer' => 'viewer'] as $u => $role) {
+        if ((int) $ctx->db->query("SELECT COUNT(*) FROM users WHERE username = '{$u}'")->fetchColumn() === 0) {
+            $ctx->createUser($u, $role, ucfirst($u) . '-Pass-0001!');
         }
     }
     $site = (int) $ctx->db->query("SELECT id FROM sites WHERE client_id = {$cid} AND is_default = 1")->fetchColumn();
@@ -248,7 +248,7 @@ return [
         Assert::contains("dialects:\n  NT LM 0.12", (string) ($results[0]['checks_list']['hostscripts'][0]['output'] ?? ''), 'script output kept line by line');
         Assert::same([445, 2049, 40000], array_column($results[0]['ports_list'], 'port'));
         Assert::same('done', (string) $ctx->db->query('SELECT status FROM agent_jobs WHERE id = ' . (int) $jobs[0]['id'])->fetchColumn());
-        Assert::same(0, (int) $ctx->db->query("SELECT COUNT(*) FROM devices WHERE client_id = {$cid} AND ip_addresses LIKE '%10.97.0.20%'")->fetchColumn(), 'engagement results stay out of the inventory');
+        Assert::same(0, (int) $ctx->db->query("SELECT COUNT(*) FROM devices WHERE client_id = {$cid} AND FIND_IN_SET('10.97.0.20', REPLACE(ip_addresses, ' ', '')) > 0")->fetchColumn(), 'engagement results stay out of the inventory');
         // The kill switch: a queued engagement job is never handed out once the engagement is stopped.
         $tech->post('/engagements/' . $id . '/run-internal', ['_csrf' => $tech->get('/engagements/' . $id)->csrf()]);
         $second = App::agents()->engagementJobs($id);

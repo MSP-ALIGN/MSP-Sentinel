@@ -29,7 +29,16 @@ final class Template
     public const UNSAFE_TAGS = ['intrusive', 'dos', 'fuzz', 'fuzzing', 'bruteforce', 'brute-force', 'rce', 'sqli', 'xss', 'lfi', 'rfi', 'ssrf', 'ssti',
         'injection', 'xxe', 'deserialization', 'fileupload', 'file-upload', 'oast', 'oob', 'default-login', 'traversal', 'redirect', 'open-redirect',
         'takeover', 'auth-bypass', 'authenticated', 'credential-stuffing', 'crlf', 'csrf', 'prototype-pollution', 'cache-poisoning', 'smuggling',
-        'kev-exploit', 'exploit', 'honeypot', 'osint', 'creds-stuffing'];
+        'kev-exploit', 'exploit', 'honeypot', 'osint', 'creds-stuffing',
+        // 1.76 review: tests that read files, sign in or bypass a login, whatever they are called
+        'path-traversal', 'lfr', 'file-download', 'file-read', 'arbitrary-file-read', 'authbypass', 'bypass', 'backdoor', 'default-jwt', 'jwt',
+        'htmli', 'hardcoded-credentials', 'default-credentials', 'default-creds', 'privesc', 'idor', 'race', 'unauth-rce', 'cmdi', 'command-injection'];
+    /** Words in a template's id or name that mark the same kinds of tests, when the tags don't say so. */
+    private const UNSAFE_NAME = '/(?:^|[^a-z])(?:lfi|rfi|rce|sqli|xss|ssrf|ssti|xxe|traversal|bypass|backdoor|injection|deserializ\w*|upload|default-?jwt|default-?login|hard-?coded[ -](?:credential|password|key)s?|arbitrary[ -]file|file[ -](?:read|download|inclusion|disclosure)|path[ -]disclosure|code[ -]execution|command[ -]execution|remote[ -]code|privilege[ -]escalation|account[ -]takeover|default[ -](?:credential|password|login)s?|weak[ -](?:credential|password)s?)(?:$|[^a-z])/i';
+    /** Headers a template may never set (sign-in, session, framing, and the ones used to slip past access controls). */
+    private const FORBIDDEN_HEADERS = ['cookie', 'authorization', 'proxy-authorization', 'host', 'content-length', 'transfer-encoding', 'connection',
+        'x-forwarded-for', 'x-real-ip', 'x-originating-ip', 'x-remote-ip', 'x-remote-addr', 'x-client-ip', 'client-ip', 'true-client-ip', 'forwarded',
+        'x-original-url', 'x-rewrite-url', 'x-forwarded-host', 'x-http-method-override', 'x-http-method', 'x-method-override', 'x-api-key', 'x-auth-token'];
     /** Template kinds Sentinel never runs. */
     private const UNSAFE_PROTOCOLS = ['flow', 'headless', 'code', 'javascript', 'file', 'dns', 'workflows', 'websocket', 'whois', 'ssl', 'self-contained'];
     public const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'];
@@ -60,6 +69,14 @@ final class Template
         if (array_intersect($tags, self::UNSAFE_TAGS) !== []) {
             throw new UnsupportedTemplate('excluded tag');
         }
+        foreach ($tags as $tag) {
+            if (preg_match('/(?:-injection|-bypass|-traversal|lfi|rce)$/', $tag) === 1) {
+                throw new UnsupportedTemplate('excluded tag');
+            }
+        }
+        if (preg_match(self::UNSAFE_NAME, $id) === 1 || preg_match(self::UNSAFE_NAME, (string) (is_scalar($info['name'] ?? null) ? $info['name'] : '')) === 1) {
+            throw new UnsupportedTemplate('excluded by name');
+        }
         $severity = strtolower((string) ($info['severity'] ?? 'info'));
         if (!in_array($severity, self::SEVERITIES, true)) {
             $severity = 'info';
@@ -70,6 +87,10 @@ final class Template
         }
         if (stripos($whole, 'interactsh') !== false || stripos($whole, '{{username}}') !== false || stripos($whole, '{{password}}') !== false) {
             throw new UnsupportedTemplate('callback or credentials');
+        }
+        // A literal signed token (JWT) anywhere: forged or default-secret sessions.
+        if (preg_match('/eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{4,}/', $whole) === 1) {
+            throw new UnsupportedTemplate('literal token');
         }
         $vars = [];
         foreach ((array) ($t['variables'] ?? []) as $k => $v) {
@@ -88,6 +109,13 @@ final class Template
             $requests = self::tcpRequests($tcp);
         } else {
             throw new UnsupportedTemplate('no supported protocol');
+        }
+        foreach ($requests as $r) {
+            foreach ($r['extractors'] as $x) {
+                if ($x['name'] !== '' && isset($vars[$x['name']])) {
+                    throw new UnsupportedTemplate('extractor name taken');
+                }
+            }
         }
         $class = is_array($info['classification'] ?? null) ? $info['classification'] : [];
         $cves = array_values(array_filter(array_map('strval', (array) ($class['cve-id'] ?? [])), static fn (string $c): bool => preg_match('/^CVE-\d{4}-\d{4,7}$/', strtoupper($c)) === 1));
@@ -153,10 +181,14 @@ final class Template
                 if (preg_match('#^(\{\{(BaseURL|RootURL)\}\}|https?://\{\{(Hostname|Host)\}\})#i', $c['url']) !== 1) {
                     throw new UnsupportedTemplate('request not at the target');
                 }
+                self::checkUrl($c['url']);
                 self::checkPlaceholders($c['url'], $vars);
                 foreach ($c['headers'] as $hk => $hv) {
-                    if (preg_match('/^[A-Za-z0-9-]{1,60}$/', (string) $hk) !== 1 || strlen($hv) > 1000 || preg_match('/[\r\n]/', $hv) === 1) {
+                    if (preg_match('/^[A-Za-z0-9-]{1,60}$/', (string) $hk) !== 1 || strlen($hv) > 1000 || preg_match('/[\r\n\x00]/', $hv) === 1) {
                         throw new UnsupportedTemplate('bad header');
+                    }
+                    if (in_array(strtolower((string) $hk), self::FORBIDDEN_HEADERS, true)) {
+                        throw new UnsupportedTemplate('forbidden header ' . strtolower((string) $hk));
                     }
                     self::checkPlaceholders($hv, $vars);
                 }
@@ -297,8 +329,8 @@ final class Template
             if (preg_match('/^([A-Za-z0-9-]+):\s*(.*)$/', $l, $h) !== 1) {
                 throw new UnsupportedTemplate('raw header');
             }
-            if (strcasecmp($h[1], 'Host') !== 0 && strcasecmp($h[1], 'Content-Length') !== 0) {
-                $headers[$h[1]] = $h[2];
+            if (strcasecmp($h[1], 'Host') !== 0) {
+                $headers[$h[1]] = $h[2]; // the others are checked with every header (FORBIDDEN_HEADERS)
             }
         }
         $path = $m[2];
@@ -306,6 +338,21 @@ final class Template
             throw new UnsupportedTemplate('raw path');
         }
         return ['method' => $m[1], 'url' => str_starts_with($path, '{{') ? $path : '{{RootURL}}' . $path, 'headers' => $headers];
+    }
+
+    /**
+     * Refuse a request URL that reads files or signs in: any form of "..", an encoded dot or slash, a backslash, or a
+     * literal password, token or session parameter.
+     */
+    private static function checkUrl(string $url): void
+    {
+        $path = (string) preg_replace('/\{\{[^}]*\}\}/', '', $url);
+        if (str_contains($path, '..') || str_contains($path, '\\') || preg_match('/%(?:25)*(?:2e|5c|c0|c1|e0|f0)|%u00(?:2e|5c)/i', $path) === 1) {
+            throw new UnsupportedTemplate('traversal');
+        }
+        if (preg_match('/[?&;](?:[a-z_]*pass(?:word|wd)?|pwd|passphrase|username|user_?name|login|secret|token|api_?key|apikey|auth|session(?:id)?|sid|jwt|key)=/i', $path) === 1) {
+            throw new UnsupportedTemplate('credentials in the URL');
+        }
     }
 
     /** @param array<string,string> $vars */
@@ -341,8 +388,11 @@ final class Template
             }
             $type = strtolower((string) ($m['type'] ?? ''));
             $part = self::part((string) ($m['part'] ?? 'body'));
+            if (!empty($m['internal'])) {
+                throw new UnsupportedTemplate('internal matcher'); // a gate between requests: Sentinel runs requests one at a time
+            }
             $c = ['type' => $type, 'part' => $part, 'condition' => strtolower((string) ($m['condition'] ?? 'or')) === 'and' ? 'and' : 'or',
-                'negative' => !empty($m['negative']), 'internal' => !empty($m['internal']), 'nocase' => !empty($m['case-insensitive'])];
+                'negative' => !empty($m['negative']), 'nocase' => !empty($m['case-insensitive'])];
             switch ($type) {
                 case 'word':
                     if (!empty($m['encoding'])) {
@@ -373,7 +423,7 @@ final class Template
                     $c['values'] = array_values(array_map(static fn ($h): string => ctype_xdigit((string) $h) && strlen((string) $h) % 2 === 0 ? strtolower((string) $h) : throw new UnsupportedTemplate('bad binary'), (array) ($m['binary'] ?? [])));
                     break;
                 case 'dsl':
-                    $c['values'] = array_values(array_map(static fn ($e): array => Dsl::compile((string) $e), (array) ($m['dsl'] ?? [])));
+                    $c['values'] = array_values(array_map(static fn ($e): array => self::expression((string) $e), (array) ($m['dsl'] ?? [])));
                     break;
                 default:
                     throw new UnsupportedTemplate('matcher type ' . $type);
@@ -399,6 +449,12 @@ final class Template
             if ($x['name'] !== '' && preg_match('/^[a-z_][a-z0-9_]{0,40}$/', $x['name']) !== 1) {
                 throw new UnsupportedTemplate('bad extractor name');
             }
+            // An extractor may not overwrite a placeholder or response variable: its value comes from the tested host
+            // and would otherwise end up in later URLs or headers.
+            if ($x['name'] !== '' && (in_array($x['name'], self::PLACEHOLDERS, true) || in_array($x['name'], self::PARTS, true)
+                || in_array($x['name'], ['status_code', 'content_length', 'content_type', 'all_headers', 'header'], true))) {
+                throw new UnsupportedTemplate('extractor name taken');
+            }
             if ($type === 'regex') {
                 $x['values'] = array_values(array_map('strval', (array) ($e['regex'] ?? [])));
                 $x['group'] = max(0, min(20, (int) ($e['group'] ?? 0)));
@@ -410,7 +466,7 @@ final class Template
             } elseif ($type === 'kval') {
                 $x['values'] = array_values(array_map(static fn ($k): string => strtolower(str_replace('-', '_', (string) $k)), (array) ($e['kval'] ?? [])));
             } elseif ($type === 'dsl') {
-                $x['values'] = array_values(array_map(static fn ($ex): array => Dsl::compile((string) $ex), (array) ($e['dsl'] ?? [])));
+                $x['values'] = array_values(array_map(static fn ($ex): array => self::expression((string) $ex), (array) ($e['dsl'] ?? [])));
             } else {
                 throw new UnsupportedTemplate('extractor type ' . $type);
             }
@@ -419,11 +475,26 @@ final class Template
         return $out;
     }
 
+    /** A DSL expression that reads no multi-request variables (body_2, status_code_1 ...). */
+    private static function expression(string $e): array
+    {
+        $tree = Dsl::compile($e);
+        foreach (Dsl::variables($tree) as $v) {
+            if (preg_match('/_\d+$/', $v) === 1) {
+                throw new UnsupportedTemplate('multi-request variable');
+            }
+        }
+        return $tree;
+    }
+
     private static function part(string $p): string
     {
         $p = strtolower(trim($p));
         if ($p === '') {
             return 'body';
+        }
+        if (preg_match('/_\d+$/', $p) === 1) {
+            throw new UnsupportedTemplate('multi-request part');
         }
         if (in_array($p, self::PARTS, true) || preg_match('/^[a-z][a-z0-9_]{0,40}$/', $p) === 1) {
             return $p; // a header by name (content_type, server, location ...)

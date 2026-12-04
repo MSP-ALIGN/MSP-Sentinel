@@ -706,11 +706,12 @@ final class ScanWorker
                 }
             }
             // Check templates (1.76): read-only detection checks against this host's web services and named ports; the
-            // stop callback re-checks the engagement and this host's scope before every request.
-            if (in_array('templates', $tests, true) && $this->checkEngine !== null && !$shouldStop($ip)) {
+            // stop callback re-checks the engagement and this host's scope before every request. A host with no open port
+            // isn't tested (as on the agent): it proves nothing, so earlier template findings stay as they are.
+            if (in_array('templates', $tests, true) && $this->checkEngine !== null && $parsed['open'] !== [] && !$shouldStop($ip)) {
                 $run = ($this->checkEngine)($e['intensity'] === 'normal' ? 'normal' : 'gentle')->run($ip, $parsed['open'], fn (): bool => $shouldStop($ip) || !$allowed($ip, $names));
                 $checks['templates'] = $run['matches'];
-                $checks['templates_complete'] = !$run['stopped'];
+                $checks['templates_complete'] = $run['complete'];
                 $checks['templates_requests'] = $run['requests'];
             }
             $engagements->addResult($eid, 'external', null, 'scan:' . $jobId, $ip, array_values(array_unique($names)), $parsed['open'], $checks, $complete);

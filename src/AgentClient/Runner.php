@@ -520,7 +520,7 @@ final class Runner
             if ($this->checkEngine !== null && in_array('templates', $tests, true) && $h['ports'] !== [] && !$shouldStop()) {
                 $run = ($this->checkEngine)(($job['timing'] ?? 'gentle') === 'normal' ? 'normal' : 'gentle')->run((string) $ip, $h['ports'], $shouldStop);
                 $h['templates'] = $run['matches'];
-                $h['templates_complete'] = !$run['stopped'];
+                $h['templates_complete'] = $run['complete'];
             }
             $hosts[] = $h;
         }
