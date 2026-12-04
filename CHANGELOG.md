@@ -2,6 +2,23 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.75.0 (2026-12-04): Admin-side Microsoft sign-in
+
+- **Require Microsoft sign-in.** Under Integrations → Sign in with Microsoft, admins can make everyone sign in with
+  their Microsoft 365 account. Sentinel passwords then stop working, so disabling someone in Microsoft 365 locks them
+  out of Sentinel too.
+- **Emergency accounts.** One or two active Admins who see every client can be marked as emergency accounts. They keep
+  password sign-in (with Sentinel's code) in case Microsoft is unavailable. The switch only goes on with at least one,
+  and the last one can't be removed while it's on.
+- **Admins link accounts from the directory.** On a user's page, search your Microsoft 365 directory and link their
+  account (with your password). The user is told. Guests and disabled accounts can't be linked.
+- **Disabled accounts are blocked within 15 minutes.** Every 15 minutes Sentinel asks Microsoft whether linked accounts
+  are still enabled. A disabled or deleted account is signed out, and its sign-in and API tokens are refused until it
+  is enabled again, which unblocks it automatically. Admins are notified. If Microsoft can't be asked, nobody is
+  blocked, and admins are told after three failed checks.
+- **One extra permission.** This needs Microsoft Graph's read-only *User.Read.All* for Sentinel's app. Servers set up
+  before 1.75 click **Connect to Microsoft 365** once more to grant it.
+
 ### 1.74.1 (2026-12-01): Risk score: ceilings add up to 100, fewer double counts, vague versions
 
 - **The ceilings add up to 100.** In 1.74.0 the four parts could add up to 145, so moderate problems in every area still

@@ -82,7 +82,7 @@ final class TokenService
             return $this->fail($ip, 401, 'Missing or malformed bearer token.');
         }
         $stmt = $this->db->prepare(
-            "SELECT t.*, u.username AS creator_username, u.role_id AS creator_role_id, r.role_key AS creator_role_key, u.is_active AS creator_active, u.all_clients AS creator_all_clients
+            "SELECT t.*, u.username AS creator_username, u.role_id AS creator_role_id, r.role_key AS creator_role_key, u.is_active AS creator_active, u.all_clients AS creator_all_clients, u.sso_blocked_at AS creator_blocked
              FROM api_tokens t JOIN users u ON u.id = t.created_by LEFT JOIN roles r ON r.id = u.role_id WHERE t.token_prefix = :p"
         );
         $stmt->execute(['p' => $m[2]]);
@@ -98,7 +98,8 @@ final class TokenService
         // The creator must still be active and still allowed to manage the API (1.40: a permission, was the admin role).
         $creatorPerms = $t['creator_role_id'] === null ? []
             : (new \Sentinel\Auth\RoleRepository($this->db))->permissionsOf(['id' => (int) $t['creator_role_id'], 'role_key' => $t['creator_role_key']]);
-        if ((int) $t['creator_active'] !== 1 || !in_array('api.manage', $creatorPerms, true)) {
+        // 1.75: also while the creator's Microsoft 365 account is disabled (blocked by the directory check).
+        if ((int) $t['creator_active'] !== 1 || $t['creator_blocked'] !== null || !in_array('api.manage', $creatorPerms, true)) {
             return $this->fail($ip, 401, 'The person who created this token is no longer active or may no longer manage the API.');
         }
         // A token never does more than its creator may do now (1.40.1): its triage and scan rights lapse when the

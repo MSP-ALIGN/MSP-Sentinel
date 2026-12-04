@@ -151,6 +151,40 @@ secrets. Password sign-in keeps working throughout.
 - Changing the tenant clears every link.
 - Every sign-in, link and failure is in the audit log.
 
+### Require Microsoft sign-in (admin-side, 1.75)
+
+With this on, everyone signs in with their linked Microsoft 365 account and Sentinel passwords stop working, so
+disabling someone in Microsoft 365 also locks them out of Sentinel.
+
+1. **Grant read-users.** Servers set up before 1.75: under **Integrations → Sign in with Microsoft**, click **Connect
+   to Microsoft 365** once more. It adds the read-only permission *User.Read.All* to Sentinel's app (Microsoft Graph,
+   application permission), used only to find accounts and check whether they are enabled.
+2. **Link each user.** On the user's page (**Users** → edit), under **Microsoft account**, search your directory, pick
+   the account and confirm with your own password. The user is notified. Guests and disabled accounts can't be picked,
+   and one Microsoft account can only be linked to one user.
+3. **Mark one or two emergency accounts.** Edit an active Admin who sees every client and tick **Emergency account**.
+   Emergency accounts keep password sign-in (with Sentinel's code) in case Microsoft is down or misconfigured. Keep
+   their passwords somewhere safe, such as a password vault.
+4. **Turn it on.** Under **Integrations → Sign in with Microsoft → Require Microsoft sign-in**, enter your password
+   and click **Require Microsoft sign-in**. Sentinel refuses unless sign-in with Microsoft is on, at least one emergency
+   account would work, and you can sign in afterwards yourself (linked, or an emergency account). Everyone else is
+   signed out, so password sessions don't carry on. The page lists users who aren't linked yet: they can't sign in until
+   you link them.
+
+While it is on, the last working emergency account can't be unmarked and Sign in with Microsoft can't be turned off.
+Switching to another Microsoft tenant clears every link and turns the requirement off, so nobody is locked out.
+
+**Disabled Microsoft 365 accounts** (whether or not sign-in is required): every 15 minutes Sentinel asks Microsoft
+whether each linked account is still enabled. A disabled or deleted account is signed out, and its sign-in and API
+tokens are refused until Microsoft shows it enabled again, which unblocks it automatically (a successful Microsoft
+sign-in also unblocks at once). Admins are notified, and the user's page and the Integrations page show who is
+blocked. If Microsoft can't be asked (an outage, the permission missing, an expired secret), nobody is blocked or
+unblocked, and admins are told after three failed checks in a row. When you offboard someone, deactivating them in
+Sentinel still takes effect at once.
+
+Sentinel still asks for your own Sentinel password to confirm powerful actions (changing roles, linking accounts,
+settings), even when you sign in with Microsoft.
+
 ## Add a user
 
 1. An admin goes to **Administration → Users** and clicks **Add user**.

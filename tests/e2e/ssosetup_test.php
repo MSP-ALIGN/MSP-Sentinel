@@ -80,7 +80,7 @@ return [
         Assert::contains('data-sso-poll', $page);
         $req = (array) json_decode((string) file_get_contents(dirname($ctx->configPath) . '/entra/device-request.json'), true);
         Assert::same('14d82eec-204b-4c2f-b7e8-296a70dab67e', $req['client_id'] ?? '', 'Microsoft Graph command-line tools client');
-        foreach (['Application.ReadWrite.All', 'DelegatedPermissionGrant.ReadWrite.All', 'User.Read'] as $scope) {
+        foreach (['Application.ReadWrite.All', 'DelegatedPermissionGrant.ReadWrite.All', 'AppRoleAssignment.ReadWrite.All', 'User.Read'] as $scope) {
             Assert::contains($scope, (string) ($req['scope'] ?? ''));
         }
         $stored = App::settings()->fresh('sso_connect');
@@ -118,7 +118,11 @@ return [
         Assert::same(['https://sentinel.example/login/sso/callback'], $post['web']['redirectUris'] ?? []);
         Assert::same(['msp-sentinel-sso:sentinel.example'], $post['tags'] ?? []);
         Assert::same('auth_time', $post['optionalClaims']['idToken'][0]['name'] ?? '');
-        Assert::same(3, count($post['requiredResourceAccess'][0]['resourceAccess'] ?? []), 'openid, profile, email only');
+        // openid, profile, email (delegated) and, since 1.75, User.Read.All (application, read-only): nothing more.
+        Assert::same([['37f7f235-527c-4136-accd-4a02d197296e', 'Scope'], ['14dad69e-099b-42c9-810b-d002981feec1', 'Scope'], ['64a6cdd6-aab1-4aaf-94b8-3cc8405e90d0', 'Scope'], [\Sentinel\Auth\EntraAppSetup::USER_READ_ALL, 'Role']],
+            array_map(static fn (array $a): array => [$a['id'], $a['type']], $post['requiredResourceAccess'][0]['resourceAccess'] ?? []));
+        $role = array_values(array_filter($log, static fn (array $l): bool => $l['method'] === 'POST' && str_ends_with($l['path'], '/appRoleAssignments')))[0]['body'] ?? [];
+        Assert::same([\Sentinel\Auth\EntraAppSetup::USER_READ_ALL, '99999999-9999-4999-8999-999999999999'], [$role['appRoleId'] ?? '', $role['resourceId'] ?? ''], 'read users granted to the app (1.75)');
         $grant = array_values(array_filter($log, static fn (array $l): bool => $l['method'] === 'POST' && $l['path'] === '/graph/v1.0/oauth2PermissionGrants'))[0]['body'] ?? [];
         Assert::same(['AllPrincipals', 'openid profile email', '99999999-9999-4999-8999-999999999999'], [$grant['consentType'] ?? '', $grant['scope'] ?? '', $grant['resourceId'] ?? '']);
         $pw = array_values(array_filter($log, static fn (array $l): bool => str_ends_with($l['path'], '/addPassword')))[0]['body'] ?? [];
@@ -152,7 +156,7 @@ return [
         Assert::same('done', $check($admin)['status'] ?? '');
         $access = ((array) json_decode((string) file_get_contents($dir . '/graph.json'), true))['apps'][$id]['requiredResourceAccess'];
         Assert::same(2, count($access), 'the other API is kept');
-        Assert::same(4, count($access[0]['resourceAccess']), 'the hand-added Graph permission is kept');
+        Assert::same(5, count($access[0]['resourceAccess']), 'the hand-added Graph permission is kept (3 sign-in, read users, the hand-added one)');
         // Another tab polling after the connection ended gets a quiet answer: nothing audited.
         $before = (int) $ctx->db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'settings.sso_connect_failed'")->fetchColumn();
         $check($admin);
@@ -207,7 +211,7 @@ return [
         Assert::contains('Application Administrator', $r['message']);
         // A slow_down answer waits longer; a new app's service principal that isn't replicated yet is retried; consent
         // that can't be granted is reported but doesn't stop the setup.
-        $mock($ctx, ['slow_down' => true], ['tenant' => CONNECT_OTHER, 'sp_fail' => 2, 'consent_fail' => true]);
+        $mock($ctx, ['slow_down' => true], ['tenant' => CONNECT_OTHER, 'sp_fail' => 2, 'consent_fail' => true, 'role_fail' => true]);
         $admin = $start($ctx);
         Assert::same('pending', $check($admin)['status'] ?? '', 'slow_down');
         Assert::same('pending', $check($admin)['status'] ?? '', 'waits the longer interval before asking again');
@@ -217,6 +221,7 @@ return [
         $r = $check($admin);
         Assert::same('done', $r['status'] ?? '', json_encode($r));
         Assert::contains('Grant admin consent', $r['message']);
+        Assert::contains('User.Read.All', $r['message'], 'read users not granted: reported, setup still done (1.75)');
         // Only the admin who started can finish.
         $mock($ctx, [], ['tenant' => CONNECT_OTHER]);
         $start($ctx);

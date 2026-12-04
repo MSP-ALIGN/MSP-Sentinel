@@ -159,6 +159,32 @@ final class App
         return new \Sentinel\Auth\EntraSso($tenant, $client, $secret, $authority, self::webhookTestMode());
     }
 
+    /**
+     * The Microsoft 365 directory reader for admin-side Microsoft sign-in (1.75), or null while the app isn't set up
+     * (tenant, client ID and secret). It doesn't need the sign-in button to be on. The test suite uses the mocks.
+     */
+    public static function entraDirectory(): ?\Sentinel\Auth\EntraDirectory
+    {
+        $s = self::settings();
+        $tenant = $s->get('sso_entra_tenant');
+        $client = $s->get('sso_entra_client');
+        $secret = $s->getSecret('sso_entra_secret');
+        if (!\Sentinel\Auth\EntraSso::validGuid($tenant) || !\Sentinel\Auth\EntraSso::validGuid($client) || $secret === '') {
+            return null;
+        }
+        if (self::webhookTestMode()) {
+            return new \Sentinel\Auth\EntraDirectory($tenant, $client, $secret, (string) self::config()->get('testing.entra_authority', \Sentinel\Auth\EntraSso::DEFAULT_AUTHORITY),
+                (string) self::config()->get('testing.graph_base', \Sentinel\Auth\EntraDirectory::GRAPH), true);
+        }
+        return new \Sentinel\Auth\EntraDirectory($tenant, $client, $secret);
+    }
+
+    /** The 15-minute check of linked Microsoft 365 accounts (1.75). */
+    public static function ssoAccountWatch(): \Sentinel\Auth\SsoAccountWatch
+    {
+        return new \Sentinel\Auth\SsoAccountWatch(self::db(), self::settings(), self::entraDirectory(), self::audit(), self::alerts());
+    }
+
     /** "Connect to Microsoft 365" (1.63); the test suite points it at its mocks. */
     public static function entraAppSetup(): \Sentinel\Auth\EntraAppSetup
     {
@@ -383,6 +409,7 @@ final class App
                     self::alerts()->backupProblem($problem);
                 }
                 self::alerts()->ssoSecretExpiring(self::settings()); // 1.46: the app's client secret runs out
+                self::ssoAccountWatch()->runIfDue(); // 1.75: block users whose Microsoft 365 account is disabled (every 15 minutes)
             });
     }
 

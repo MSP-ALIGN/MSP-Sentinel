@@ -78,7 +78,16 @@ $invalid = static fn (string $f): string => !empty($errors[$f]) ? ' is-invalid' 
             <?php if (!empty($errors['password_login'])): ?><div class="text-danger small" role="alert"><?= e($errors['password_login']) ?></div><?php endif; ?>
         </div>
         <div class="form-text mb-3"><?= e(__('Off: this user can only use "Sign in with Microsoft". One active Admin who sees every client always keeps it.')) ?>
-            <?= e(($target['sso_subject'] ?? null) !== null ? __('Linked to a Microsoft account.') : __('Not linked to a Microsoft account yet (the user links it under My profile).')) ?></div>
+            <?= e(($target['sso_subject'] ?? null) !== null ? __('Linked to a Microsoft account.') : __('Not linked to a Microsoft account yet (link it below, or the user links it under My profile).')) ?>
+            <?php if (\Sentinel\Auth\SsoPolicy::required(\Sentinel\Core\App::settings())): ?><?= e(__('Microsoft sign-in is required, so passwords only work on emergency accounts.')) ?><?php endif; ?></div>
+        <?php // 1.75: emergency account: keeps password sign-in while Microsoft sign-in is required. ?>
+        <div class="form-check mb-1">
+            <input type="hidden" name="break_glass_field" value="1">
+            <input type="checkbox" class="form-check-input" id="break_glass" name="break_glass" value="1" <?= (int) ($values['break_glass'] ?? 0) === 1 ? 'checked' : '' ?> <?= $isSelf || $outranks ? 'disabled' : '' ?>>
+            <label class="form-check-label" for="break_glass"><?= e(__('Emergency account')) ?></label>
+            <?php if (!empty($errors['break_glass'])): ?><div class="text-danger small" role="alert"><?= e($errors['break_glass']) ?></div><?php endif; ?>
+        </div>
+        <div class="form-text mb-3"><?= e(__('Keeps password sign-in (with Sentinel\'s code) when Microsoft sign-in is required, in case Microsoft is unavailable. Only for an active Admin who sees every client; at most two. Keep its password in a safe place.')) ?></div>
         <div class="form-check mb-3">
             <input type="checkbox" class="form-check-input" id="is_active" name="is_active" value="1" <?= (int) $values['is_active'] === 1 ? 'checked' : '' ?> <?= $isSelf ? 'disabled' : '' ?>>
             <label class="form-check-label" for="is_active"><?= e(__('Account is active')) ?></label>
@@ -118,6 +127,43 @@ $invalid = static fn (string $f): string => !empty($errors[$f]) ? ' is-invalid' 
 
 <?php if ($isEdit && !$isSelf && !$outranks): ?>
 <div class="col-lg-5">
+    <?php if (($target['sso_blocked_at'] ?? null) !== null): ?>
+    <div class="alert alert-warning small" role="status" data-testid="sso-blocked">
+        <?= e(__('Blocked since {at}: the linked Microsoft 365 account is {why}. Sign-in and API tokens are refused until Microsoft shows it enabled again (checked every 15 minutes).', ['at' => when((string) $target['sso_blocked_at']), 'why' => ($target['sso_blocked_reason'] ?? '') === 'deleted' ? __('deleted') : __('disabled')])) ?>
+    </div>
+    <?php endif; ?>
+    <?php $dir = $directory ?? ['available' => false, 'query' => '', 'results' => [], 'error' => '']; ?>
+    <?php if (($target['sso_subject'] ?? null) === null && $dir['available']): // 1.75: link from the Microsoft 365 directory ?>
+    <div class="card mb-3" id="microsoft">
+        <div class="card-header"><h2 class="card-title h6 mb-0"><?= e(__('Microsoft account')) ?></h2></div>
+        <div class="card-body small">
+            <p><?= e(__('Not linked. Find this person in your Microsoft 365 directory and link their account: they can then use "Sign in with Microsoft", and Sentinel blocks them if the account is disabled.')) ?></p>
+            <form method="get" action="<?= e(url('/users/' . (int) $target['id'])) ?>" class="d-flex gap-2 mb-2" role="search">
+                <label class="visually-hidden" for="dir-q"><?= e(__('Search the directory')) ?></label>
+                <input class="form-control form-control-sm" id="dir-q" name="dir" value="<?= e($dir['query']) ?>" placeholder="<?= e(__('Name or email')) ?>" minlength="2" maxlength="60">
+                <button class="btn btn-outline-primary btn-sm" type="submit"><?= e(__('Search')) ?></button>
+            </form>
+            <?php if ($dir['error'] !== ''): ?><div class="text-danger" role="alert"><?= e($dir['error']) ?></div><?php endif; ?>
+            <?php if ($dir['query'] !== '' && $dir['error'] === '' && $dir['results'] === []): ?><p class="text-body-secondary mb-0"><?= e(__('No matching accounts.')) ?></p><?php endif; ?>
+            <?php if ($dir['results'] !== []): ?>
+            <form method="post" action="<?= e(url('/users/' . (int) $target['id'] . '/sso-directory-link')) ?>" data-testid="dir-results">
+                <?= Csrf::field() ?>
+                <fieldset class="mb-2"><legend class="visually-hidden"><?= e(__('Accounts found')) ?></legend>
+                <?php foreach ($dir['results'] as $i => $r): ?>
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="oid" id="dir-<?= (int) $i ?>" value="<?= e($r['id']) ?>" <?= $r['enabled'] ? '' : 'disabled' ?> <?= $i === 0 && $r['enabled'] ? 'checked' : '' ?>>
+                    <label class="form-check-label" for="dir-<?= (int) $i ?>"><?= e($r['name']) ?> <span class="text-body-secondary"><?= e($r['upn']) ?></span><?php if (!$r['enabled']): ?> <span class="badge text-bg-secondary"><?= e(__('Disabled')) ?></span><?php endif; ?></label>
+                </div>
+                <?php endforeach; ?>
+                </fieldset>
+                <label class="form-label" for="dir-mine"><?= e(__('Your own password (to confirm)')) ?></label>
+                <input class="form-control form-control-sm mb-2" type="password" id="dir-mine" name="my_password" required autocomplete="current-password">
+                <button class="btn btn-primary btn-sm" type="submit"><?= e(__('Link this account')) ?></button>
+            </form>
+            <?php endif; ?>
+        </div>
+    </div>
+    <?php endif; ?>
     <?php if (($target['sso_subject'] ?? null) !== null): ?>
     <div class="card mb-3">
         <div class="card-header"><h2 class="card-title h6 mb-0"><?= e(__('Microsoft account')) ?></h2></div>
