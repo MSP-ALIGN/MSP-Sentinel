@@ -161,10 +161,11 @@ disabling someone in Microsoft 365 also locks them out of Sentinel.
    application permission), used only to find accounts and check whether they are enabled.
 2. **Link each user.** On the user's page (**Users** → edit), under **Microsoft account**, search your directory, pick
    the account and confirm with your own password. The user is notified. Guests and disabled accounts can't be picked,
-   and one Microsoft account can only be linked to one user.
+   and one Microsoft account can only be linked to one user. Your own account is linked under **My profile** (Microsoft
+   proves it is yours), and emergency accounts aren't linked from the directory.
 3. **Mark one or two emergency accounts.** Edit an active Admin who sees every client and tick **Emergency account**.
-   Emergency accounts keep password sign-in (with Sentinel's code) in case Microsoft is down or misconfigured. Keep
-   their passwords somewhere safe, such as a password vault.
+   Emergency accounts keep password sign-in (with Sentinel's code) in case Microsoft is down or misconfigured, and are
+   never blocked by the Microsoft 365 check. Keep their passwords somewhere safe, such as a password vault.
 4. **Turn it on.** Under **Integrations → Sign in with Microsoft → Require Microsoft sign-in**, enter your password
    and click **Require Microsoft sign-in**. Sentinel refuses unless sign-in with Microsoft is on, at least one emergency
    account would work, and you can sign in afterwards yourself (linked, or an emergency account). Everyone else is
@@ -177,9 +178,11 @@ Switching to another Microsoft tenant clears every link and turns the requiremen
 **Disabled Microsoft 365 accounts** (whether or not sign-in is required): every 15 minutes Sentinel asks Microsoft
 whether each linked account is still enabled. A disabled or deleted account is signed out, and its sign-in and API
 tokens are refused until Microsoft shows it enabled again, which unblocks it automatically (a successful Microsoft
-sign-in also unblocks at once). Admins are notified, and the user's page and the Integrations page show who is
-blocked. If Microsoft can't be asked (an outage, the permission missing, an expired secret), nobody is blocked or
-unblocked, and admins are told after three failed checks in a row. When you offboard someone, deactivating them in
+sign-in also unblocks at once, and so does unlinking the account). An account only counts as deleted when Microsoft
+confirms it on its own, so a glitch in Microsoft's answer can't block anyone. Admins are notified, and the user's page
+and the Integrations page show who is blocked. If Microsoft can't be asked (an outage, the permission missing, an expired secret), nobody is blocked or
+unblocked, and admins are told after three failed checks in a row (while sign-in is required; otherwise a missing
+permission is only shown on the Integrations page). When you offboard someone, deactivating them in
 Sentinel still takes effect at once.
 
 Sentinel still asks for your own Sentinel password to confirm powerful actions (changing roles, linking accounts,

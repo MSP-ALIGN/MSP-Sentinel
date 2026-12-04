@@ -70,6 +70,10 @@ if ($method === 'GET' && ($p0 === '/users' || str_starts_with($p0, '/users/'))) 
         $out(200, ['value' => array_values(array_filter($people, static fn (array $u): bool => $needle !== ''
             && (str_starts_with(strtolower((string) ($u['displayName'] ?? '')), $needle) || str_starts_with(strtolower((string) ($u['userPrincipalName'] ?? '')), $needle))))]);
     }
+    // "filter_empty": true answers the batch lookup with no users (a Graph glitch), while single lookups still work.
+    if (!empty($sc['filter_empty']) && str_starts_with((string) ($q['$filter'] ?? ''), 'id in (')) {
+        $out(200, ['value' => []]);
+    }
     if (preg_match("/^id in \\((.*)\\)$/", (string) ($q['$filter'] ?? ''), $m) === 1) {
         preg_match_all("/'([0-9a-f-]+)'/", $m[1], $ids);
         $out(200, ['value' => array_values(array_map(static fn (array $u): array => ['id' => $u['id'], 'accountEnabled' => $u['accountEnabled'] ?? true],

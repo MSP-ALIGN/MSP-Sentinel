@@ -221,7 +221,14 @@ final class UserController extends Controller
                 $db->prepare('UPDATE users SET password_login = :p WHERE id = :id')->execute(['p' => $values['password_login'], 'id' => $id]);
             }
             if ($breakGlassChanged) {
-                $db->prepare('UPDATE users SET break_glass = :b WHERE id = :id')->execute(['b' => $values['break_glass'], 'id' => $id]);
+                // At most two, checked again under the lock taken above (two admins marking at once).
+                if ($values['break_glass'] === 1 && \Sentinel\Auth\SsoPolicy::breakGlassCount($db, $id) >= \Sentinel\Auth\SsoPolicy::MAX_BREAK_GLASS) {
+                    $db->rollBack();
+                    return $renderErrors(['break_glass' => __('There are already {n} emergency accounts. Unmark one first.', ['n' => \Sentinel\Auth\SsoPolicy::MAX_BREAK_GLASS])]);
+                }
+                // An emergency account is never blocked (it is the way in when Microsoft misbehaves): clear any block.
+                $db->prepare("UPDATE users SET break_glass = :b, sso_blocked_at = IF(:b2 = 1, NULL, sso_blocked_at), sso_blocked_reason = IF(:b3 = 1, '', sso_blocked_reason) WHERE id = :id")
+                    ->execute(['b' => $values['break_glass'], 'b2' => $values['break_glass'], 'b3' => $values['break_glass'], 'id' => $id]);
             }
             if ($clientsChanged) {
                 App::users()->setClients($id, $values['client_ids']);
@@ -271,8 +278,13 @@ final class UserController extends Controller
         if ($id !== (int) $this->user()['id'] && !$this->mayManage($target)) {
             throw new HttpException(403, __('This user\'s role has permissions you don\'t hold, so you can\'t change their account.'));
         }
+        // Your own link can't go while it is your only way in (1.75 review: Microsoft sign-in required, not an emergency account).
+        if ($id === (int) $this->user()['id'] && !\Sentinel\Auth\SsoPolicy::passwordAllowed($target, App::settings())) {
+            Session::flash('warning', __('Microsoft sign-in is required, so your own Microsoft link must stay. Ask another admin.'));
+            return Response::redirect('/users/' . $id);
+        }
         // Unlinking an SSO-only user turns password sign-in back on, so they aren't locked out (1.43.2).
-        App::db()->prepare("UPDATE users SET sso_subject = NULL, sso_name = '', password_login = 1, session_version = session_version + 1, updated_at = UTC_TIMESTAMP() WHERE id = :id")->execute(['id' => $id]);
+        App::db()->prepare("UPDATE users SET sso_subject = NULL, sso_name = '', sso_blocked_at = NULL, sso_blocked_reason = '', password_login = 1, session_version = session_version + 1, updated_at = UTC_TIMESTAMP() WHERE id = :id")->execute(['id' => $id]);
         $this->audit($request, 'user.sso_unlinked', 'user', $id, ['password_login_restored' => (int) ($target['password_login'] ?? 1) === 0]);
         if ($id === (int) $this->user()['id']) {
             App::auth()->refreshSessionVersion();
@@ -293,8 +305,18 @@ final class UserController extends Controller
         $target = $this->findOr404($params);
         $id = (int) $target['id'];
         $back = Response::redirect('/users/' . $id . '#microsoft');
-        if ($id !== (int) $this->user()['id'] && !$this->mayManage($target)) {
+        // Your own account is linked under My profile, where Microsoft proves it is yours (1.75 review: no shortcut here).
+        if ($id === (int) $this->user()['id']) {
+            Session::flash('warning', __('Link your own Microsoft account under My profile.'));
+            return $back;
+        }
+        if (!$this->mayManage($target)) {
             throw new HttpException(403, __('This user\'s role has permissions you don\'t hold, so you can\'t change their account.'));
+        }
+        // Emergency accounts sign in with their password; a directory link would let whoever owns that account in.
+        if ((int) ($target['break_glass'] ?? 0) === 1) {
+            Session::flash('warning', __('Emergency accounts sign in with their password and aren\'t linked from the directory.'));
+            return $back;
         }
         if (($target['sso_subject'] ?? null) !== null) {
             Session::flash('warning', __('A Microsoft account is already linked. Unlink it first.'));
@@ -357,7 +379,9 @@ final class UserController extends Controller
      */
     private function directorySearch(Request $request, array $target): array
     {
-        $dir = ($target['sso_subject'] ?? null) === null ? App::entraDirectory() : null;
+        // Only where a link could be made: not yourself, not an emergency account, not someone who outranks you.
+        $may = ($target['sso_subject'] ?? null) === null && (int) $target['id'] !== (int) $this->user()['id'] && (int) ($target['break_glass'] ?? 0) !== 1 && $this->mayManage($target);
+        $dir = $may ? App::entraDirectory() : null;
         $q = mb_substr(trim($request->query('dir')), 0, 60);
         $out = ['available' => $dir !== null, 'query' => $q, 'results' => [], 'error' => ''];
         if ($dir !== null && mb_strlen($q) >= 2) {
@@ -393,7 +417,7 @@ final class UserController extends Controller
         }
         App::users()->setPassword($id, Passwords::hash($password), true);
         // An admin reset means the account may be compromised: a Microsoft link goes too (1.43.2); the user links again.
-        App::db()->prepare("UPDATE users SET sso_subject = NULL, sso_name = '' WHERE id = :id")->execute(['id' => $id]);
+        App::db()->prepare("UPDATE users SET sso_subject = NULL, sso_name = '', sso_blocked_at = NULL, sso_blocked_reason = '' WHERE id = :id")->execute(['id' => $id]);
         $this->audit($request, 'user.password_reset', 'user', $id);
         Session::flash('success', __('Temporary password set for {name}. They must change it at next sign-in.', ['name' => $target['username']]));
         return Response::redirect('/users/' . $id);

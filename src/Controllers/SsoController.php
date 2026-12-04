@@ -72,7 +72,7 @@ final class SsoController extends Controller
             Session::flash('warning', __('Password sign-in is turned off for your account, so your Microsoft link must stay. Ask an admin.'));
             return Response::redirect('/profile#security');
         }
-        App::db()->prepare("UPDATE users SET sso_subject = NULL, sso_name = '', updated_at = UTC_TIMESTAMP() WHERE id = :id")->execute(['id' => (int) $me['id']]);
+        App::db()->prepare("UPDATE users SET sso_subject = NULL, sso_name = '', sso_blocked_at = NULL, sso_blocked_reason = '', updated_at = UTC_TIMESTAMP() WHERE id = :id")->execute(['id' => (int) $me['id']]);
         $this->audit($request, 'user.sso_unlinked', 'user', (int) $me['id']);
         Session::flash('success', __('Your Microsoft account is no longer linked.'));
         return Response::redirect('/profile#security');

@@ -77,6 +77,18 @@ $msSignIn = static function (HttpClient $c): \Sentinel\Tests\HttpResult {
     parse_str((string) parse_url(trim($m[1] ?? ''), PHP_URL_QUERY), $q);
     return $c->get('/login/sso/callback?' . http_build_query(['code' => $q['code'] ?? '', 'state' => $q['state'] ?? '']));
 };
+/** A user links their own Microsoft account under My profile (Microsoft proves it), as the mock's claims say. */
+$selfLink = static function (HttpClient $u, string $password): void {
+    $start = $u->post('/profile/sso-link', ['_csrf' => $u->get('/profile')->csrf(), 'my_password' => $password]);
+    $ch = curl_init((string) $start->location());
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_FOLLOWLOCATION => false]);
+    $raw = (string) curl_exec($ch);
+    curl_close($ch);
+    preg_match('/^Location: (.+)$/mi', $raw, $m);
+    $q = [];
+    parse_str((string) parse_url(trim($m[1] ?? ''), PHP_URL_QUERY), $q);
+    $u->get('/login/sso/callback?' . http_build_query(['code' => $q['code'] ?? '', 'state' => $q['state'] ?? '']));
+};
 /** An admin links a user to a directory account (with their own password). */
 $link = static function (HttpClient $admin, int $uid, string $oid, string $password = 'Admin-Pass-0001!'): void {
     $admin->submit('/users/' . $uid, '/users/' . $uid . '/sso-directory-link', ['oid' => $oid, 'my_password' => $password]);
@@ -125,7 +137,7 @@ return [
         Assert::contains('Connect to Microsoft 365', $admin->get('/users/' . $ids['dirtwo'] . '?dir=Da')->body);
     },
 
-    'sso admin (1.75): Require Microsoft sign-in stops passwords except on emergency accounts, with safety checks' => function (TestContext $ctx) use ($setup, $directory, $link, $saveUser, $col): void {
+    'sso admin (1.75): Require Microsoft sign-in stops passwords except on emergency accounts, with safety checks' => function (TestContext $ctx) use ($setup, $directory, $link, $selfLink, $saveUser, $col): void {
         $ids = $setup($ctx);
         $directory($ctx);
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
@@ -142,7 +154,15 @@ return [
         // The admin turning it on must be able to sign in afterwards (linked, or an emergency account).
         $turn($admin, true);
         Assert::same('0', App::settings()->fresh('sso_required'), 'the admin isn\'t linked yet');
+        // Not from the directory for yourself (1.75 review): under My profile, where Microsoft proves it.
         $link($admin, $ids['admin'], OID_ADMIN);
+        Assert::same(null, $col($ctx, 'admin', 'sso_subject'), 'no directory shortcut for your own account');
+        $directory($ctx, [], ['oid' => OID_ADMIN, 'amr' => ['pwd', 'mfa']]);
+        $selfLink($admin, 'Admin-Pass-0001!');
+        Assert::same(ADM_TENANT . ':' . OID_ADMIN, $col($ctx, 'admin', 'sso_subject'));
+        // Emergency accounts aren't linked from the directory.
+        $link($admin, $ids['dirbg'], OID_BG);
+        Assert::same(null, $col($ctx, 'dirbg', 'sso_subject'), 'no directory link on an emergency account');
         $techSession = $ctx->login('dirtech', 'Dirtech-Pass-0001!');
         $turn($admin, true);
         Assert::same('1', App::settings()->fresh('sso_required'));
@@ -170,6 +190,8 @@ return [
         Assert::same(200, $ctx->login('dirtech', 'Dirtech-Pass-0001!')->get('/')->status, 'password sign-in again');
         $saveUser($ctx, $admin, $ids['dirbg'], false);
         Assert::same('0', (string) $col($ctx, 'dirbg', 'break_glass'), 'unmarked once no longer required');
+        $ctx->db->exec("UPDATE users SET sso_subject = NULL, sso_name = '' WHERE username IN ('dirtech', 'admin')");
+        App::settings()->set('sso_entra_enabled', '0');
     },
 
     'sso admin (1.75): the 15-minute check blocks disabled and deleted Microsoft 365 accounts, and unblocks them' => function (TestContext $ctx) use ($setup, $directory, $link, $msSignIn, $col): void {
@@ -225,8 +247,25 @@ return [
         App::ssoAccountWatch()->run();
         Assert::same(0, (int) $ctx->db->query("SELECT COUNT(*) FROM users WHERE sso_blocked_at IS NOT NULL")->fetchColumn(), 'nobody blocked');
         Assert::contains('none of the 3 linked accounts', App::settings()->fresh('sso_dir_status'));
+        // A Graph glitch (the batch answer empty) blocks nobody: "deleted" needs Microsoft's own 404 per account.
+        $ctx->db->exec("UPDATE users SET sso_subject = NULL, sso_name = '' WHERE username IN ('dirbg', 'dirtwo')");
+        $directory($ctx, [], [], ['filter_empty' => true]);
+        App::ssoAccountWatch()->run();
+        Assert::same(null, $col($ctx, 'dirtech', 'sso_blocked_at'), 'one linked user, empty batch answer: not blocked');
+        // An emergency account is never blocked, even if its Microsoft account is disabled.
+        $ctx->db->exec("UPDATE users SET break_glass = 1, sso_subject = '" . ADM_TENANT . ':' . OID_BG . "' WHERE username = 'dirbg'");
+        $directory($ctx, [OID_BG => ['accountEnabled' => false]]);
+        App::ssoAccountWatch()->run();
+        Assert::same(null, $col($ctx, 'dirbg', 'sso_blocked_at'), 'emergency accounts stay usable');
+        $ctx->db->exec("UPDATE users SET break_glass = 0 WHERE username = 'dirbg'");
+        // Unlinking a blocked user clears the block (1.75 review): otherwise nothing would ever unblock them.
+        $directory($ctx, [OID_TECH => ['accountEnabled' => false]]);
+        App::ssoAccountWatch()->run();
+        Assert::same('disabled', $col($ctx, 'dirtech', 'sso_blocked_reason'));
+        $admin->submit('/users/' . $ids['dirtech'], '/users/' . $ids['dirtech'] . '/sso-unlink', []);
+        Assert::same([null, null], [$col($ctx, 'dirtech', 'sso_subject'), $col($ctx, 'dirtech', 'sso_blocked_at')], 'unlinked and unblocked');
         // Clean up for later tests.
-        $ctx->db->exec("UPDATE users SET sso_subject = NULL, sso_name = '', sso_blocked_at = NULL, sso_blocked_reason = '' WHERE username IN ('dirtech', 'dirtwo', 'dirbg', 'admin')");
+        $ctx->db->exec("UPDATE users SET sso_subject = NULL, sso_name = '', sso_blocked_at = NULL, sso_blocked_reason = '', break_glass = 0 WHERE username IN ('dirtech', 'dirtwo', 'dirbg', 'admin')");
         App::settings()->set('sso_entra_enabled', '0');
     },
 ];

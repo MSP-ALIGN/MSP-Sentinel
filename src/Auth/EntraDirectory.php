@@ -109,11 +109,17 @@ final class EntraDirectory
             // Only GUIDs (checked above) go into the filter.
             $filter = 'id in (' . implode(',', array_map(static fn (string $id): string => "'" . $id . "'", $chunk)) . ')';
             $data = $this->get('/users?$filter=' . rawurlencode($filter) . '&$select=id,accountEnabled&$top=' . self::CHUNK);
+            $found = 0;
             foreach ((array) ($data['value'] ?? []) as $u) {
                 $id = is_array($u) ? strtolower((string) ($u['id'] ?? '')) : '';
                 if (in_array($id, $chunk, true) && is_bool($u['accountEnabled'] ?? null)) {
                     $out[$id] = $u['accountEnabled'];
+                    $found++;
                 }
+            }
+            // None of three or more accounts: a wrong tenant or a Graph problem, not mass deletion (1.75 review).
+            if ($found === 0 && count($chunk) >= 3) {
+                throw new SsoException(__('Microsoft returned none of the {n} linked accounts asked for; nobody was blocked. Check the tenant and the app\'s permissions.', ['n' => count($chunk)]));
             }
         }
         return $out;
@@ -215,7 +221,7 @@ final class EntraDirectory
             CURLOPT_HTTPHEADER => array_merge(['Accept: application/json'], $headers),
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_CONNECTTIMEOUT => 10,
-            CURLOPT_TIMEOUT => 25,
+            CURLOPT_TIMEOUT => 15, // runs in the worker: a slow Microsoft must not hold it up for long
             CURLOPT_PROTOCOLS => $this->allowHttp ? (CURLPROTO_HTTP | CURLPROTO_HTTPS) : CURLPROTO_HTTPS,
             CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2,
