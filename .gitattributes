@@ -3,3 +3,4 @@
 /.gitattributes export-ignore
 /.gitignore export-ignore
 /bin/build-release.sh export-ignore
+/.github export-ignore
