@@ -18,6 +18,77 @@ Each finding records its **source** (external, internal, authenticated, or pen t
 
 ---
 
+## Road to 2.0.0: the first public release, December 30, 2026
+
+Agreed with the owner on 2026-12-04. 2.0.0 is the first public, supported release. Each feature is designed with the
+owner before it is built, reviewed independently, tested end to end with mocks, and released as its own 1.x step on
+the way. **Feature freeze: Friday, December 19.** After the freeze, only fixes.
+
+### Week 0, December 4–8: release machinery (blocker)
+
+- [ ] **Automated tests on every pull request:** a GitHub Actions workflow runs the full suite (PHP 8.4, MariaDB).
+- [ ] **Release dry run:** tag a 1.x release, build and sign the archive (`bin/build-release.sh`,
+  `bin/release-sign.php`), publish the GitHub Release, build the agent image and make it public. Then update a test
+  server from an older version with **Update now**. Nothing has ever been released this way yet: the update check reads
+  GitHub's releases, and the Docker agent's image only exists once a tag is pushed.
+- [ ] Merge the open pull request (1.75.0, admin-side Microsoft sign-in).
+
+### Week 1, December 7–12: pen-test detection engine (1.76, 1.77)
+
+- [ ] **1.76: Nuclei-compatible check engine.** Sentinel's own engine (no outside program) reads a vetted, safe subset
+  of the public Nuclei template library (MIT-licensed data; license notice kept). It covers HTTP and network
+  templates: requests, matchers (word, regex, status, size), extractors and the common helper functions. It refuses
+  anything that runs code, drives a browser, fuzzes or brute-forces, or is tagged intrusive or DoS (an allow-list,
+  not a block-list). Templates are updated on a schedule like the vulnerability feeds. It runs in engagements only,
+  inside the signed scope, window and kill switch, and results become findings with evidence.
+- [ ] **1.77: deeper web checks.** A curated set of Sentinel's own templates for what breaches MSP clients: admin and
+  management panels, backup and config files, directory listings, debug and status endpoints, and known-vulnerable
+  paths on edge devices (FortiGate, SonicWall, Citrix, Ivanti, Exchange, VMware, remote-access tools).
+
+### Week 2, December 12–19: signed-in scans through the agent (1.78, 1.79)
+
+- [ ] **1.78: signed-in Linux scans (SSH).** The agent signs in read-only with credentials sealed in the browser for
+  that agent (like the Active Directory password). It lists installed packages (dpkg, rpm, apk) and the OS release, and
+  Sentinel matches them exactly against the vulnerability feeds, taking distribution builds into account. Only
+  addresses on a per-site allowlist, signed in the job; never sudo; nothing is changed.
+- [ ] **1.79: signed-in Windows scans (WinRM).** For Windows servers not in NinjaOne: installed programs, missing
+  updates and OS build over WinRM (HTTPS preferred), read-only. **Cut line:** if it isn't solid by December 19, it
+  moves to 2.0.1 in January instead of delaying the release.
+
+### Week 3, December 20–23: hardening
+
+- [ ] Install and upgrade test matrix on real VMs:
+  - fresh Debian 13 and Ubuntu 24.04 installs;
+  - an upgrade from about 1.60 to the current version;
+  - the Windows agent, the Docker agent and the Proxmox LXC;
+  - a full backup-and-restore drill.
+- [ ] An independent security review of the whole application (not only the latest changes), and fixes.
+- [ ] Pilot feedback from production clients: triage false positives.
+
+### Week 4, December 24–30: release candidate and release
+
+- [ ] 2.0.0-rc1 on the owner's production server; fixes only.
+- [ ] Docs: refreshed screenshots, the 2.0.0 release notes (`docs/releases/2.0.0.md`), "What's new", install guide.
+- [ ] **December 30: 2.0.0.** Tag `v2.0.0`, signed archive, GitHub Release, public agent image, announcement.
+
+### In parallel: the owner's decisions (not code)
+
+- [ ] Business model alongside the public AGPL repository: support, hosting, a commercial license, or bundling with
+  MSP Align.
+- [ ] Legal review: the authorization form, responsible-use terms and terms of service, plus insurance for scanning.
+- [ ] Privacy notes: what leaves the server (vulnerability feeds, breach monitoring, the IEEE list, the update check,
+  Microsoft Graph).
+- [ ] Support channel and response times; check that the security contact in `SECURITY.md` reaches someone.
+- [ ] Book an outside penetration test of Sentinel itself (before or soon after release).
+
+### After 2.0.0
+
+The rest of the firewall item (admin pages reachable from the internet or guest networks, the default SNMP community
+test, vendor APIs), wider end-of-life coverage, two-part version matching, and re-confirming powerful actions with
+Microsoft instead of the Sentinel password.
+
+---
+
 ## Phase 1: external exposure (v1.0 to v1.x)
 
 **v1.0** (see `DESIGN.md`):
