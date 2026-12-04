@@ -1,0 +1,65 @@
+# Runs the full end-to-end test suite (php tests/run.php) on every pull request, on pushes to main and develop, and
+# by hand from the Actions tab. The suite only talks to 127.0.0.1: every outside service is a mock it starts itself,
+# and it never scans a real host.
+#
+# - PHP 8.4 (what the installer sets up) with the extensions Sentinel uses, and MariaDB 11 in a container on the
+#   runner's own network, so the suite's database users ('…'@'127.0.0.1') work as on a real server.
+# - The runner's preinstalled MySQL is stopped first (it holds port 3306); the MariaDB client is installed for the
+#   backup tests (mariadb-dump).
+# - Only GITHUB_TOKEN with read access; no secrets. The database password below is a throwaway for this job only.
+# - Third-party actions are pinned to major versions, like the agent image workflow; pin them to commit SHAs if your
+#   policy asks for it.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  suite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      SENTINEL_TEST_DB_ADMIN_DSN: 'mysql:host=127.0.0.1;port=3306'
+      SENTINEL_TEST_DB_ADMIN_USER: root
+      SENTINEL_TEST_DB_ADMIN_PASS: ci-only-throwaway
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: curl, gd, intl, mbstring, openssl, pcntl, pdo_mysql, posix, sockets, sodium, xml, zip
+          ini-values: memory_limit=1G
+          coverage: none
+
+      - name: MariaDB 11
+        run: |
+          sudo systemctl stop mysql || true
+          docker run -d --name mariadb --network host -e MARIADB_ROOT_PASSWORD="$SENTINEL_TEST_DB_ADMIN_PASS" mariadb:11
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq mariadb-client
+          for i in $(seq 1 60); do
+            if mariadb -h 127.0.0.1 -uroot -p"$SENTINEL_TEST_DB_ADMIN_PASS" -e 'SELECT 1' >/dev/null 2>&1; then exit 0; fi
+            sleep 1
+          done
+          docker logs mariadb
+          exit 1
+
+      - name: Test suite
+        run: php tests/run.php
+
+      - name: Server logs of a failed run
+        if: failure()
+        run: |
+          for f in tests/output/run-*/*.log; do echo "== $f"; tail -n 80 "$f"; done
