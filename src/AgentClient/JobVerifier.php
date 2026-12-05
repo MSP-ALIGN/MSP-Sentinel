@@ -117,6 +117,11 @@ final class JobVerifier
             }
             $ranges[] = $r;
         }
+        // The same size limits as when the authorization is recorded (1.79.1): at most 64 ranges and 262,144 addresses,
+        // so even someone holding the signing key can't sign the agent a scan of all private address space.
+        if (InternalRanges::parseLines(implode("\n", $ranges))['errors'] !== []) {
+            return 'authorization is larger than allowed';
+        }
         $targets = array_values(array_filter((array) ($job['targets'] ?? []), 'is_string'));
         if ($ranges === [] || $targets === [] || count($targets) !== count((array) ($job['targets'] ?? [])) || !InternalRanges::allWithin($targets, $ranges)) {
             return 'targets outside the signed authorization';

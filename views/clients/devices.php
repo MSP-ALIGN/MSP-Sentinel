@@ -9,7 +9,9 @@
 use Sentinel\Core\Csrf;
 use Sentinel\Inventory\DeviceRules;
 
-$isAdmin = can('integrations.link'); // link or unlink an inventory source
+$isAdmin = can('integrations.link'); // unlink an inventory source
+// Linking lists every organization in the RMM, so only someone who sees every client may link (1.79.1).
+$mayLink = $isAdmin && \Sentinel\Core\App::auth()->clientIds() === null;
 $isTech = can('scans.run'); // sync now
 $chip = static function (string $sev, string $text): string {
     [$cls, $icon] = match ($sev) { 'fail' => ['danger', 'bi-x-octagon'], 'warn' => ['warning', 'bi-exclamation-triangle'], 'ok' => ['success', 'bi-check-circle'], default => ['secondary', 'bi-info-circle'] };
@@ -29,7 +31,7 @@ $chip = static function (string $sev, string $text): string {
                 <span class="text-body-secondary"><?= e(__('not linked')) ?></span>
                 <?php $otherLinked = array_diff(array_keys($clientLinks ?? []), [$name]) !== []; ?>
                 <?php if ($otherLinked): ?><span class="small text-body-secondary"><?= e(__('(linked to another RMM: one at a time)')) ?></span>
-                <?php elseif ($isAdmin): ?><a class="btn btn-sm btn-outline-primary" href="<?= e(url('/clients/' . (int) $client['id'] . '/inventory/link', ['source' => $name])) ?>"><?= e(__('Link to an organization')) ?></a><?php endif; ?>
+                <?php elseif ($mayLink): ?><a class="btn btn-sm btn-outline-primary" href="<?= e(url('/clients/' . (int) $client['id'] . '/inventory/link', ['source' => $name])) ?>"><?= e(__('Link to an organization')) ?></a><?php endif; ?>
             <?php else: ?>
                 <span><?= e(__('linked to {org}', ['org' => $link['org_name']])) ?></span>
                 <span class="text-body-secondary">· <?= e($link['last_sync_at'] !== null ? __('last sync {t}', ['t' => when($link['last_sync_at'])]) : __('first sync pending')) ?></span>

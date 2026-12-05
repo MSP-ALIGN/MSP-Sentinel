@@ -205,11 +205,15 @@ return [
         Assert::contains('How to fix', $fpage, 'the finding page shows the guidance the report has');
         Assert::contains('Remote Desktop', $fpage);
 
-        // An admin's recheck may run outside the scan window (as an admin's "scan now" can).
+        // An admin's recheck waits for the scan window too, unless they tick "now" (1.79.1: opt-in, as for "scan now").
         $id2 = $fid($ctx, $cid, 'site:203.0.113.190:443:missing_hsts');
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
         $admin->submit('/findings/' . $id2, '/findings/' . $id2 . '/verify', []);
-        Assert::same(1, (int) $ctx->db->query("SELECT outside_window FROM scan_jobs WHERE client_id = {$cid} AND job_type = 'verify' ORDER BY id DESC LIMIT 1")->fetchColumn(), 'admin recheck outside the window');
+        Assert::same(0, (int) $ctx->db->query("SELECT outside_window FROM scan_jobs WHERE client_id = {$cid} AND job_type = 'verify' ORDER BY id DESC LIMIT 1")->fetchColumn(), 'admin recheck waits by default');
+        $ctx->db->exec("DELETE FROM scan_jobs WHERE client_id = {$cid} AND job_type = 'verify' AND status = 'queued'");
+        $ctx->db->exec("UPDATE findings SET verify_requested_at = NULL, verify_job_id = NULL WHERE id = {$id2}");
+        $admin->submit('/findings/' . $id2, '/findings/' . $id2 . '/verify', ['outside_window' => '1']);
+        Assert::same(1, (int) $ctx->db->query("SELECT outside_window FROM scan_jobs WHERE client_id = {$cid} AND job_type = 'verify' ORDER BY id DESC LIMIT 1")->fetchColumn(), 'admin recheck outside the window when asked');
         $ctx->db->exec("DELETE FROM scan_jobs WHERE client_id = {$cid} AND job_type = 'verify' AND status = 'queued'");
         $ctx->db->exec("UPDATE findings SET verify_requested_at = NULL WHERE id = {$id2}");
     },

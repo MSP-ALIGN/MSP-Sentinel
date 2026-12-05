@@ -305,9 +305,12 @@ final class ScanWorker
                 continue;
             }
             $client = $this->clients->find((int) $job['client_id']);
-            if ($client === null || (int) $client['is_archived'] === 1 || (int) $client['scanning_paused'] === 1 || $this->scope->globallyPaused()) {
+            // Demo clients are refused here too (1.79.1), not only where jobs are created: a job queued by any future path
+            // never runs against made-up data.
+            if ($client === null || (int) $client['is_archived'] === 1 || (int) ($client['is_demo'] ?? 0) === 1 || (int) $client['scanning_paused'] === 1 || $this->scope->globallyPaused()) {
                 $this->scans->cancel((int) $job['id']);
-                $this->scans->finish((int) $job['id'], 'cancelled', ['message' => __('Canceled because scanning was paused or the client was archived.')]);
+                $this->scans->finish((int) $job['id'], 'cancelled', ['message' => (int) ($client['is_demo'] ?? 0) === 1
+                    ? __('Canceled: demo clients are never scanned.') : __('Canceled because scanning was paused or the client was archived.')]);
                 VerifyOutcome::recordAborted($this->db, $job, __('scanning was paused or the client was archived.'));
                 continue;
             }

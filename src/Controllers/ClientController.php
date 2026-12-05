@@ -162,7 +162,7 @@ final class ClientController extends Controller
                                  // Choices for linking (unlinked clients only); the exact-name match first.
                                  // Only for someone who may link this client: nobody else needs the list.
                                  if ((int) ($client['align_client_id'] ?? 0) > 0 || App::align() === null || (int) $client['is_archived'] === 1
-                                     || (int) ($client['is_demo'] ?? 0) === 1 || !App::auth()->can('integrations.link')) {
+                                     || (int) ($client['is_demo'] ?? 0) === 1 || !App::auth()->can('integrations.link') || App::auth()->clientIds() !== null) {
                                      return ['list' => [], 'error' => ''];
                                  }
                                  $s = App::settings();

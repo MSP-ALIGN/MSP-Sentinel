@@ -139,8 +139,11 @@ $eventLabels = [
                 <form method="post" data-confirm="<?= e(__('Recheck this finding now? Sentinel scans just this target again.')) ?>" action="<?= e(url('/findings/' . (int) $finding['id'] . '/verify')) ?>" class="d-inline">
                     <?= Csrf::field() ?>
                     <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i><?= e(__('Verify fix')) ?></button>
+                    <?php if (can('scans.outside_window')): ?>
+                    <div class="form-check form-check-inline ms-2 small"><input class="form-check-input" type="checkbox" name="outside_window" value="1" id="verify-outside"><label class="form-check-label" for="verify-outside"><?= e(__('Now, even outside the scan window')) ?></label></div>
+                    <?php endif; ?>
                 </form>
-                <div class="form-text"><?= e(__('Rechecks only this finding now (also outside the scan window), if it is still in scope. Once every 10 minutes.')) ?></div>
+                <div class="form-text"><?= e(__('Rechecks only this finding, if it is still in scope: in the client\'s scan window unless you tick "now". Once every 10 minutes.')) ?></div>
                 <?php endif; ?>
                 <?php if ($isAdmin && $finding['status'] === 'open'): ?>
                 <details class="mt-2"<?= !empty($errors['due']) ? ' open' : '' ?>>

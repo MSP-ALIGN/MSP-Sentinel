@@ -91,7 +91,8 @@ reads; control statuses stay in MSP Align.
    **clients:read** and **compliance:read** only.
 2. In Sentinel, under **MSP Align**, enter MSP Align's address and the key, tick **Show compliance from MSP Align**,
    save, and click **Test connection**.
-3. On a client's **Compliance** page, link it to its MSP Align client.
+3. On a client's **Compliance** page, link it to its MSP Align client. Only admins who see every client can link
+   (the list spans every client).
 
 Each control in an area Sentinel checks shows **Open problems** (with links), **No problems found** (checked in the
 last 30 days; it supports the control but doesn't prove it) or **Not checked yet**. With ITFlow as MSP Align's PSA,
@@ -105,7 +106,8 @@ Reads each client's computers from NinjaOne every 6 hours. It never changes anyt
    (machine-to-machine)**, scope **Monitoring** only, grant type **Client credentials**. Copy the client ID and secret.
 2. In Sentinel, under **NinjaOne**, enter the instance (the address you sign in at, for example `eu.ninjarmm.com`),
    the client ID and the secret. Tick **Sync linked clients**, save, and click **Test connection**.
-3. On each client's **Devices** page, click **Link to an organization** and pick its NinjaOne organization.
+3. On each client's **Devices** page, click **Link to an organization** and pick its NinjaOne organization. Only
+   admins who see every client can link.
 
 What comes over: approved computers with their operating system, antivirus, disk encryption, missing and failed
 Windows updates, and installed software (matched to known vulnerabilities). Anything NinjaOne doesn't report stays

@@ -419,9 +419,13 @@ final class ApiController
         $count = $this->db->prepare('SELECT COUNT(*) FROM (' . $select . $sqlWhere . ') x');
         $count->execute($params);
         $total = (int) $count->fetchColumn();
-        $stmt = $this->db->prepare($select . $sqlWhere . ' ORDER BY ' . $order . ' LIMIT ' . $per . ' OFFSET ' . (($page - 1) * $per));
-        $stmt->execute($params);
-        $rows = $stmt->fetchAll();
+        // A page past the end is answered empty without asking the database to skip that far (1.79.1).
+        $rows = [];
+        if (($page - 1) * $per < $total) {
+            $stmt = $this->db->prepare($select . $sqlWhere . ' ORDER BY ' . $order . ' LIMIT ' . $per . ' OFFSET ' . (($page - 1) * $per));
+            $stmt->execute($params);
+            $rows = $stmt->fetchAll();
+        }
         $data = $mapAll !== null ? $mapAll($rows) : array_map($map, $rows);
         return ApiKernel::json(['data' => $data, 'meta' => ['page' => $page, 'per_page' => $per, 'total' => $total, 'next_page' => $page * $per < $total ? $page + 1 : null]]);
     }

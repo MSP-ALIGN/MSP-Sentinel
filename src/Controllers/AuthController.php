@@ -67,7 +67,9 @@ final class AuthController extends Controller
             return Response::redirect('/login');
         }
         $id = (int) $user['id'];
-        if ($auth->secondFactorLocked($id)) {
+        // The attempt is taken before the code is checked and given back only when it is right (1.79.1).
+        $attempt = $auth->secondFactorAttempt($id);
+        if ($attempt === null) {
             Session::reset();
             Session::flash('danger', __('Too many incorrect codes. Please wait 15 minutes and sign in again.'));
             return Response::redirect('/login');
@@ -91,6 +93,7 @@ final class AuthController extends Controller
                 ['error' => __('That code is not valid. Codes can only be used once.')], 422);
         }
 
+        $auth->secondFactorPassed($attempt);
         $auth->completeLogin($user, $request, $method);
         if ($method === 'recovery_code') {
             $left = App::recoveryCodes()->remaining($id);
@@ -121,7 +124,9 @@ final class AuthController extends Controller
             return Response::redirect('/login');
         }
         $id = (int) $user['id'];
-        if ($auth->secondFactorLocked($id)) {
+        // The attempt is taken before the code is checked and given back only when it is right (1.79.1).
+        $attempt = $auth->secondFactorAttempt($id);
+        if ($attempt === null) {
             Session::reset();
             Session::flash('danger', __('Too many incorrect codes. Please wait 15 minutes and sign in again.'));
             return Response::redirect('/login');
@@ -132,6 +137,7 @@ final class AuthController extends Controller
             $auth->secondFactorFailed($id, (string) $user['username'], $request);
             return $this->renderEnrol($user, __('That code is not valid. Check the time on your phone is correct and try again.'), 422);
         }
+        $auth->secondFactorPassed($attempt);
 
         $db = App::db();
         $db->beginTransaction();

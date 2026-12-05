@@ -139,6 +139,27 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
+### 1.79.1 (2026-12-05): Security review fixes
+
+- **Sign-in limits can't be raced.** Each password or two-factor attempt is counted before it is checked, so many
+  attempts sent at once no longer slip past the limit. A correct attempt is not counted.
+- **Admins limited to some clients stay within them.** They no longer see or open users of other clients, can't change
+  a role held by someone who sees more clients, and can't link a client to a NinjaOne organization or an MSP Align
+  client (those lists span every client). Adding an address or domain that is already in another client's scope is
+  refused for them, without naming that client; admins who see every client still get the warning.
+- **Verify fix no longer runs outside the scan window by default.** An admin's recheck now waits for the window like
+  everyone's; tick **Now, even outside the scan window** to run it at once. Bulk rechecks always wait.
+- **Safer check templates.** Eight templates that could change something on the tested server (database resets,
+  plugin disconnects, installer steps) were removed from the pack (3,970 checks now), and templates that name such
+  actions in their title or query are refused when the pack loads.
+- **Smaller fixes.** Prospect scans stop while all scanning is paused; the worker cancels any job for a demo client;
+  breach results mask addresses with accents or apostrophes in full; agents refuse an internal authorization larger
+  than the agent allows; an agent can't flood the audit log with reports, and an address it reports is kept only when
+  it is a plain web address; the agent installer copies its settings file without following links; the API no longer
+  runs a query for a page past the end.
+- No migrations. Agents don't need updating for the server-side fixes; the authorization size check and the installer
+  fix come with agent 1.79.1.
+
 ### 1.79.0 (2026-12-05): Signed-in Windows servers over WinRM
 
 - **Missing Windows updates on servers that aren't in the RMM.** The site agent signs in to the Windows servers an admin
@@ -159,25 +180,6 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
   resumes only after an admin accepts the new certificate.
 - **Server data never leaves Sentinel.** Microsoft's update data is downloaded once a day with the other feeds (only
   once a Windows server has been read) and matched locally. Agents need 1.79.0.
-
-### 1.78.0 (2026-12-05): Signed-in Linux servers over SSH
-
-- **Missing security updates on Linux servers.** The site agent signs in to the Linux servers an admin lists, reads the
-  OS release and the installed packages (dpkg, rpm or apk), and Sentinel compares them with the distribution's own
-  security data: Debian, Ubuntu, Alpine, Red Hat Enterprise Linux, AlmaLinux and Rocky Linux. Versions are compared the
-  way each package manager does, so distribution builds with backported fixes are not mistaken for vulnerable ones.
-- **One finding per server:** "Security updates missing", graded by the worst fix it lacks. A known-exploited CVE
-  (CISA KEV) or a critical rating is a Fail, a high rating a Warning; medium and low ones are listed with it. The
-  device page shows a Linux server card with each package, its installed and fixed version and the CVEs.
-- **Read-only, with the agent's own key.** The agent makes an SSH key of its own; admins add its public key for a
-  dedicated, unprivileged user on each server (the Agents page shows the `authorized_keys` line, which pins the one
-  command the agent runs). Never sudo, nothing is written on the server. A password is optional (Linux agents),
-  sealed in the browser for that agent like the Active Directory password.
-- **Only listed addresses, and pinned host keys.** Admins list each server's private address per site (inside the
-  site's internal authorization; at most 64 per site). The host key is pinned at first contact; if it changes, the
-  agent stops signing in, admins are alerted, and sign-in resumes only after an admin accepts the new fingerprint.
-- **Package lists never leave Sentinel.** The security data is downloaded in bulk from OSV.dev, once a day with the
-  other feeds and only for the releases your servers run, and matched locally. Agents need 1.78.0.
 
 ## Contributing
 

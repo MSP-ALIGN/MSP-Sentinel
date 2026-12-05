@@ -2,6 +2,27 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.79.1 (2026-12-05): Security review fixes
+
+- **Sign-in limits can't be raced.** Each password or two-factor attempt is counted before it is checked, so many
+  attempts sent at once no longer slip past the limit. A correct attempt is not counted.
+- **Admins limited to some clients stay within them.** They no longer see or open users of other clients, can't change
+  a role held by someone who sees more clients, and can't link a client to a NinjaOne organization or an MSP Align
+  client (those lists span every client). Adding an address or domain that is already in another client's scope is
+  refused for them, without naming that client; admins who see every client still get the warning.
+- **Verify fix no longer runs outside the scan window by default.** An admin's recheck now waits for the window like
+  everyone's; tick **Now, even outside the scan window** to run it at once. Bulk rechecks always wait.
+- **Safer check templates.** Eight templates that could change something on the tested server (database resets,
+  plugin disconnects, installer steps) were removed from the pack (3,970 checks now), and templates that name such
+  actions in their title or query are refused when the pack loads.
+- **Smaller fixes.** Prospect scans stop while all scanning is paused; the worker cancels any job for a demo client;
+  breach results mask addresses with accents or apostrophes in full; agents refuse an internal authorization larger
+  than the agent allows; an agent can't flood the audit log with reports, and an address it reports is kept only when
+  it is a plain web address; the agent installer copies its settings file without following links; the API no longer
+  runs a query for a page past the end.
+- No migrations. Agents don't need updating for the server-side fixes; the authorization size check and the installer
+  fix come with agent 1.79.1.
+
 ### 1.79.0 (2026-12-05): Signed-in Windows servers over WinRM
 
 - **Missing Windows updates on servers that aren't in the RMM.** The site agent signs in to the Windows servers an admin

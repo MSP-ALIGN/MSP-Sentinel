@@ -82,14 +82,19 @@ final class Auth
         // might be a password typed into the wrong field.
         $auditName = self::isValidUsername($username) ? $username : '(invalid username)';
 
-        if ($this->limiter->tooMany($ipBucket, self::IP_MAX_FAILS, self::WINDOW)) {
+        // Each attempt is taken from the buckets before the (slow) password check and given back only when the password
+        // is right, so parallel requests can't all pass the limit before any failure is written (1.79.1).
+        $ipAttempt = $this->limiter->reserve($ipBucket, self::IP_MAX_FAILS, self::WINDOW);
+        if ($ipAttempt === null) {
             $this->audit->log('auth.login_throttled', null, $auditName, null, null, ['scope' => 'ip'], $request->ip());
             return $tooMany;
         }
         $user = $wellFormed ? $this->users->findByUsername($username) : null;
         // Throttle per account ID when the account exists, so every spelling counts against one allowance.
         $userBucket = $user !== null ? 'login-uid:' . (int) $user['id'] : 'login-user:' . strtolower($username);
-        if ($wellFormed && $this->limiter->tooMany($userBucket, self::USER_MAX_FAILS, self::WINDOW)) {
+        $userAttempt = $wellFormed ? $this->limiter->reserve($userBucket, self::USER_MAX_FAILS, self::WINDOW) : null;
+        if ($wellFormed && $userAttempt === null) {
+            $this->limiter->release($ipAttempt);
             $this->audit->log('auth.login_throttled', $user !== null ? (int) $user['id'] : null, $auditName, null, null, ['scope' => 'user'], $request->ip());
             return $tooMany;
         }
@@ -100,15 +105,17 @@ final class Auth
         }
         $ok = $user !== null && Passwords::verify($password, (string) $user['password_hash']);
         if (!$ok || (int) $user['is_active'] !== 1) {
-            if ($wellFormed) {
-                $this->limiter->hit($userBucket);
-            }
-            $this->limiter->hit($ipBucket);
+            // The reserved attempts stay: they are the recorded failures.
             $this->audit->log('auth.login_failed', $user !== null ? (int) $user['id'] : null, $auditName, null, null,
                 $user !== null && $ok ? ['reason' => 'disabled'] : [], $request->ip());
             return $generic;
         }
 
+        // The password was right: the attempts are given back (nothing below counts as a failed guess).
+        $this->limiter->release($ipAttempt);
+        if ($userAttempt !== null) {
+            $this->limiter->release($userAttempt);
+        }
         // Said only after a correct password, so these reveal nothing to someone guessing.
         // 1.75: blocked while the linked Microsoft 365 account is disabled or deleted (SsoAccountWatch).
         if (SsoPolicy::blocked($user)) {
@@ -183,16 +190,26 @@ final class Auth
         return $user;
     }
 
-    /** True if this pending user has had too many second-factor failures. */
-    public function secondFactorLocked(int $userId): bool
+    /**
+     * Take one second-factor attempt for this user before the code is checked (1.79.1). Returns the attempt to give back
+     * with secondFactorPassed() when the code is right, or null when the user already has too many failures. Taking it
+     * first is what keeps parallel requests (from several half-signed-in sessions of the same user) inside the limit:
+     * the count is per user, across sessions.
+     */
+    public function secondFactorAttempt(int $userId): ?int
     {
-        return $this->limiter->tooMany('2fa-user:' . $userId, self::SECOND_FACTOR_MAX_FAILS, self::WINDOW);
+        return $this->limiter->reserve('2fa-user:' . $userId, self::SECOND_FACTOR_MAX_FAILS, self::WINDOW);
     }
 
-    /** Record a failed second-factor attempt. */
+    /** The code was right: give the attempt back. */
+    public function secondFactorPassed(int $attemptId): void
+    {
+        $this->limiter->release($attemptId);
+    }
+
+    /** Audit a failed second-factor attempt (the attempt itself was recorded by secondFactorAttempt()). */
     public function secondFactorFailed(int $userId, string $username, Request $request): void
     {
-        $this->limiter->hit('2fa-user:' . $userId);
         $this->audit->log('auth.2fa_failed', $userId, $username, null, null, [], $request->ip());
     }
 

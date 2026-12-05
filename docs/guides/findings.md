@@ -84,8 +84,9 @@ Owners get one daily reminder of their overdue findings and those due within 2 d
 
 1. After fixing something, open the finding and click **Verify fix**.
 2. Sentinel rechecks just that target: one address and port, or one domain's email records.
-   - An **admin's** recheck runs straight away, even outside the scan window.
-   - A **technician's** recheck waits for the client's scan window (it runs now if the window is open).
+   - The recheck waits for the client's scan window (it runs now if the window is open).
+   - **Admins** (anyone allowed to scan outside the window) can tick **Now, even outside the scan window** to run it
+     straight away. Rechecks of several findings at once always wait for the window.
 3. The result appears in the history, and you get a notification: Fixed, Still present, No longer reachable, Already
    resolved, or Not verified (with the reason).
 

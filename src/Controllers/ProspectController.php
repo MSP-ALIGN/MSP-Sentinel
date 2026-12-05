@@ -50,6 +50,10 @@ final class ProspectController extends Controller
         if (is_string($valid)) {
             $errors['domain'] = $valid;
         }
+        // The global kill switch stops prospect scans too (1.79.1): they send requests to the prospect's servers.
+        if ($errors === [] && App::scope()->globallyPaused()) {
+            $errors['domain'] = __('All scanning is paused (Administration → Scanning), so prospect scans can\'t run.');
+        }
         $me = (int) $this->user()['id'];
         if ($errors === [] && App::prospects()->lastHour($me) >= \Sentinel\Prospects\ProspectRepository::PER_HOUR) {
             $errors['domain'] = __('You have run {n} prospect scans in the last hour. Try again later.', ['n' => \Sentinel\Prospects\ProspectRepository::PER_HOUR]);

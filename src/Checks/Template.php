@@ -10,7 +10,8 @@ namespace Sentinel\Checks;
  * applied when the pack is built and again whenever it is loaded (also on the agent), so a template that breaks one is
  * never run, wherever the pack came from:
  *
- * - read-only: HTTP GET and HEAD only, no request body; TCP probes send at most 1 KB;
+ * - read-only: HTTP GET and HEAD only, no request body; TCP probes send at most 1 KB; no template whose flaw itself
+ *   wipes, resets, deletes or disconnects something, or whose query string carries such an action (1.79.1);
  * - no tags for intrusive kinds of test (exploits, injection, file reads, brute force, DoS, fuzzing, default logins,
  *   takeovers, authenticated tests) and none of the excluded protocols (code, headless browser, JavaScript, files,
  *   DNS, workflows, flows);
@@ -35,6 +36,16 @@ final class Template
         'htmli', 'hardcoded-credentials', 'default-credentials', 'default-creds', 'privesc', 'idor', 'race', 'unauth-rce', 'cmdi', 'command-injection'];
     /** Words in a template's id or name that mark the same kinds of tests, when the tags don't say so. */
     private const UNSAFE_NAME = '/(?:^|[^a-z])(?:lfi|rfi|rce|sqli|xss|ssrf|ssti|xxe|traversal|bypass|backdoor|injection|deserializ\w*|upload|default-?jwt|default-?login|hard-?coded[ -](?:credential|password|key)s?|arbitrary[ -]file|file[ -](?:read|download|inclusion|disclosure)|path[ -]disclosure|code[ -]execution|command[ -]execution|remote[ -]code|privilege[ -]escalation|account[ -]takeover|default[ -](?:credential|password|login)s?|weak[ -](?:credential|password)s?)(?:$|[^a-z])/i';
+    /**
+     * Side effects (1.79.1 review): a GET can still change a vulnerable site ("?do_reset_wordpress=1" wipes a database).
+     * Templates whose name or description says the flaw itself wipes, resets, deletes or disconnects something, and
+     * requests whose query string carries such an action, are refused, whatever the tags say.
+     */
+    private const SIDE_EFFECT_TEXT = '/(?:^|[^a-z])(?:wip(?:e|es|ed|ing)|database[ -]reset|reset(?:s|ting)? (?:the )?(?:database|site|wordpress|configuration|settings)|disconnect(?:s|ing)? (?:the )?plugin|delet(?:e|es|ing) (?:arbitrary|any|all|the)|drop(?:s|ping)? (?:the )?(?:database|tables?)|truncat\w+|shut(?:s|ting)? down|reboot\w*)(?:$|[^a-z])/i';
+    private const SIDE_EFFECT_QUERY = '/[?&][^#]*(?:reset|wipe|delet|disconnect|truncat|uninstall|deactivat|shutdown|reboot|get-mail|launch\.php|inform_after)/i';
+    /** Templates refused after a review of what their requests do on a vulnerable target (1.79.1): kept out by ID. */
+    private const REVIEWED_UNSAFE = ['CVE-2020-36333', 'CVE-2024-7714', 'CVE-2024-51739', 'CVE-2024-32870', 'CVE-2026-110706', 'unauth-mautic-upgrade',
+        'seeyon-createmysql-exposure'];
     /** Headers a template may never set (sign-in, session, framing, and the ones used to slip past access controls). */
     private const FORBIDDEN_HEADERS = ['cookie', 'authorization', 'proxy-authorization', 'host', 'content-length', 'transfer-encoding', 'connection',
         'x-forwarded-for', 'x-real-ip', 'x-originating-ip', 'x-remote-ip', 'x-remote-addr', 'x-client-ip', 'client-ip', 'true-client-ip', 'forwarded',
@@ -76,6 +87,13 @@ final class Template
         }
         if (preg_match(self::UNSAFE_NAME, $id) === 1 || preg_match(self::UNSAFE_NAME, (string) (is_scalar($info['name'] ?? null) ? $info['name'] : '')) === 1) {
             throw new UnsupportedTemplate('excluded by name');
+        }
+        if (in_array($id, self::REVIEWED_UNSAFE, true)) {
+            throw new UnsupportedTemplate('excluded after review (side effects)');
+        }
+        $about = (is_scalar($info['name'] ?? null) ? (string) $info['name'] : '') . "\n" . (is_scalar($info['description'] ?? null) ? (string) $info['description'] : '');
+        if (preg_match(self::SIDE_EFFECT_TEXT, $about) === 1) {
+            throw new UnsupportedTemplate('side effects');
         }
         $severity = strtolower((string) ($info['severity'] ?? 'info'));
         if (!in_array($severity, self::SEVERITIES, true)) {
@@ -182,6 +200,12 @@ final class Template
                     throw new UnsupportedTemplate('request not at the target');
                 }
                 self::checkUrl($c['url']);
+                // Checked as sent: with the template's literal variables filled in and percent-encoding undone, so
+                // "?{{a}}=1" with a = do_reset or "?do_%72eset=1" can't slip past (1.79.1 review).
+                $sent = rawurldecode(rawurldecode(strtr($c['url'], array_combine(array_map(static fn (string $k): string => '{{' . $k . '}}', array_keys($vars)), array_values($vars)) ?: [])));
+                if (preg_match(self::SIDE_EFFECT_QUERY, $c['url']) === 1 || preg_match(self::SIDE_EFFECT_QUERY, $sent) === 1) {
+                    throw new UnsupportedTemplate('side effects in the request');
+                }
                 self::checkPlaceholders($c['url'], $vars);
                 foreach ($c['headers'] as $hk => $hv) {
                     if (preg_match('/^[A-Za-z0-9-]{1,60}$/', (string) $hk) !== 1 || strlen($hv) > 1000 || preg_match('/[\r\n\x00]/', $hv) === 1) {

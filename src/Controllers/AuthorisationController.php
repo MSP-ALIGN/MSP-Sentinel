@@ -177,6 +177,17 @@ final class AuthorisationController extends Controller
             'document_ref' => $values['document_ref'], 'notes' => $values['notes'],
         ];
         $overlaps = App::authorisations()->overlapsWithOtherClients($clientId, $parsed['entries']);
+        // Someone limited to some clients may not put another client's addresses or domains into this client's scope
+        // (1.79.1): scans, breach monitoring and findings would then show that client's data here. Refused, without
+        // naming the other client; someone who sees every client gets the warning below instead.
+        if ($overlaps !== [] && App::auth()->clientIds() !== null) {
+            $taken = array_values(array_unique(array_map(static fn (array $h): string => (string) $h['value'], $overlaps)));
+            return $this->page('authorisations/form', __('Record scan authorization'), [
+                'client' => $client, 'values' => $values, 'errors' => [],
+                'scopeErrors' => [__('Already in scope for another client: {list}. Ask an admin who sees every client.', ['list' => implode(', ', array_slice($taken, 0, 10))])],
+                'added' => [],
+            ], 422);
+        }
         $id = App::authorisations()->create($clientId, $clean, $parsed['entries'], (int) $this->user()['id'], $replaceIds);
         App::suggestions()->markAccepted($clientId, array_map(static fn (array $e): array => [
             'entry_type' => $e['type'], 'value' => $e['value'], 'range_start' => $e['range']?->start, 'range_end' => $e['range']?->end,
