@@ -128,6 +128,13 @@ and the rules are applied again every time the pack is loaded, on Sentinel and o
 
 Of the library's HTTP and TCP templates, 3,978 pass. A check that would need more simply isn't in the pack.
 
+**Sentinel's own checks (1.77).** `src/Checks/curated/` holds checks Sentinel writes itself, under the same rules:
+the edge-device and admin-page checks that the daily external scan also runs (about 35 products, about 26 GET
+requests per web service, a version read where the device shows one), and about 60 exposure paths for engagements
+only (backups, database dumps, configuration copies, version-control folders, debug consoles, info pages, directory
+listings and log files). Every match needs content proof: a status code alone never counts. Agents need 1.77.0 to run
+them inside.
+
 **What is kept.** The check's name, the address it matched on, and short evidence: the words or patterns that
 matched, and a version number when the check reads one. Other values a check reads (for example a key in an exposed
 `.env` file) are never stored or shown: the finding says the file is exposed, not what is in it.

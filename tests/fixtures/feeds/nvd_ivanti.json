@@ -1,0 +1,48 @@
+{
+ "totalResults": 1,
+ "vulnerabilities": [
+  {
+   "cve": {
+    "id": "CVE-2099-0771",
+    "vulnStatus": "Analyzed",
+    "published": "2099-03-01T10:00:00.000",
+    "lastModified": "2099-03-02T10:00:00.000",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "Made-up test vulnerability CVE-2099-0771 in Ivanti Connect Secure."
+     }
+    ],
+    "metrics": {
+     "cvssMetricV31": [
+      {
+       "source": "nvd",
+       "type": "Primary",
+       "cvssData": {
+        "baseScore": 9.1,
+        "baseSeverity": "CRITICAL"
+       }
+      }
+     ]
+    },
+    "configurations": [
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "negate": false,
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:ivanti:connect_secure:*:*:*:*:*:*:*:*",
+          "versionEndExcluding": "22.7.2"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

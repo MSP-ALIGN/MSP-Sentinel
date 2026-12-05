@@ -1,0 +1,37 @@
+{
+ "/": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><head><title>Example Shop</title></head><body>Welcome</body></html>"
+ },
+ "/.htpasswd": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "text/plain"
+  },
+  "body": "admin:$apr1$madeup12$madeUpHashNotReal000001\n"
+ },
+ "/wp-config.php.bak": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "application/octet-stream"
+  },
+  "body": "<?php\ndefine('DB_NAME', 'shop');\ndefine('DB_USER', 'shop');\ndefine('DB_PASSWORD', 'made-up-test-password');\ndefine('DB_HOST', 'localhost');\n"
+ },
+ "/actuator/env": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "application/json"
+  },
+  "body": "{\"activeProfiles\":[\"prod\"],\"propertySources\":[{\"name\":\"server.ports\",\"properties\":{\"local.server.port\":{\"value\":8080}}}]}"
+ },
+ "/.svn/wc.db": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "application/octet-stream"
+  },
+  "body_b64": "U1FMaXRlIGZvcm1hdCAzABAAAQEAQCAgAAAAAQ=="
+ }
+}

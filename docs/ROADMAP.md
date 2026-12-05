@@ -37,15 +37,14 @@ the way. **Feature freeze: Friday, December 19.** After the freeze, only fixes.
 
 ### Week 1, December 7–12: pen-test detection engine (1.76, 1.77)
 
-- [ ] **1.76: Nuclei-compatible check engine.** Sentinel's own engine (no outside program) reads a vetted, safe subset
-  of the public Nuclei template library (MIT-licensed data; license notice kept). It covers HTTP and network
-  templates: requests, matchers (word, regex, status, size), extractors and the common helper functions. It refuses
-  anything that runs code, drives a browser, fuzzes or brute-forces, or is tagged intrusive or DoS (an allow-list,
-  not a block-list). Templates are updated on a schedule like the vulnerability feeds. It runs in engagements only,
-  inside the signed scope, window and kill switch, and results become findings with evidence.
-- [ ] **1.77: deeper web checks.** A curated set of Sentinel's own templates for what breaches MSP clients: admin and
-  management panels, backup and config files, directory listings, debug and status endpoints, and known-vulnerable
-  paths on edge devices (FortiGate, SonicWall, Citrix, Ivanti, Exchange, VMware, remote-access tools).
+- [x] **1.76: check-template engine** (shipped 2026-12-04). Sentinel's own engine (no outside program) runs a vetted,
+  read-only subset of a public open-source template library (MIT license kept): almost 4,000 HTTP and TCP checks in
+  engagements, from Sentinel and through the agent. The pack ships with each release (rebuilt by the maintainers)
+  rather than updating on a schedule, so every check that runs has passed the rules and the test suite.
+- [x] **1.77: edge devices and deeper web checks** (shipped 2026-12-05). Sentinel's own curated checks: about 35 edge
+  devices and admin consoles recognized with their versions in the daily external scan (infrastructure management
+  pages Fail, portals Warn, versions matched to vulnerabilities), six more exposed files in the daily website checks,
+  and about 60 exposure paths in engagements. No exploit is ever tried.
 
 ### Week 2, December 12–19: signed-in scans through the agent (1.78, 1.79)
 

@@ -198,6 +198,12 @@ try {
         // Check templates (1.76): an intranet with an exposed .git/config, .env and server status, from the internet and inside.
         '203.0.113.12:80' => ['plain', '-', __DIR__ . '/fixtures/sites/tpl-exposed.json'],
         '10.97.0.200:80' => ['plain', '-', __DIR__ . '/fixtures/sites/tpl-exposed.json'],
+        // Edge devices for the daily edge checks (1.77): a FortiGate admin page, an Ivanti Connect Secure portal with a
+        // version, an Exchange 2016 OWA (past end of support) and a shop with the newer exposed files.
+        '203.0.113.140:443' => ['modern', $certs['good'], __DIR__ . '/fixtures/sites/edge-fortigate.json'],
+        '203.0.113.141:443' => ['modern', $certs['good'], __DIR__ . '/fixtures/sites/edge-ivanti.json'],
+        '203.0.113.142:443' => ['modern', $certs['good'], __DIR__ . '/fixtures/sites/edge-exchange.json'],
+        '203.0.113.143:80' => ['plain', '-', __DIR__ . '/fixtures/sites/edge-files.json'],
         // Subdomain takeover: a cloud storage name nobody owns any more (its "no such bucket" page), and a live site.
         '203.0.113.77:443' => ['modern', $certs['good'], $page('nobucket', '<?xml version="1.0"?><Error><Code>NoSuchBucket</Code><Message>The specified bucket does not exist</Message></Error>')],
         '203.0.113.78:443' => ['modern', $certs['good'], $page('livesite', '<html><head><title>Example Docs</title></head><body>Welcome to the docs.</body></html>')],

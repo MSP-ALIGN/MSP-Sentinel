@@ -37,6 +37,13 @@ final class WebsiteChecker
         '/phpinfo.php' => ['exposed_phpinfo', 'phpinfo'],
         '/server-status' => ['exposed_status', 'status'],
         '/.DS_Store' => ['exposed_dsstore', 'dsstore'],
+        // 1.77: six more, each still proven by content.
+        '/.git/config' => ['exposed_git', 'gitconfig'],
+        '/.svn/wc.db' => ['exposed_svn', 'svn'],
+        '/wp-config.php.bak' => ['exposed_config', 'phpconfig'],
+        '/config.php.bak' => ['exposed_config', 'phpconfig'],
+        '/.htpasswd' => ['exposed_htpasswd', 'htpasswd'],
+        '/actuator/env' => ['exposed_actuator', 'actuator'],
     ];
 
     /** CPE (2.2 URI form, as nmap reports and Cpe::parse() reads) for detected components; the version is appended. */
@@ -258,6 +265,16 @@ final class WebsiteChecker
             'phpinfo' => preg_match('~<title>PHP \d+\.\d+[\w.+-]* - phpinfo\(\)</title>~i', $body) === 1 && preg_match('~class="p">PHP Version \d+\.\d+~', $body) === 1,
             'status' => preg_match('/<title>Apache Status<\/title>|Apache Server Status for/i', $body) === 1,
             'dsstore' => str_starts_with($body, "\x00\x00\x00\x01Bud1"),
+            // A Git repository's config: a [core] section with repositoryformatversion.
+            'gitconfig' => !$looksHtml && preg_match('/^\s*\[core\]/m', $start) === 1 && str_contains($start, 'repositoryformatversion'),
+            // A Subversion working copy database is an SQLite file.
+            'svn' => str_starts_with($body, "SQLite format 3\x00"),
+            // PHP source served as text (a backup copy is not run by PHP): an opening tag plus a database setting.
+            'phpconfig' => !$looksHtml && str_starts_with($start, '<?php') && preg_match("/DB_PASSWORD|DB_HOST|\\\$(db|database)_?(pass|password|host)\b|'password'\s*=>/i", $start) === 1,
+            // user:hash lines (Apache MD5, bcrypt, SHA-1 or crypt).
+            'htpasswd' => !$looksHtml && preg_match('~^[\w.@-]{1,64}:(\$apr1\$|\$2[aby]\$|\{SHA\}|[./0-9A-Za-z]{13}\s*$)~m', $start) === 1,
+            // Spring Boot's environment endpoint: JSON with both of its top-level keys.
+            'actuator' => !$looksHtml && str_contains($start, '"activeProfiles"') && str_contains($start, '"propertySources"'),
             default => false,
         };
     }

@@ -156,7 +156,7 @@ final class Engine
                 }
                 $evidence = self::evaluateRequest($req, $res->vars() + $vars + $fill, $vars);
                 if ($evidence !== null) {
-                    return self::result($t, $url, $evidence);
+                    return self::result($t, $url, $evidence, self::versionOf($vars['version'] ?? null));
                 }
             }
         }
@@ -345,10 +345,20 @@ final class Engine
      * @param array<string,mixed> $t
      * @return array<string,mixed>
      */
-    private static function result(array $t, string $target, string $evidence): array
+    private static function result(array $t, string $target, string $evidence, string $version = ''): array
     {
         return ['id' => $t['id'], 'name' => $t['name'], 'severity' => $t['severity'], 'cve' => $t['cve'], 'target' => mb_substr($target, 0, 300),
-            'evidence' => $evidence, 'tags' => array_slice($t['tags'], 0, 8), 'remediation' => $t['remediation'], 'references' => $t['references']];
+            'evidence' => $evidence, 'tags' => array_slice($t['tags'], 0, 8), 'remediation' => $t['remediation'], 'references' => $t['references'],
+            'version' => $version, 'sentinel' => $t['sentinel'] ?? null];
+    }
+
+    /**
+     * A product version read by a check's extractor named "version" (1.77), when it looks like one ("9.1.18.2", "7.2.4",
+     * "15.2.1544.4"); otherwise ''. It is matched against vulnerability data, so nothing else may pass.
+     */
+    public static function versionOf(mixed $v): string
+    {
+        return is_string($v) && preg_match('/^v?(\d{1,6}(?:\.\d{1,6}){1,4})(?:[-._+R]\d{1,8})?$/i', trim($v), $m) === 1 ? $m[1] : '';
     }
 
     /**
@@ -374,7 +384,7 @@ final class Engine
                 continue;
             }
             $target = self::targetOn($clean($r['target'] ?? '', 300), $ip);
-            $out[$id . '|' . $target] = self::result($byId[$id], $target, $clean($r['evidence'] ?? '', 300));
+            $out[$id . '|' . $target] = self::result($byId[$id], $target, $clean($r['evidence'] ?? '', 300), self::versionOf($r['version'] ?? null));
         }
         return array_values($out);
     }

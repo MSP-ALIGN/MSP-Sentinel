@@ -512,5 +512,41 @@
       }
     ],
     "hostscripts": []
+  },
+  "203.0.113.140": {
+    "open": [
+      {
+        "port": 443,
+        "name": "https",
+        "product": "Example appliance"
+      }
+    ]
+  },
+  "203.0.113.141": {
+    "open": [
+      {
+        "port": 443,
+        "name": "https",
+        "product": "Example appliance"
+      }
+    ]
+  },
+  "203.0.113.142": {
+    "open": [
+      {
+        "port": 443,
+        "name": "https",
+        "product": "Example appliance"
+      }
+    ]
+  },
+  "203.0.113.143": {
+    "open": [
+      {
+        "port": 80,
+        "name": "http",
+        "product": "Example web"
+      }
+    ]
   }
 }

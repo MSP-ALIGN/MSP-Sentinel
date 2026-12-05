@@ -296,10 +296,21 @@ final class FindingsEngine
             }
         }
 
+        // Website checks are read once: the daily edge-device results (1.77) replace the generic page-title finding.
+        $siteRows = $this->website !== null ? $this->website->checksForClient($clientId) : [];
+        $edgeAt = [];
+        foreach ($siteRows as $w) {
+            foreach ((array) ($w['checks']['edge'] ?? []) as $e) {
+                if (is_array($e) && in_array($e['kind'] ?? '', ['admin', 'portal'], true)) {
+                    $edgeAt[$w['ip'] . ':' . $w['port']] = true;
+                }
+            }
+        }
+
         // Exposed admin pages and portals
         foreach ($this->endpoints->webForClient($clientId) as $w) {
             $issue = ExposureRules::webIssue($w['category']);
-            if ($issue === null || $issue['severity'] === 'info') {
+            if ($issue === null || $issue['severity'] === 'info' || isset($edgeAt[$w['ip'] . ':' . $w['port']])) {
                 continue;
             }
             $add("web:{$w['ip']}:{$w['port']}:{$w['category']}", [
@@ -330,8 +341,26 @@ final class FindingsEngine
         }
         // Website checks (headers, cookies, HTTPS, exposed files) on open web services.
         if ($this->website !== null) {
-            foreach ($this->website->checksForClient($clientId) as $w) {
+            foreach ($siteRows as $w) {
                 $target = ($w['scheme'] ?? 'http') . '://' . $w['ip'] . ':' . $w['port'];
+                // Edge devices and admin pages recognized by Sentinel's curated daily checks (1.77). Product and kind
+                // come from Sentinel's own templates; the stored version passed Engine::versionOf when it was saved.
+                foreach ((array) ($w['checks']['edge'] ?? []) as $e) {
+                    if (!is_array($e) || !is_string($e['id'] ?? null) || preg_match('/^sentinel-[a-z0-9-]{1,80}$/', $e['id']) !== 1) {
+                        continue;
+                    }
+                    $version = \Sentinel\Checks\Engine::versionOf($e['version'] ?? '');
+                    $rule = ExposureRules::edgeIssue((string) ($e['kind'] ?? ''), mb_substr((string) ($e['product'] ?? ''), 0, 80), $version);
+                    if ($rule === null) {
+                        continue;
+                    }
+                    $add("edge:{$w['ip']}:{$w['port']}:{$e['id']}", [
+                        'type' => 'web', 'severity' => $rule['severity'], 'title' => $rule['text'],
+                        'detail' => trim(__('Recognized from what the page shows publicly; no sign-in was tried.') . ' ' . ($version !== '' ? __('Version {v}.', ['v' => $version]) : '')
+                            . ' ' . ($w['host_header'] !== '' ? __('Checked as {host}.', ['host' => $w['host_header']]) : '')),
+                        'target' => $target, 'evidence' => $e['id'] . ($version !== '' ? '|' . $version : ''), 'asset_id' => (int) $w['asset_id'],
+                    ]);
+                }
                 $codes = array_merge((array) ($w['checks']['issues'] ?? []), (array) ($w['checks']['exposed'] ?? []));
                 foreach (array_unique($codes) as $code) {
                     $rule = ExposureRules::websiteIssue((string) $code);

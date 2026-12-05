@@ -1,0 +1,546 @@
+{
+ "about": "MSP Sentinel's curated exposure checks (1.77): engagements only. Every match needs proof in the content.",
+ "templates": [
+  {
+   "id": "sentinel-backup-archive",
+   "info": {
+    "name": "Backup archive downloadable from the website",
+    "severity": "high",
+    "tags": "exposure,config,sentinel",
+    "remediation": "Remove the file from the web server (and from any backup folder under the web root), then change any password or key it contained.",
+    "description": "Backup archive downloadable from the website (Sentinel checks the content itself, not only the answer code)."
+   },
+   "sentinel": {
+    "set": "engagement",
+    "kind": "exposure",
+    "product": "Website",
+    "cpe": ""
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}{{p}}"
+     ],
+     "payloads": {
+      "p": [
+       "/backup.zip",
+       "/backup.tar.gz",
+       "/backup.tgz",
+       "/backup.rar",
+       "/backup.7z",
+       "/site.zip",
+       "/www.zip",
+       "/website.zip",
+       "/public_html.zip",
+       "/htdocs.zip"
+      ]
+     },
+     "attack": "batteringram",
+     "stop-at-first-match": true,
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      },
+      {
+       "type": "dsl",
+       "dsl": [
+        "starts_with(hex_encode(body), '504b0304', '1f8b08', '526172211a07', '377abcaf271c')"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-database-dump",
+   "info": {
+    "name": "Database dump downloadable from the website",
+    "severity": "high",
+    "tags": "exposure,config,sentinel",
+    "remediation": "Remove the file from the web server (and from any backup folder under the web root), then change any password or key it contained.",
+    "description": "Database dump downloadable from the website (Sentinel checks the content itself, not only the answer code)."
+   },
+   "sentinel": {
+    "set": "engagement",
+    "kind": "exposure",
+    "product": "Website",
+    "cpe": ""
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}{{p}}"
+     ],
+     "payloads": {
+      "p": [
+       "/dump.sql",
+       "/db.sql",
+       "/data.sql",
+       "/mysql.sql",
+       "/site.sql",
+       "/wordpress.sql",
+       "/db_backup.sql",
+       "/backup/db.sql"
+      ]
+     },
+     "attack": "batteringram",
+     "stop-at-first-match": true,
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      },
+      {
+       "type": "dsl",
+       "dsl": [
+        "!contains(tolower(body), '<html')",
+        "!contains(tolower(body), '<!doctype')"
+       ],
+       "condition": "and"
+      },
+      {
+       "type": "regex",
+       "part": "body",
+       "regex": [
+        "(?m)^-- (MySQL|MariaDB) dump",
+        "(?m)^-- PostgreSQL database dump",
+        "(?m)^CREATE TABLE [`\"]?\\w+",
+        "(?m)^INSERT INTO [`\"]?\\w+"
+       ],
+       "condition": "or"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-config-backup",
+   "info": {
+    "name": "Copy of a configuration file with credentials exposed",
+    "severity": "high",
+    "tags": "exposure,config,sentinel",
+    "remediation": "Remove the file from the web server (and from any backup folder under the web root), then change any password or key it contained.",
+    "description": "Copy of a configuration file with credentials exposed (Sentinel checks the content itself, not only the answer code)."
+   },
+   "sentinel": {
+    "set": "engagement",
+    "kind": "exposure",
+    "product": "Website",
+    "cpe": ""
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}{{p}}"
+     ],
+     "payloads": {
+      "p": [
+       "/wp-config.php.bak",
+       "/wp-config.php~",
+       "/wp-config.php.old",
+       "/wp-config.php.save",
+       "/wp-config.txt",
+       "/config.php.bak",
+       "/config.php~",
+       "/configuration.php.bak",
+       "/config.inc.php.bak",
+       "/settings.php.bak",
+       "/web.config.bak",
+       "/appsettings.Development.json"
+      ]
+     },
+     "attack": "batteringram",
+     "stop-at-first-match": true,
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      },
+      {
+       "type": "regex",
+       "part": "body",
+       "regex": [
+        "define\\(\\s*['\"]DB_PASSWORD",
+        "\\$db\\['default'\\]\\['password'\\]",
+        "<connectionStrings>",
+        "\"ConnectionStrings\"\\s*:",
+        "\\$databases\\s*=\\s*array",
+        "public \\$password\\s*="
+       ],
+       "condition": "or"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-env-copy",
+   "info": {
+    "name": "Environment file with secrets exposed",
+    "severity": "high",
+    "tags": "exposure,config,sentinel",
+    "remediation": "Remove the file from the web server (and from any backup folder under the web root), then change any password or key it contained.",
+    "description": "Environment file with secrets exposed (Sentinel checks the content itself, not only the answer code)."
+   },
+   "sentinel": {
+    "set": "engagement",
+    "kind": "exposure",
+    "product": "Website",
+    "cpe": ""
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}{{p}}"
+     ],
+     "payloads": {
+      "p": [
+       "/.env.bak",
+       "/.env.old",
+       "/.env.save",
+       "/.env.production",
+       "/api/.env",
+       "/backend/.env"
+      ]
+     },
+     "attack": "batteringram",
+     "stop-at-first-match": true,
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      },
+      {
+       "type": "dsl",
+       "dsl": [
+        "!contains(tolower(body), '<html')",
+        "!contains(tolower(body), '<!doctype')"
+       ],
+       "condition": "and"
+      },
+      {
+       "type": "regex",
+       "part": "body",
+       "regex": [
+        "(?m)^(DB_PASSWORD|APP_KEY|SECRET_KEY|AWS_SECRET_ACCESS_KEY|DATABASE_URL|MAIL_PASSWORD|API_KEY|STRIPE_SECRET)\\s*="
+       ],
+       "condition": "or"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-vcs-folder",
+   "info": {
+    "name": "Version control folder exposed (source code and history)",
+    "severity": "high",
+    "tags": "exposure,config,sentinel",
+    "remediation": "Block the folder on the web server (or deploy without it), and treat any password in the code or history as exposed.",
+    "description": "Version control folder exposed (source code and history) (Sentinel checks the content itself, not only the answer code)."
+   },
+   "sentinel": {
+    "set": "engagement",
+    "kind": "exposure",
+    "product": "Website",
+    "cpe": ""
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}{{p}}"
+     ],
+     "payloads": {
+      "p": [
+       "/.git/config",
+       "/.svn/entries",
+       "/.svn/wc.db",
+       "/.hg/hgrc"
+      ]
+     },
+     "attack": "batteringram",
+     "stop-at-first-match": true,
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      },
+      {
+       "type": "dsl",
+       "dsl": [
+        "!contains(tolower(body), '<html')",
+        "!contains(tolower(body), '<!doctype')"
+       ],
+       "condition": "and"
+      },
+      {
+       "type": "regex",
+       "part": "body",
+       "regex": [
+        "(?m)^\\[core\\]",
+        "^SQLite format 3",
+        "(?m)^\\[paths\\]",
+        "(?m)^(10|12)\\s*$"
+       ],
+       "condition": "or"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-debug-console",
+   "info": {
+    "name": "Debug console or error log viewer exposed",
+    "severity": "high",
+    "tags": "exposure,config,sentinel",
+    "remediation": "Turn off debug mode and remove or protect the debug tool: it shows internals, often secrets, and some allow running commands.",
+    "description": "Debug console or error log viewer exposed (Sentinel checks the content itself, not only the answer code)."
+   },
+   "sentinel": {
+    "set": "engagement",
+    "kind": "exposure",
+    "product": "Website",
+    "cpe": ""
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}{{p}}"
+     ],
+     "payloads": {
+      "p": [
+       "/actuator/env",
+       "/elmah.axd",
+       "/trace.axd",
+       "/telescope/requests",
+       "/console"
+      ]
+     },
+     "attack": "batteringram",
+     "stop-at-first-match": true,
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      },
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "\"propertySources\"",
+        "Error Log for",
+        "Application Trace",
+        "Laravel Telescope",
+        "Werkzeug",
+        "Interactive Console"
+       ],
+       "condition": "or"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-info-page",
+   "info": {
+    "name": "Server or PHP information page exposed",
+    "severity": "medium",
+    "tags": "exposure,config,sentinel",
+    "remediation": "Remove the page or restrict it to administrators: it lists versions, paths and settings that help an attacker.",
+    "description": "Server or PHP information page exposed (Sentinel checks the content itself, not only the answer code)."
+   },
+   "sentinel": {
+    "set": "engagement",
+    "kind": "exposure",
+    "product": "Website",
+    "cpe": ""
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}{{p}}"
+     ],
+     "payloads": {
+      "p": [
+       "/phpinfo.php",
+       "/info.php",
+       "/server-info",
+       "/server-status",
+       "/nginx_status",
+       "/debug/pprof/"
+      ]
+     },
+     "attack": "batteringram",
+     "stop-at-first-match": true,
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      },
+      {
+       "type": "regex",
+       "part": "body",
+       "regex": [
+        "<title>phpinfo\\(\\)</title>",
+        "Apache Server Information",
+        "Apache Server Status for",
+        "(?m)^Active connections: \\d+",
+        "Types of profiles available"
+       ],
+       "condition": "or"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-directory-listing",
+   "info": {
+    "name": "Directory listing turned on",
+    "severity": "medium",
+    "tags": "exposure,config,sentinel",
+    "remediation": "Turn directory listing off (Options -Indexes in Apache, autoindex off in nginx, Directory Browsing off in IIS).",
+    "description": "Directory listing turned on (Sentinel checks the content itself, not only the answer code)."
+   },
+   "sentinel": {
+    "set": "engagement",
+    "kind": "exposure",
+    "product": "Website",
+    "cpe": ""
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}{{p}}"
+     ],
+     "payloads": {
+      "p": [
+       "/",
+       "/backup/",
+       "/backups/",
+       "/uploads/",
+       "/files/",
+       "/logs/"
+      ]
+     },
+     "attack": "batteringram",
+     "stop-at-first-match": true,
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      },
+      {
+       "type": "regex",
+       "part": "body",
+       "regex": [
+        "<title>Index of /",
+        "<h1>Index of /",
+        "<title>Directory listing for /",
+        "\\[To Parent Directory\\]"
+       ],
+       "condition": "or"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-log-file",
+   "info": {
+    "name": "Log file exposed",
+    "severity": "medium",
+    "tags": "exposure,config,sentinel",
+    "remediation": "Move logs out of the web root or block them: they often hold paths, user names, addresses and errors with secrets.",
+    "description": "Log file exposed (Sentinel checks the content itself, not only the answer code)."
+   },
+   "sentinel": {
+    "set": "engagement",
+    "kind": "exposure",
+    "product": "Website",
+    "cpe": ""
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}{{p}}"
+     ],
+     "payloads": {
+      "p": [
+       "/error.log",
+       "/error_log",
+       "/debug.log",
+       "/storage/logs/laravel.log",
+       "/wp-content/debug.log"
+      ]
+     },
+     "attack": "batteringram",
+     "stop-at-first-match": true,
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      },
+      {
+       "type": "dsl",
+       "dsl": [
+        "!contains(tolower(body), '<html')",
+        "!contains(tolower(body), '<!doctype')"
+       ],
+       "condition": "and"
+      },
+      {
+       "type": "regex",
+       "part": "body",
+       "regex": [
+        "(?m)^\\[\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}",
+        "PHP (Fatal error|Warning|Notice|Parse error):",
+        "(?m)^\\[[A-Z][a-z]{2} [A-Z][a-z]{2} \\d{2} [\\d:.]+ \\d{4}\\] \\[\\w*:?error\\]",
+        "Stack trace:\\s*\\n#0"
+       ],
+       "condition": "or"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

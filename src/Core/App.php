@@ -315,7 +315,19 @@ final class App
             $dns === null ? null : new \Sentinel\Web\DomainChecker($dns, $connector, new HttpProbe($connector), self::scopeParser()),
             // Vendor default passwords (engagements only): 5 seconds between attempts; the test suite may shorten it.
             new \Sentinel\Scanning\DefaultCredentials($connector, self::webhookTestMode() ? (float) $config->get('testing.creds_spacing', 5.0) : 5.0),
-            new \Sentinel\Scanning\SmbShares($connector), static fn (string $pace): \Sentinel\Checks\Engine => self::checkEngine($pace, $connector));
+            new \Sentinel\Scanning\SmbShares($connector), static fn (string $pace): \Sentinel\Checks\Engine => self::checkEngine($pace, $connector),
+            static fn (): \Sentinel\Checks\Engine => self::edgeEngine($connector));
+    }
+
+    /**
+     * The engine for the daily edge-device set (1.77): only Sentinel's curated "daily" templates, at the gentle pace
+     * (no pauses in test mode, where it connects through the test suite's mocks).
+     */
+    public static function edgeEngine(Connector $connector): \Sentinel\Checks\Engine
+    {
+        $t = new \Sentinel\Checks\Transport($connector);
+        return new \Sentinel\Checks\Engine(self::checkPack()->daily(), \Closure::fromCallable([$t, 'http']), \Closure::fromCallable([$t, 'tcp']),
+            self::webhookTestMode() ? 'test' : 'gentle');
     }
 
     private static ?\Sentinel\Checks\TemplatePack $checkPack = null;

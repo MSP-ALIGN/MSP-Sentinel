@@ -47,7 +47,9 @@ final class WebsiteRepository
                  ON DUPLICATE KEY UPDATE kind = VALUES(kind), version = VALUES(version), cpe = VALUES(cpe), last_seen = UTC_TIMESTAMP()'
             );
             foreach (array_slice($components, 0, 20) as $c) {
-                $base = WebsiteChecker::CPES[$c['name']] ?? null;
+                // Edge devices (1.77) bring the CPE of Sentinel's own curated template; others use the fixed list.
+                $base = ($c['kind'] ?? '') === 'edge' ? (preg_match('/^cpe:\/[aoh]:[a-z0-9_.\-]{1,60}:[a-z0-9_.\-]{1,80}$/', (string) ($c['cpe'] ?? '')) === 1 ? (string) $c['cpe'] : null)
+                    : (WebsiteChecker::CPES[$c['name']] ?? null);
                 if ($base === null) {
                     continue;
                 }

@@ -86,6 +86,11 @@ final class ScanWorker
         private readonly ?SmbShares $smb = null,
         /** 1.76: makes the check-template engine for a pace ('gentle' or 'normal'). */
         private readonly ?\Closure $checkEngine = null,
+        /**
+         * 1.77: makes the engine for the small daily edge-device set (Sentinel's own curated "daily" checks: about 26
+         * GET requests per web service, no login, no exploit). Null leaves the daily scan without them.
+         */
+        private readonly ?\Closure $edgeEngine = null,
     ) {
         $this->log ??= static function (string $line): void {
         };
@@ -945,6 +950,9 @@ final class ScanWorker
                     // without a conclusive answer this time: a file that now answers "not there" is fixed.
                     $kept = $exposed['complete'] ? [] : array_diff((array) ($this->websiteStore->previousChecks($assetId, $port)['exposed'] ?? []), $exposed['checked']);
                     $checks['exposed'] = array_values(array_unique(array_merge($exposed['codes'], $kept)));
+                    if ($this->edgeEngine !== null && !$shouldStop($ip)) {
+                        $checks = $this->edgeChecks($checks, $ip, $port, $scheme, $assetId, fn (): bool => $shouldStop($ip));
+                    }
                     $this->websiteStore->saveChecks($assetId, $port, $checks);
                     if (isset($summary['verify_probe'])) {
                         $summary['verify_probe'][$ip . ':' . $port]['site_complete'] = $exposed['complete'];
@@ -965,6 +973,63 @@ final class ScanWorker
             $this->scans->logFinish($logId, 'checked', __('{t} certificate check(s), {w} web page(s)', ['t' => $checked['tls'], 'w' => $checked['web']]));
         }
         $summary['endpoints_checked'] = ($summary['endpoints_checked'] ?? 0) + $checked['tls'] + $checked['web'];
+    }
+
+    /**
+     * The daily edge-device and admin-page checks (1.77) on one web service: adds 'edge' (what was recognized:
+     * template id, product, kind, version) and, for each product with a version and a CPE, a component, so the
+     * usual vulnerability matching (VulnMatcher::matchComponents) finds known-exploited versions.
+     *
+     * Untrusted: everything the service answers. The curated templates were compiled under the pack's safety rules
+     * (GET requests on the target only, content proof required); product, kind and CPE come from Sentinel's own
+     * template, and only a version-shaped extracted value is kept (Engine::versionOf). A partial run (stopped, or no
+     * answer at all) keeps the previous results, so a hiccup never resolves a finding.
+     *
+     * @param array<string,mixed> $checks the website checks so far
+     * @return array<string,mixed>
+     */
+    private function edgeChecks(array $checks, string $ip, int $port, string $scheme, int $assetId, callable $stop): array
+    {
+        $run = ($this->edgeEngine)()->run($ip, [['port' => $port, 'service' => $scheme]], $stop);
+        $edge = [];
+        foreach ($run['matches'] as $m) {
+            $meta = $m['sentinel'] ?? null;
+            if (!is_array($meta)) {
+                continue;
+            }
+            $key = (string) $m['id'];
+            // Several requests of one template can match: keep one entry per template, preferring one with a version.
+            if (isset($edge[$key]) && ($edge[$key]['version'] !== '' || (string) ($m['version'] ?? '') === '')) {
+                continue;
+            }
+            $edge[$key] = ['id' => $key, 'product' => (string) $meta['product'], 'kind' => (string) $meta['kind'], 'cpe' => (string) $meta['cpe'],
+                'version' => (string) ($m['version'] ?? ''), 'severity' => (string) $m['severity']];
+        }
+        if (!$run['complete']) {
+            foreach ((array) ($this->websiteStore->previousChecks($assetId, $port)['edge'] ?? []) as $old) {
+                if (is_array($old) && isset($old['id']) && !isset($edge[(string) $old['id']])) {
+                    $edge[(string) $old['id']] = $old;
+                }
+            }
+        }
+        // A version read by one check (e.g. the Exchange build from OWA) belongs to every check of the same product.
+        $versions = [];
+        foreach ($edge as $e) {
+            if ($e['version'] !== '') {
+                $versions[$e['product']] ??= $e['version'];
+            }
+        }
+        $checks['edge'] = array_values($edge);
+        $seen = [];
+        foreach ($edge as $e) {
+            $v = $e['version'] !== '' ? $e['version'] : ($versions[$e['product']] ?? '');
+            if ($v === '' || $e['cpe'] === '' || isset($seen[$e['cpe']])) {
+                continue;
+            }
+            $seen[$e['cpe']] = true;
+            $checks['components'][] = ['kind' => 'edge', 'name' => $e['product'], 'version' => $v, 'cpe' => $e['cpe']];
+        }
+        return $checks;
     }
 
     /**

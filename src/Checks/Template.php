@@ -124,7 +124,7 @@ final class Template
         return [
             'id' => $id, 'kind' => $kind, 'name' => $clean($info['name'] ?? $id, 200), 'severity' => $severity, 'tags' => array_slice($tags, 0, 20),
             'cve' => strtoupper($cves[0] ?? ''), 'description' => $clean($info['description'] ?? '', 600), 'remediation' => $clean($info['remediation'] ?? '', 600),
-            'references' => array_slice($refs, 0, 3), 'requests' => $requests, 'vars' => $vars,
+            'references' => array_slice($refs, 0, 3), 'requests' => $requests, 'vars' => $vars, 'sentinel' => self::sentinelMeta($id, $t['sentinel'] ?? null),
         ];
     }
 
@@ -473,6 +473,37 @@ final class Template
             $out[] = $x;
         }
         return $out;
+    }
+
+    /** What a Sentinel check is for (1.77): the product it identifies and how a match is judged. */
+    public const KINDS = ['admin', 'portal', 'app', 'eol', 'exposure'];
+
+    /**
+     * Sentinel's own metadata of a curated check (1.77; only ids starting "sentinel-" may carry it): which set it is in
+     * ("daily": also run by the regular external scan; "engagement": engagements only), its kind (admin: an
+     * infrastructure management page; portal: a VPN or remote-access login meant for users; app: an application's
+     * admin page; eol: a product out of support; exposure: an exposed file or endpoint), the product's name, and the
+     * product id (CPE, without the version) its version is matched with.
+     *
+     * @return array{set:string, kind:string, product:string, cpe:string}|null
+     */
+    private static function sentinelMeta(string $id, mixed $m): ?array
+    {
+        if ($m === null) {
+            return null;
+        }
+        if (!str_starts_with($id, 'sentinel-') || !is_array($m)) {
+            throw new UnsupportedTemplate('sentinel metadata');
+        }
+        $set = (string) ($m['set'] ?? '');
+        $kind = (string) ($m['kind'] ?? '');
+        $product = trim((string) ($m['product'] ?? ''));
+        $cpe = (string) ($m['cpe'] ?? '');
+        if (!in_array($set, ['daily', 'engagement'], true) || !in_array($kind, self::KINDS, true) || $product === '' || mb_strlen($product) > 80
+            || ($cpe !== '' && preg_match('#^cpe:/[aoh]:[a-z0-9_.\-]{1,60}:[a-z0-9_.\-]{1,80}$#', $cpe) !== 1)) {
+            throw new UnsupportedTemplate('sentinel metadata');
+        }
+        return ['set' => $set, 'kind' => $kind, 'product' => $product, 'cpe' => $cpe];
     }
 
     /** A DSL expression that reads no multi-request variables (body_2, status_code_1 ...). */

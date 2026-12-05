@@ -1,0 +1,23 @@
+{
+ "/": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><head><title>Example Co remote access</title></head><body><a href=\"/dana-na/auth/url_default/welcome.cgi\">Sign in</a></body></html>"
+ },
+ "/dana-na/auth/url_default/welcome.cgi": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><head><title>Ivanti Connect Secure</title><link rel=\"stylesheet\" href=\"/dana-na/css/ds.css\"></head><body><form><input type=\"password\" name=\"password\"></form></body></html>"
+ },
+ "/dana-na/nc/nc_gina_ver.txt": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "text/plain"
+  },
+  "body": "<PARAM NAME=\"ProductName\" VALUE=\"Ivanti Connect Secure\">\n<PARAM NAME=\"ProductVersion\" VALUE=\"22.7.1.1234\">\n"
+ }
+}
