@@ -89,6 +89,35 @@ $other = count($device['software']) - count($matched);
             </div>
         </div>
         <?php endif; ?>
+        <?php if (($linuxServer ?? null) !== null): $lx = $linuxServer['target']; // 1.78: read over SSH (untrusted values, escaped) ?>
+        <div class="card mb-3" id="linux">
+            <div class="card-header"><h2 class="card-title h6 mb-0"><i class="bi bi-terminal me-1" aria-hidden="true"></i><?= e(__('Linux server (signed in over SSH)')) ?></h2></div>
+            <div class="card-body small">
+                <dl class="row mb-0">
+                    <dt class="col-sm-4"><?= e(__('System')) ?></dt><dd class="col-sm-8"><?= e($lx['os_name'] !== '' ? $lx['os_name'] : __('not read yet')) ?></dd>
+                    <?php if ($lx['kernel'] !== ''): ?><dt class="col-sm-4"><?= e(__('Kernel')) ?></dt><dd class="col-sm-8 font-monospace"><?= e($lx['kernel']) ?></dd><?php endif; ?>
+                    <dt class="col-sm-4"><?= e(__('Packages')) ?></dt><dd class="col-sm-8"><?= e($lx['read_at'] !== null ? __('{n} installed ({m}), read {t}', ['n' => (int) $lx['package_count'], 'm' => $lx['manager'], 't' => when($lx['read_at'])]) : __('not read yet')) ?></dd>
+                    <dt class="col-sm-4"><?= e(__('Last sign-in')) ?></dt><dd class="col-sm-8"><?= e(\Sentinel\Agent\SshRepository::statusLabel((string) $lx['status'])) ?><?= $lx['checked_at'] !== null ? ' · ' . e(when($lx['checked_at'])) : '' ?></dd>
+                    <dt class="col-sm-4"><?= e(__('Security data')) ?></dt><dd class="col-sm-8">
+                        <?php if ($linuxServer['release'] === null): ?><span class="text-body-secondary"><?= e(__('This distribution is not covered: its packages are listed but not matched to vulnerabilities.')) ?></span>
+                        <?php elseif (!$linuxServer['has_data']): ?><span class="text-body-secondary"><?= e(__('{r}: not downloaded yet (at the next vulnerability data refresh).', ['r' => $linuxServer['release']['label']])) ?></span>
+                        <?php else: ?><?= e(__('{r} (OSV.dev distribution data)', ['r' => $linuxServer['release']['label']])) ?><?php endif; ?></dd>
+                </dl>
+            </div>
+            <?php if ($linuxServer['vulns'] !== []): ?>
+            <div class="card-body small p-0 border-top">
+                <table class="table table-sm mb-0"><caption class="px-3"><?= e(__('Security fixes published by the distribution but not installed')) ?></caption>
+                <thead><tr><th scope="col"><?= e(__('Package')) ?></th><th scope="col"><?= e(__('Installed')) ?></th><th scope="col"><?= e(__('Fixed in')) ?></th><th scope="col"><?= e(__('CVE')) ?></th><th scope="col"><?= e(__('Rating')) ?></th></tr></thead><tbody>
+                <?php foreach ($linuxServer['vulns'] as $v): ?>
+                <tr><td class="font-monospace"><?= e($v['package']) ?></td><td class="font-monospace text-break"><?= e($v['installed']) ?></td><td class="font-monospace text-break"><?= e($v['fixed']) ?></td>
+                    <td class="font-monospace"><?= e($v['cve']) ?><?php if ($v['advisory'] !== '' && $v['advisory'] !== $v['cve']): ?><div class="text-body-secondary"><?= e($v['advisory']) ?></div><?php endif; ?></td>
+                    <td><?= e(ucfirst((string) $v['severity'])) ?><?= $v['score'] !== null ? ' ' . e((string) $v['score']) : '' ?></td></tr>
+                <?php endforeach; ?>
+                </tbody></table>
+            </div>
+            <?php endif; ?>
+        </div>
+        <?php endif; ?>
         <div class="card mb-3">
             <div class="card-header"><h2 class="card-title h6 mb-0"><?= e(__('Problems and findings')) ?></h2></div>
             <div class="card-body small">

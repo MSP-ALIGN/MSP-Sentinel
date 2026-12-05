@@ -533,6 +533,41 @@ final class FindingsEngine
                     ]);
                 }
             }
+            // Signed-in Linux servers (1.78): missing security updates per server (from the distribution's own data), and a
+            // changed host key that stopped sign-in. Only servers read at least once; stored results change only on a read.
+            $linux = $this->db->prepare("SELECT t.*, d.name AS device_name FROM ssh_targets t LEFT JOIN devices d ON d.id = t.device_id WHERE t.client_id = :c");
+            $linux->execute(['c' => $clientId]);
+            $linuxTargets = $linux->fetchAll();
+            if ($linuxTargets !== []) {
+                $vulnRows = $this->db->prepare('SELECT v.* FROM ssh_vulns v JOIN ssh_targets t ON t.id = v.target_id WHERE t.client_id = :c');
+                $vulnRows->execute(['c' => $clientId]);
+                $byTarget = [];
+                foreach ($vulnRows->fetchAll() as $v) {
+                    $byTarget[(int) $v['target_id']][] = $v;
+                }
+                $kevSet = [];
+                $cveList = array_values(array_unique(array_merge([], ...array_map(static fn (array $l): array => array_column($l, 'cve'), array_values($byTarget)))));
+                foreach (array_chunk($cveList, 500) as $chunk) {
+                    $k = $this->db->prepare('SELECT cve_id FROM kev_catalog WHERE cve_id IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')');
+                    $k->execute($chunk);
+                    foreach ($k->fetchAll(PDO::FETCH_COLUMN) as $id) {
+                        $kevSet[(string) $id] = true;
+                    }
+                }
+                foreach ($linuxTargets as $t) {
+                    $name = (string) ($t['device_name'] ?? '') !== '' && (string) $t['device_name'] !== (string) $t['ip'] ? $t['device_name'] . ' (' . $t['ip'] . ')' : (string) $t['ip'];
+                    $deviceId = $t['device_id'] !== null ? (int) $t['device_id'] : null;
+                    foreach ([\Sentinel\Agent\LinuxRules::updatesIssue($t, $byTarget[(int) $t['id']] ?? [], $kevSet), \Sentinel\Agent\LinuxRules::hostKeyIssue($t)] as $issue) {
+                        if ($issue === null) {
+                            continue;
+                        }
+                        $add("linux:{$t['id']}:{$issue['code']}", [
+                            'type' => $issue['code'] === 'linux_updates' ? 'vuln' : 'device', 'severity' => $issue['severity'], 'title' => $issue['text'], 'detail' => $issue['detail'],
+                            'target' => $name, 'evidence' => $issue['evidence'], 'cve_id' => $issue['cve'] ?? null, 'source' => 'agent', 'device_id' => $deviceId,
+                        ]);
+                    }
+                }
+            }
             // One finding per device and program (not per CVE): it lists the CVEs and takes the grade of the worst one,
             // so a few months of browser updates can't turn into thousands of findings.
             $groups = [];
