@@ -32,6 +32,8 @@ final class JobVerifier
 {
     public const MAX_PORTS = 1000;
     public const MAX_LISTEN = 300;
+    /** Linux servers signed in to over SSH in one scan at most (1.78). */
+    public const MAX_SSH = 64;
     /** Engagement tests an agent runs (the same fixed list as the server's EngagementRepository::TESTS). */
     public const ENGAGEMENT_TESTS = ['tcp_full', 'udp_common', 'nse_safe', 'anon_access', 'default_creds', 'templates'];
 
@@ -48,7 +50,7 @@ final class JobVerifier
      * Check a signed job.
      *
      * @param list<int> $doneIds Jobs this agent already ran.
-     * @return array{job_id:int, kind:string, targets:list<string>, ports:list<int>, udp_ports:list<int>, ranges:list<string>,
+     * @return array{job_id:int, kind:string, targets:list<string>, ports:list<int>, udp_ports:list<int>, ranges:list<string>, ssh:list<array{ip:string, port:int, user:string, host_key:string, auth:string}>,
      *               directory:?array{domain:string, dc_ip:string, cert_trusted:string}, listen:int, timing:string, snmp_read:bool,
      *               engagement:?array{id:int, tests:list<string>, exclusions:list<string>, ends_at:int, creds_done:array<string,true>, creds_retest:?array<string,array<string,string>>}}|string The job, or why it was refused.
      */
@@ -228,7 +230,25 @@ final class JobVerifier
                 $snmpTargets[] = $p['cidr'];
             }
         }
+        // 1.78: Linux servers to sign in to over SSH (full scans only): one address each, inside the signed authorization,
+        // a port, a POSIX user name, the pinned host keys ('' before the first contact) and how to sign in. At most 64.
+        $ssh = [];
+        if (isset($job['ssh'])) {
+            if ($job['kind'] !== 'full' || !is_array($job['ssh']) || count($job['ssh']) > self::MAX_SSH) {
+                return 'invalid SSH targets';
+            }
+            foreach ($job['ssh'] as $t) {
+                $ip = is_array($t) ? ($t['ip'] ?? null) : null;
+                if (!is_string($ip) || filter_var($ip, FILTER_VALIDATE_IP) === false || !isset(InternalRanges::parse($ip)['cidr']) || !InternalRanges::allWithin([$ip], $ranges)
+                    || !is_int($t['port'] ?? null) || $t['port'] < 1 || $t['port'] > 65535 || !is_string($t['user'] ?? null) || !SshInventory::validUser($t['user'])
+                    || !in_array($t['auth'] ?? null, ['key', 'password'], true) || !is_string($t['host_key'] ?? null) || strlen($t['host_key']) > 6000
+                    || ($t['host_key'] !== '' && SshInventory::hostKeys($t['host_key']) === [])) {
+                    return 'invalid SSH targets';
+                }
+                $ssh[] = ['ip' => $ip, 'port' => $t['port'], 'user' => $t['user'], 'host_key' => $t['host_key'], 'auth' => $t['auth']];
+            }
+        }
         return ['job_id' => $jobId, 'kind' => (string) $job['kind'], 'targets' => $targets, 'ports' => array_values($ports), 'udp_ports' => array_values($udp), 'ranges' => $ranges,
-                'directory' => $directory, 'listen' => $listen, 'timing' => $timing, 'engagement' => $engagement, 'snmp_read' => $snmpRead, 'snmp_targets' => $snmpTargets];
+                'directory' => $directory, 'listen' => $listen, 'timing' => $timing, 'engagement' => $engagement, 'snmp_read' => $snmpRead, 'snmp_targets' => $snmpTargets, 'ssh' => $ssh];
     }
 }

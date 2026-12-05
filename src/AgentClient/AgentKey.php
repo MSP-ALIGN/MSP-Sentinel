@@ -80,10 +80,23 @@ final class AgentKey
         return 'msp-sentinel-snmp-v1|agent=' . $agentId . '|nonce=' . $nonce . '|user=' . $username;
     }
 
-    /** The binding for a purpose ('directory_password' or 'snmp'). */
+    /**
+     * The binding of a sealed SSH password (1.78): its own prefix, so it never opens as the directory password or the
+     * SNMP credentials. Must match the form's data-aad-prefix (views/clients/agents.php).
+     */
+    public static function sshAad(int $agentId, string $nonce, string $username): string
+    {
+        return 'msp-sentinel-ssh-v1|agent=' . $agentId . '|nonce=' . $nonce . '|user=' . $username;
+    }
+
+    /** The binding for a purpose ('directory_password', 'snmp' or 'ssh'). */
     public static function aad(string $purpose, int $agentId, string $nonce, string $username): string
     {
-        return $purpose === 'snmp' ? self::snmpAad($agentId, $nonce, $username) : self::directoryAad($agentId, $nonce, $username);
+        return match ($purpose) {
+            'snmp' => self::snmpAad($agentId, $nonce, $username),
+            'ssh' => self::sshAad($agentId, $nonce, $username),
+            default => self::directoryAad($agentId, $nonce, $username),
+        };
     }
 
     /**

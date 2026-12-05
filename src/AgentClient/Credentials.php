@@ -8,7 +8,8 @@ use Sentinel\Agent\Signer;
 
 /**
  * A secret this agent holds for its site, received sealed through Sentinel: the directory password (purpose
- * 'directory_password') or, since 1.71, the SNMP credentials (purpose 'snmp', a JSON object). One instance and file per
+ * 'directory_password'), since 1.71 the SNMP credentials (purpose 'snmp', a JSON object), and since 1.78 the SSH password
+ * (purpose 'ssh'). One instance and file per
  * purpose; a box only opens under its own purpose's binding (AgentKey::aad), and drops or "forget" instructions for
  * another purpose are not this instance's.
  *

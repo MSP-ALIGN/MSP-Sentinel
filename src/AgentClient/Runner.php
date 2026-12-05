@@ -79,6 +79,9 @@ final class Runner
         private readonly ?\Sentinel\Snmp\SnmpClient $snmp = null,
         /** 1.76: makes the check-template engine for a pace (the agent's own copy of the vetted pack). */
         private readonly ?\Closure $checkEngine = null,
+        /** 1.78: signed-in Linux inventory over SSH, and the optional SSH password it holds (sealed, purpose 'ssh'). */
+        private readonly ?SshInventory $ssh = null,
+        private readonly ?Credentials $sshCredentials = null,
     ) {
         $this->log = $log;
     }
@@ -118,6 +121,7 @@ final class Runner
             ($this->log)('Sentinel no longer accepts this agent (revoked?). Deleting the directory password and stopping.');
             $this->credentials?->wipe();
             $this->snmpCredentials?->wipe();
+            $this->sshCredentials?->wipe();
             return -1;
         }
         if ($res['status'] !== 200) {
@@ -211,7 +215,10 @@ final class Runner
             + ($this->updater !== null ? ['release_key_fp' => \Sentinel\System\ReleaseManifest::keyFingerprint($this->updater->releaseKey())] : [])
             + ($this->key !== null ? ['box_public_key' => $this->key->publicKey(), 'holds_directory' => $holds,
                                       'directory_username' => $holds ? $this->credentials?->username() : '',
-                                      'holds_snmp' => $this->snmpCredentials?->holds() ?? false, 'snmp_username' => $this->snmpCredentials?->username() ?? ''] : []);
+                                      'holds_snmp' => $this->snmpCredentials?->holds() ?? false, 'snmp_username' => $this->snmpCredentials?->username() ?? '',
+                                      'holds_ssh' => $this->sshCredentials?->holds() ?? false, 'ssh_username' => $this->sshCredentials?->username() ?? ''] : [])
+            // 1.78: the agent's SSH public key, for admins to install on the servers it may sign in to (never the private key).
+            + ($idle && $this->ssh !== null ? ['ssh_public_key' => $this->ssh->publicKey()] : []);
     }
 
     /**
@@ -236,6 +243,10 @@ final class Runner
                 $what = 'SNMP credentials';
                 $r = $this->snmpCredentials->accept($s['payload'], $s['signature']);
             }
+            if ($r === null && $this->sshCredentials !== null) {
+                $what = 'SSH password';
+                $r = $this->sshCredentials->accept($s['payload'], $s['signature']);
+            }
             if ($r === null) {
                 ($this->log)('Ignored a sealed secret that is not signed for this agent.');
                 continue;
@@ -257,6 +268,10 @@ final class Runner
         $f = $data['forget_snmp'] ?? null;
         if (is_array($f) && is_string($f['payload'] ?? null) && is_string($f['signature'] ?? null) && $this->snmpCredentials?->forget($f['payload'], $f['signature'])) {
             ($this->log)('SNMP credentials deleted, as Sentinel asked.');
+        }
+        $f = $data['forget_ssh'] ?? null;
+        if (is_array($f) && is_string($f['payload'] ?? null) && is_string($f['signature'] ?? null) && $this->sshCredentials?->forget($f['payload'], $f['signature'])) {
+            ($this->log)('SSH password deleted, as Sentinel asked.');
         }
     }
 
@@ -442,6 +457,20 @@ final class Runner
             $password = $this->credentials?->password();
             $extra['directory'] = $this->directory->run($job['directory'], $this->credentials?->username() ?? '', $password);
             $password = null;
+        }
+        // 1.78: signed-in inventory of the Linux servers listed in the signed job (each address, port, user and pinned host
+        // key is in the job). One fixed read-only command per server; the password, if any, is opened only for these.
+        if ($job['kind'] === 'full' && ($job['ssh'] ?? []) !== [] && $this->ssh !== null && !$shouldStop()) {
+            $needsPassword = in_array('password', array_column($job['ssh'], 'auth'), true);
+            $password = $needsPassword ? (string) $this->sshCredentials?->password() : '';
+            $extra['ssh'] = [];
+            foreach ($job['ssh'] as $t) {
+                if ($shouldStop()) {
+                    break;
+                }
+                $extra['ssh'][] = $this->ssh->collect($t, $password, $shouldStop);
+            }
+            $password = '';
         }
         if ($job['kind'] === 'full' && ($job['listen'] ?? 0) > 0 && $this->listener !== null && !$shouldStop()) {
             $extra['names'] = $this->listener->listen($job['listen'], static fn (string $ip): bool => InternalRanges::allWithin([$ip], $job['ranges']), $shouldStop);
