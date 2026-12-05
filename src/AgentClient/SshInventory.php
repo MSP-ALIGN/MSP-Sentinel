@@ -32,7 +32,7 @@ final class SshInventory
     public const COMMAND = "cat /etc/os-release 2>/dev/null; echo '@@SENTINEL-KERNEL@@'; uname -r; echo '@@SENTINEL-PACKAGES@@'; "
         . "if command -v dpkg-query >/dev/null 2>&1; then echo dpkg; dpkg-query -W -f='\${Package}\\t\${Version}\\t\${source:Package}\\t\${source:Version}\\t\${db:Status-Abbrev}\\t\${Architecture}\\n'; "
         . "elif command -v rpm >/dev/null 2>&1; then echo rpm; rpm -qa --qf '%{NAME}\\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\\t%{SOURCERPM}\\t%{ARCH}\\n'; "
-        . "elif command -v apk >/dev/null 2>&1; then echo apk; apk list -I 2>/dev/null; fi";
+        . "elif command -v apk >/dev/null 2>&1; then echo apk; apk list -I 2>/dev/null; fi; echo '@@SENTINEL-END@@'";
 
     /** Most bytes read from one server, packages kept, and seconds for one sign-in. */
     public const MAX_OUTPUT = 16_777_216;
@@ -122,7 +122,8 @@ final class SshInventory
                 '-o', 'StrictHostKeyChecking=yes', '-o', 'UserKnownHostsFile=' . $known, '-o', 'GlobalKnownHostsFile=' . $null,
                 '-o', 'CheckHostIP=no', '-o', 'UpdateHostKeys=no', '-o', 'HashKnownHosts=no', '-o', 'ConnectTimeout=10',
                 '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=2', '-o', 'ClearAllForwardings=yes', '-o', 'PermitLocalCommand=no',
-                '-o', 'ControlMaster=no', '-o', 'ControlPath=none', '-o', 'LogLevel=ERROR', '-p', (string) $t['port'], '-l', $t['user']];
+                '-o', 'ControlMaster=no', '-o', 'ControlPath=none', '-o', 'LogLevel=ERROR', '-o', 'HostKeyAlgorithms=' . self::hostKeyAlgorithms($pinned),
+                '-p', (string) $t['port'], '-l', $t['user']];
             $env = [];
             if ($usePassword) {
                 $askpass = $this->askpassHelper();
@@ -160,16 +161,33 @@ final class SshInventory
             $out['error'] = $code === -1 ? 'timed out' : 'unexpected answer (' . self::clean($stderr !== '' ? $stderr : $stdout, 120) . ')';
             return $out;
         }
+        // Only a whole answer counts: a read cut short (timeout, size cap, stop, dropped connection) or one with more
+        // packages than are kept would look like packages were removed and close real findings. It is reported as an
+        // error instead, so Sentinel keeps the previous package list.
+        if ($code !== 0 || !$parsed['complete'] || $parsed['truncated']) {
+            $out['error'] = match (true) {
+                $code === -1 => 'timed out or stopped before the package list was complete',
+                $parsed['truncated'] => 'more than ' . self::MAX_PACKAGES . ' packages',
+                default => 'incomplete answer (exit code ' . $code . ')',
+            };
+            return $out;
+        }
+        unset($parsed['complete'], $parsed['truncated']);
         return array_merge($out, $parsed, ['status' => $parsed['manager'] === '' ? 'no_package_manager' : 'ok', 'error' => '']);
     }
 
     /**
-     * What the fixed command printed: os-release fields, kernel, package manager and packages.
+     * What the fixed command printed: os-release fields, kernel, package manager and packages. complete: the end
+     * marker arrived (the command ran to its last line); truncated: more packages than MAX_PACKAGES were listed.
      *
-     * @return array{os:array<string,string>, kernel:string, manager:string, packages:list<array{name:string, version:string, source:string, source_version:string, arch:string}>}
+     * @return array{os:array<string,string>, kernel:string, manager:string, packages:list<array{name:string, version:string, source:string, source_version:string, arch:string}>, complete:bool, truncated:bool}
      */
     public static function parse(string $output): array
     {
+        $complete = preg_match('/^@@SENTINEL-END@@\s*$/m', $output, $em, PREG_OFFSET_CAPTURE) === 1;
+        if ($complete) {
+            $output = substr($output, 0, (int) $em[0][1]);
+        }
         $parts = preg_split('/^@@SENTINEL-(KERNEL|PACKAGES)@@\s*$/m', $output, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$output];
         $os = [];
         foreach (preg_split('/\R/', (string) $parts[0]) ?: [] as $line) {
@@ -189,8 +207,10 @@ final class SshInventory
         $lines = preg_split('/\R/', ltrim($pkgText)) ?: [];
         $manager = in_array(trim((string) ($lines[0] ?? '')), ['dpkg', 'rpm', 'apk'], true) ? trim((string) $lines[0]) : '';
         $packages = [];
+        $truncated = false;
         foreach (array_slice($lines, 1) as $line) {
             if (count($packages) >= self::MAX_PACKAGES) {
+                $truncated = true;
                 break;
             }
             $p = match ($manager) {
@@ -203,7 +223,7 @@ final class SshInventory
                 $packages[] = $p;
             }
         }
-        return ['os' => $os, 'kernel' => $kernel, 'manager' => $manager, 'packages' => $packages];
+        return ['os' => $os, 'kernel' => $kernel, 'manager' => $manager, 'packages' => $packages, 'complete' => $complete, 'truncated' => $truncated];
     }
 
     /** @return array{name:string, version:string, source:string, source_version:string, arch:string}|null */
@@ -251,7 +271,7 @@ final class SshInventory
     /** Package versions (epoch, upstream, revision; letters, digits and . + ~ : - _), at most 200 characters. */
     public static function validVersion(string $v): bool
     {
-        return preg_match('/^[A-Za-z0-9][A-Za-z0-9.+~:_-]{0,199}$/', $v) === 1;
+        return preg_match('/^[A-Za-z0-9][A-Za-z0-9.+~^:_-]{0,199}$/', $v) === 1; // "^": rpm's after-release marker
     }
 
     /** POSIX-style user names only, so a name can never be read as an ssh option. */
@@ -269,7 +289,7 @@ final class SshInventory
     {
         $keys = [];
         foreach (preg_split('/\R/', $text) ?: [] as $line) {
-            if (preg_match('~(?:^|\s)((?:ssh-ed25519|ecdsa-sha2-nistp(?:256|384|521)|rsa-sha2-(?:256|512)|ssh-rsa) [A-Za-z0-9+/]{40,1400}={0,2})\s*$~', trim($line), $m) === 1) {
+            if (preg_match('~(?:^|\s)((?:ssh-ed25519|ecdsa-sha2-nistp(?:256|384|521)|rsa-sha2-(?:256|512)|ssh-rsa) [A-Za-z0-9+/]{40,2800}={0,2})\s*$~', trim($line), $m) === 1) {
                 $keys[$m[1]] = true;
             }
         }
@@ -284,7 +304,45 @@ final class SshInventory
     private function scanKeys(string $ip, int $port): array
     {
         [, $stdout] = $this->exec([$this->keyscan, '-T', '10', '-p', (string) $port, '-t', 'ed25519,ecdsa,rsa', '--', $ip], [], 40, 65536);
-        return self::hostKeys($stdout);
+        return self::strongestKey(self::hostKeys($stdout));
+    }
+
+    /**
+     * Only the strongest key type (ed25519, then ECDSA, then RSA). ssh-keyscan opens one connection per key type, but the
+     * strict sign-in afterwards proves only the key it negotiated; pinning just one key, and allowing only its type
+     * (HostKeyAlgorithms), means the pin is exactly what the sign-in checked. Otherwise someone answering only the RSA
+     * keyscan connection at first contact could get a key of their own pinned beside the real one.
+     *
+     * @param list<string> $keys known_hosts-form keys
+     * @return list<string> at most one key
+     */
+    public static function strongestKey(array $keys): array
+    {
+        foreach (['ssh-ed25519 ', 'ecdsa-sha2-nistp521 ', 'ecdsa-sha2-nistp384 ', 'ecdsa-sha2-nistp256 ', 'rsa-sha2-512 ', 'rsa-sha2-256 ', 'ssh-rsa '] as $type) {
+            foreach ($keys as $k) {
+                if (str_starts_with($k, $type)) {
+                    return [$k];
+                }
+            }
+        }
+        return [];
+    }
+
+    /**
+     * The HostKeyAlgorithms value that allows exactly the pinned keys' types (an RSA key: its SHA-2 signatures).
+     *
+     * @param list<string> $keys known_hosts-form keys (already validated by hostKeys())
+     */
+    public static function hostKeyAlgorithms(array $keys): string
+    {
+        $algs = [];
+        foreach ($keys as $k) {
+            $type = (string) strtok($k, ' ');
+            foreach (in_array($type, ['ssh-rsa', 'rsa-sha2-256', 'rsa-sha2-512'], true) ? ['rsa-sha2-512', 'rsa-sha2-256'] : [$type] as $a) {
+                $algs[$a] = true;
+            }
+        }
+        return implode(',', array_keys($algs));
     }
 
     /** The askpass helper: prints the password from its own environment, nothing else (state folder, 0700). */

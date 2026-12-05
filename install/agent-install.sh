@@ -15,7 +15,7 @@
 # See what it would do, without changing anything:
 #   ./install/agent-install.sh --dry-run --server https://sentinel.msp.example --code SNE-...
 #
-# What it does (install): installs PHP (CLI) and nmap, creates the unprivileged
+# What it does (install): installs PHP (CLI), nmap and the OpenSSH client, creates the unprivileged
 # "sentinel-agent" system user, copies the release to /opt/sentinel-agent,
 # enrolls the agent with the code (pinning Sentinel's signing key), and starts
 # the hardened systemd service "sentinel-agent".
@@ -238,9 +238,9 @@ printf '%s' "$code" | grep -Eq '^SNE(-[A-Z2-9]{5}){4}$' || die "That is not a va
 if [ -n "$ca" ] && [ ! -r "$ca" ] && [ "$dry" -eq 0 ]; then die "CA file not readable: $ca"; fi
 if [ -f "$CONF_DIR/agent.json" ] && [ "$dry" -eq 0 ]; then die "This machine is already enrolled. Use --upgrade, or --uninstall first."; fi
 
-say "Packages (PHP ${PHPV} CLI, nmap)"
+say "Packages (PHP ${PHPV} CLI, nmap, OpenSSH client)"
 run apt-get update
-run apt-get install -y ca-certificates curl gnupg rsync nmap
+run apt-get install -y ca-certificates curl gnupg rsync nmap openssh-client
 if [ "${ID:-}-${VERSION_ID:-}" = debian-13 ]; then
   : # Debian 13 ships PHP 8.4 itself.
 elif [ "${ID:-}" = debian ]; then

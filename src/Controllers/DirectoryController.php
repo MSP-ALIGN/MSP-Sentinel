@@ -250,6 +250,7 @@ final class DirectoryController extends Controller
             Session::flash('warning', __('That key is no longer the one the server presented. Check the page again.'));
         } else {
             $this->audit($request, 'site.ssh_key_accepted', 'site', (int) $site['id'], ['client_id' => (int) $client['id'], 'target' => $target, 'fingerprint' => mb_substr($fingerprint, 0, 300)]);
+            App::findingsEngine()->refreshClient((int) $client['id']); // the changed-key Warning closes now
             Session::flash('success', __('New host key pinned. The agent signs in to the server again from the next full scan.'));
         }
         return Response::redirect('/clients/' . (int) $client['id'] . '/agents#ssh-' . (int) $site['id']);
@@ -262,6 +263,7 @@ final class DirectoryController extends Controller
         $target = (int) ($params['target'] ?? 0);
         if (App::sshInventory()->resetKey((int) $site['id'], $target)) {
             $this->audit($request, 'site.ssh_key_reset', 'site', (int) $site['id'], ['client_id' => (int) $client['id'], 'target' => $target]);
+            App::findingsEngine()->refreshClient((int) $client['id']); // the changed-key Warning closes now
             Session::flash('success', __('Pinned key forgotten. The agent pins the key the server presents at the next full scan.'));
         }
         return Response::redirect('/clients/' . (int) $client['id'] . '/agents#ssh-' . (int) $site['id']);

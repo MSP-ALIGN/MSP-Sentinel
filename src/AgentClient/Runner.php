@@ -468,7 +468,9 @@ final class Runner
                 if ($shouldStop()) {
                     break;
                 }
-                $extra['ssh'][] = $this->ssh->collect($t, $password, $shouldStop);
+                // The password is bound to one user name: never offered for another (Sentinel filters too).
+                $forUser = $t['auth'] === 'password' && $t['user'] !== (string) $this->sshCredentials?->username() ? '' : $password;
+                $extra['ssh'][] = $this->ssh->collect($t, $forUser, $shouldStop);
             }
             $password = '';
         }

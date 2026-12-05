@@ -534,12 +534,16 @@ final class AgentRepository
         return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
     }
 
-    /** Mark a job as handed to its agent. */
-    public function markSent(int $jobId): void
+    /**
+     * Mark a job as handed to its agent, with the Linux servers it carries (1.78; see SshRepository::sentMap()).
+     *
+     * @param array<string,string> $sshSent "ip|port" => SHA-256 of the host key pin sent (built by Sentinel, not the agent)
+     */
+    public function markSent(int $jobId, array $sshSent = []): void
     {
         // From now on the job lives on a lease the agent renews while it works (see extendLease).
-        $this->db->prepare("UPDATE agent_jobs SET status = 'sent', sent_at = UTC_TIMESTAMP(), expires_at = UTC_TIMESTAMP() + INTERVAL " . self::LEASE_MINUTES . " MINUTE
-                            WHERE id = :id AND status = 'queued'")->execute(['id' => $jobId]);
+        $this->db->prepare("UPDATE agent_jobs SET status = 'sent', sent_at = UTC_TIMESTAMP(), expires_at = UTC_TIMESTAMP() + INTERVAL " . self::LEASE_MINUTES . " MINUTE,
+                            ssh_sent = :ssh WHERE id = :id AND status = 'queued'")->execute(['id' => $jobId, 'ssh' => $sshSent === [] ? null : json_encode($sshSent)]);
     }
 
     /**

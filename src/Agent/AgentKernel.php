@@ -285,7 +285,9 @@ final class AgentKernel
                         : __('Canceled: the site has no valid internal authorization any more.')]]);
                     continue;
                 }
-                App::agents()->markSent((int) $job['id']);
+                // The Linux servers this job may report on, with the pin each was sent with (read back from what was signed).
+                $payload = json_decode($signed['payload'], true);
+                App::agents()->markSent((int) $job['id'], SshRepository::sentMap(is_array($payload['ssh'] ?? null) ? $payload['ssh'] : []));
                 $jobs[] = $signed;
             }
         }

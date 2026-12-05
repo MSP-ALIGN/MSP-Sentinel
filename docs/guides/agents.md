@@ -103,7 +103,9 @@ full, is shown but not matched against vulnerabilities, and the device page says
 Since 1.78 the agent can sign in to your Linux servers during full scans and list their installed packages, so
 Sentinel can tell which security updates are missing. Supported: Debian, Ubuntu, Alpine, Red Hat Enterprise Linux,
 AlmaLinux and Rocky Linux. Other distributions are read and shown, but not matched. The agent needs version 1.78 or
-newer, with OpenSSH installed (it is on every supported agent system).
+newer, with the OpenSSH client: the installer and the Docker image include it from 1.78; on a Linux agent installed
+earlier, run `sudo apt install openssh-client` if `ssh -V` isn't found; on Windows, the built-in **OpenSSH Client**
+feature (Settings → Optional features). Without it, the Agents page says the agent hasn't sent its SSH key yet.
 
 1. On each server, create a dedicated, unprivileged account (for example `sentinel`). It needs no sudo and no group
    memberships: reading the package list works for any user.
@@ -115,12 +117,12 @@ newer, with OpenSSH installed (it is on every supported agent system).
    Up to 64 servers per site. Sign-in uses the agent's key; a password is possible on Linux agents (your browser seals
    it for the site's agent, like the Active Directory password), but the key is safer.
 
-**Host keys are pinned.** At the first full scan the agent reads the server's host key without signing in and
-Sentinel pins it. If the key ever changes, the agent stops signing in to that server, admins with the Manage
+**Host keys are pinned.** At the first full scan the agent reads the server's strongest host key (ed25519, then
+ECDSA, then RSA) without signing in, signs in allowing only that key type, and Sentinel pins it. If the key ever changes, the agent stops signing in to that server, admins with the Manage
 directory checks permission are alerted, and a **SSH host key changed** Warning opens. Compare the new fingerprint
 with the server (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) before you click **Accept new key**. A key
-nobody expected can mean something is intercepting the connection. **Forget pinned key** makes the agent pin whatever key
-the server presents next.
+nobody expected can mean something is intercepting the connection. **Forget pinned key** (for a server you rebuilt) makes the agent
+pin whatever key the server presents next.
 
 **How matching works.** The package lists stay in Sentinel. Once a day, with the other feeds, Sentinel downloads the
 distribution security data from OSV.dev (public bulk files; nothing about your clients is sent), only for the
@@ -131,7 +133,9 @@ Alpine are matched by source package, Red Hat, AlmaLinux and Rocky Linux by pack
 Each server gets one **Security updates missing** finding, graded by the worst missing fix: a CVE on CISA's
 known-exploited list or a critical rating is a Fail, a high rating a Warning. Medium, low and unrated fixes are
 listed with it but never open a finding alone. The device page shows a **Linux server** card with each package's
-installed and fixed version and the CVEs. Vulnerabilities without a published fix are not reported.
+installed and fixed version and the CVEs. Vulnerabilities without a published fix are not reported. Kernels are
+installed side by side, so only the newest installed kernel is compared (restart the server to run it). A read that
+was cut short (a timeout, a stopped scan, a dropped connection) keeps the previous package list.
 
 **Download size.** Ubuntu's data is about 150 MB per release, Debian's and Red Hat's a few tens of MB, the others
 less. Each file is downloaded again only when it changed (most days it hasn't), and at most 400 MB per file.

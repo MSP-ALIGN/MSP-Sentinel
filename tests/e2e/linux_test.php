@@ -22,7 +22,9 @@ $hostKey = static fn (string $byte): string => 'ssh-ed25519 ' . base64_encode("\
 /** The fake servers the fake ssh answers for (rewritten by tests that change a host key). */
 $writeHosts = static function (TestContext $ctx, array $over = []) use ($lxDir, $hostKey): void {
     $hosts = [
-        '10.90.0.10:22' => ['host_key' => $hostKey("\x11"), 'users' => ['sentinel' => ['key' => true]], 'output' => 'ubuntu-2204.txt'],
+        // It also offers an RSA key (listed first by the fake ssh-keyscan): only the strongest key is pinned.
+        '10.90.0.10:22' => ['host_key' => $hostKey("\x11"), 'extra_keys' => ['ssh-rsa ' . base64_encode("\0\0\0\x07ssh-rsa" . str_repeat("\x33", 80))],
+                            'users' => ['sentinel' => ['key' => true]], 'output' => 'ubuntu-2204.txt'],
         '10.90.0.20:2222' => ['host_key' => $hostKey("\x22"), 'users' => ['svc' => ['password' => LINUX_PASSWORD]], 'output' => 'rocky-9.txt'],
     ];
     file_put_contents($lxDir($ctx) . '/ssh-hosts.json', json_encode(array_replace_recursive($hosts, $over)));
@@ -125,7 +127,7 @@ return [
         // A POST without the form's token is refused.
         Assert::true(in_array($admin->post('/clients/' . $cid . '/sites/' . $site . '/ssh/targets', ['ip' => '10.90.0.30', 'username' => 'sentinel'])->status, [400, 403, 419], true), 'CSRF checked');
     },
-    'linux: the first scan pins the host key and reads the packages; distribution data turns them into findings' => function (TestContext $ctx) use ($lxSetup, $lxRun, $calls, $target, $hostKey): void {
+    'linux: the first scan pins the host key and reads the packages; distribution data turns them into findings' => function (TestContext $ctx) use ($lxSetup, $lxRun, $calls, $target, $hostKey, $writeHosts): void {
         [$cid, $site] = $lxSetup($ctx);
         $out = $lxRun($ctx, $cid, $site);
         $t = $target($ctx, $site, '10.90.0.10');
@@ -133,11 +135,13 @@ return [
         Assert::same($hostKey("\x11"), (string) $t['host_key'], 'the key presented at first contact is pinned');
         Assert::true($t['device_id'] !== null, 'linked to the device the scan found at that address');
         Assert::same('new', (string) $target($ctx, $site, '10.90.0.20')['status'], 'password server waits: the agent does not hold the password');
+        $sent = json_decode((string) $ctx->db->query("SELECT ssh_sent FROM agent_jobs WHERE site_id = {$site} AND kind = 'full' ORDER BY id DESC LIMIT 1")->fetchColumn(), true);
+        Assert::same(['10.90.0.10|22'], array_keys((array) $sent), 'the job records the servers it carries; results for any other are ignored');
         $names = array_column($ctx->db->query("SELECT name FROM ssh_packages WHERE target_id = {$t['id']} ORDER BY name")->fetchAll(), 'name');
         Assert::same(['bash', 'libexample1', 'libssl3', 'openssl', 'sudo'], $names, 'installed packages only (not removed ones)');
         $ssh = array_values(array_filter($calls($ctx), static fn (array $c): bool => $c['mode'] === 'ssh'));
         Assert::same(1, count($ssh), 'one sign-in, to the listed key server only');
-        foreach (['StrictHostKeyChecking=yes', 'BatchMode=yes', 'PreferredAuthentications=publickey', 'IdentitiesOnly=yes', 'ControlMaster=no'] as $opt) {
+        foreach (['StrictHostKeyChecking=yes', 'BatchMode=yes', 'PreferredAuthentications=publickey', 'IdentitiesOnly=yes', 'ControlMaster=no', 'HostKeyAlgorithms=ssh-ed25519'] as $opt) {
             Assert::true(in_array($opt, $ssh[0]['args'], true), 'ssh option ' . $opt);
         }
         Assert::same(hash('sha256', \Sentinel\AgentClient\SshInventory::COMMAND), $ssh[0]['command_sha256'], 'only the fixed read-only command');
@@ -167,6 +171,18 @@ return [
         // The next refresh downloads nothing new (the file didn't change).
         [, $again] = $ctx->cli('bin/feeds.php');
         Assert::contains('0 updated, 1 unchanged', $again);
+        // A read cut short (no end marker: a dropped connection, a timeout, a stopped scan) never replaces the package
+        // list, or missing packages would close real findings.
+        foreach ([['output' => 'ubuntu-2204-cut.txt'], ['exit' => 1]] as $broken) {
+            $writeHosts($ctx, ['10.90.0.10:22' => $broken]);
+            $lxRun($ctx, $cid, $site);
+            $t2 = $target($ctx, $site, '10.90.0.10');
+            Assert::same(['error', 5], [(string) $t2['status'], (int) $t2['package_count']], json_encode($broken) . ': ' . (string) $t2['error']);
+            Assert::same(5, (int) $ctx->db->query("SELECT COUNT(*) FROM ssh_packages WHERE target_id = {$t['id']}")->fetchColumn(), 'previous packages kept');
+            Assert::same(3, (int) $ctx->db->query("SELECT COUNT(*) FROM ssh_vulns WHERE target_id = {$t['id']}")->fetchColumn(), 'previous matches kept');
+            Assert::same('open', (string) $ctx->db->query("SELECT status FROM findings WHERE id = " . (int) $f['id'])->fetchColumn(), 'finding stays open');
+        }
+        $writeHosts($ctx);
     },
     'linux: password sign-in once the agent holds the sealed password; Rocky packages matched with rpm rules' => function (TestContext $ctx) use ($lxSetup, $lxRun, $calls, $target, $seal, $lxDir): void {
         [$cid, $site] = $lxSetup($ctx);
@@ -187,7 +203,7 @@ return [
         Assert::same('held', (string) $ctx->db->query("SELECT cred_state FROM site_ssh WHERE site_id = {$site}")->fetchColumn());
         $lxRun($ctx, $cid, $site);
         $t = $target($ctx, $site, '10.90.0.20');
-        Assert::same(['ok', 3, 'rpm', 'rocky'], [$t['status'], (int) $t['package_count'], $t['manager'], $t['os_id']], json_encode($t));
+        Assert::same(['ok', 5, 'rpm', 'rocky'], [$t['status'], (int) $t['package_count'], $t['manager'], $t['os_id']], json_encode($t));
         $ssh = array_values(array_filter($calls($ctx), static fn (array $c): bool => $c['mode'] === 'ssh' && in_array('10.90.0.20', $c['args'], true)));
         Assert::same(1, count($ssh));
         Assert::true($ssh[0]['askpass'] === true && in_array('PubkeyAuthentication=no', $ssh[0]['args'], true), 'password through the askpass helper');
@@ -196,7 +212,7 @@ return [
         [, $feeds] = $ctx->cli('bin/feeds.php');
         Assert::contains('Linux distribution data: 2 release(s), 1 updated, 1 unchanged', $feeds);
         $vulns = $ctx->db->query("SELECT cve, package, installed, fixed, severity FROM ssh_vulns WHERE target_id = {$t['id']} ORDER BY cve")->fetchAll();
-        Assert::same([['CVE-2099-1101', 'openssl-libs', '1:3.0.7-24.el9', '1:3.0.7-27.el9', 'high']], array_map('array_values', $vulns), 'equal versions and other releases are not reported');
+        Assert::same([['CVE-2099-1101', 'openssl-libs', '1:3.0.7-24.el9', '1:3.0.7-27.el9', 'high']], array_map('array_values', $vulns), 'equal versions, other releases and old kernels kept beside a fixed one are not reported');
         Assert::same('warn', (string) $ctx->db->query("SELECT severity FROM findings WHERE client_id = {$cid} AND finding_key = 'linux:{$t['id']}:linux_updates'")->fetchColumn(), 'high: a warning');
     },
     'linux: a changed host key stops sign-in and alerts until an admin accepts the new fingerprint' => function (TestContext $ctx) use ($lxSetup, $lxRun, $calls, $target, $writeHosts, $hostKey): void {

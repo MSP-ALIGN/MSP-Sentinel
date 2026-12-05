@@ -20,7 +20,9 @@ All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` 
   agent stops signing in, admins are alerted, and sign-in resumes only after an admin accepts the new fingerprint.
 - **Package lists never leave Sentinel.** The security data is downloaded in bulk from OSV.dev, once a day with the
   other feeds and only for the releases your servers run, and matched locally. Agents need 1.78.0.
-- Migrations 0074 and 0075 (idempotent): SSH settings, servers, packages, distribution security data and matches.
+- Migrations 0074, 0075 and 0076 (idempotent): SSH settings, servers, packages, distribution security data and matches,
+  and the servers each agent job was sent with (results for any other server are ignored).
+- The agent installer and Docker image now include the OpenSSH client.
 - Tests: linux_test.php (end to end, with a fake ssh program and a mock OSV download server) and distro_test.php
   (version order for dpkg, rpm and apk, CVSS scores, release mapping).
 

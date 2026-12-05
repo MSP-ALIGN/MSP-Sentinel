@@ -88,6 +88,13 @@ final class DistroFeed
      */
     public function refresh(): array
     {
+        // A run that died without cleaning up (out of memory, killed) leaves its download behind: remove old ones (our
+        // own file names only).
+        foreach (glob($this->tmpDir . '/osv-*.zip') ?: [] as $old) {
+            if (preg_match('~/osv-[0-9a-f]{12}\.zip$~', $old) === 1 && (int) @filemtime($old) < time() - 6 * 3600) {
+                @unlink($old);
+            }
+        }
         $needed = $this->neededReleases();
         $result = ['releases' => count($needed), 'updated' => 0, 'unchanged' => 0, 'errors' => []];
         // Files shared by several releases (Red Hat, AlmaLinux, Rocky) are downloaded once per run.
@@ -186,17 +193,23 @@ final class DistroFeed
                 }
                 foreach ($releases as $rel) {
                     foreach (self::parseRecord($rec, $rel) as $row) {
+                        // Red Hat lists the same fix once per repository (baseos, appstream, crb): keep it once, so memory
+                        // and the row count follow the real number of fixes.
+                        $k = $row['package'] . "\0" . $row['introduced'] . "\0" . $row['fixed'] . "\0" . $row['advisory'];
+                        if (isset($rows[$rel['key']][$k])) {
+                            continue;
+                        }
                         if (++$count > self::MAX_ROWS * max(1, count($releases))) {
                             throw new \RuntimeException('The download has more fixed versions than expected.');
                         }
-                        $rows[$rel['key']][] = $row;
+                        $rows[$rel['key']][$k] = $row;
                     }
                 }
             }
         } finally {
             $zip->close();
         }
-        return $rows;
+        return array_map('array_values', $rows);
     }
 
     /**
@@ -338,10 +351,14 @@ final class DistroFeed
     private function replace(array $rel, array $rows, string $etag): void
     {
         $had = (int) $this->db->query('SELECT COUNT(*) FROM distro_advisories WHERE eco_key = ' . $this->db->quote($rel['key']))->fetchColumn();
-        if ($rows === [] && $had > 0) {
+        if ($rows === []) {
+            // An empty result is never "nothing to fix": keep a previous copy, and with none, record no ETag and no fetch
+            // time, so the release still counts as having no data (servers show "no data yet") and the next run reads the
+            // file again.
             $this->db->prepare("INSERT INTO distro_feeds (eco_key, folder, ok, message, checked_at) VALUES (:k, :f, 0, :m, UTC_TIMESTAMP())
                                 ON DUPLICATE KEY UPDATE ok = 0, message = VALUES(message), checked_at = UTC_TIMESTAMP()")
-                ->execute(['k' => $rel['key'], 'f' => $rel['folder'], 'm' => 'The download had no data for ' . $rel['label'] . '; keeping the previous copy.']);
+                ->execute(['k' => $rel['key'], 'f' => $rel['folder'], 'm' => 'The download had no data for ' . $rel['label']
+                    . ($had > 0 ? '; keeping the previous copy.' : '.')]);
             return;
         }
         $this->db->beginTransaction();
@@ -368,6 +385,20 @@ final class DistroFeed
     }
 
     /**
+     * Whether a package name (the RPM name, or the source package for dpkg and apk) is a kernel, which is installed in
+     * several versions at once. Untrusted: the name (only matched against fixed patterns).
+     */
+    public static function isKernel(string $manager, string $name): bool
+    {
+        return match ($manager) {
+            'rpm' => preg_match('/^kernel(-[a-z0-9-]+)?$/', $name) === 1,
+            'dpkg' => preg_match('/^linux(-[a-z0-9.+-]+)?$/', $name) === 1 && !str_starts_with($name, 'linux-firmware'),
+            'apk' => preg_match('/^linux-[a-z0-9-]+$/', $name) === 1,
+            default => false,
+        };
+    }
+
+    /**
      * Match one server's packages against its release's data and keep the result (ssh_vulns). Returns how many
      * vulnerabilities (package and CVE) were found, or null when its distribution or release isn't covered or its data
      * hasn't been downloaded yet (nothing is kept then: no data is not "nothing to fix").
@@ -389,6 +420,21 @@ final class DistroFeed
         foreach ($pk->fetchAll() as $p) {
             $key = $rel['manager'] === 'rpm' ? (string) $p['name'] : (string) $p['source'];
             $installed[$key][(string) ($rel['manager'] === 'dpkg' ? $p['source_version'] : $p['version'])] = true;
+        }
+        // Kernels stay installed side by side (rpm keeps three by default, apt the previous ones until autoremove): only
+        // the newest counts, or an updated server would keep its finding until old kernels are removed by hand. Other
+        // packages keep every installed version, so a held or lagging one is still reported.
+        foreach ($installed as $key => $versions) {
+            if (count($versions) > 1 && self::isKernel($rel['manager'], (string) $key)) {
+                $newest = null;
+                foreach (array_keys($versions) as $v) {
+                    $v = (string) $v;
+                    if ($newest === null || PackageVersion::compare($rel['manager'], $v, $newest) === 1) {
+                        $newest = $v;
+                    }
+                }
+                $installed[$key] = [$newest => true];
+            }
         }
         $found = [];
         foreach (array_chunk(array_keys($installed), 500) as $names) {

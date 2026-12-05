@@ -332,7 +332,8 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                             <form method="post" action="<?= e(url('/clients/' . $cid . '/sites/' . $sid . '/ssh/targets/' . $tid . '/accept-key')) ?>" class="d-inline" data-confirm="<?= e(__('Pin the new host key? Compare the fingerprint with the server first (ssh-keygen -lf on its host key files). A key you did not expect can mean someone is in the middle.')) ?>"><?= Csrf::field() ?>
                                 <input type="hidden" name="fingerprint" value="<?= e($pfp) ?>">
                                 <button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-patch-check me-1" aria-hidden="true"></i><?= e(__('Accept new key')) ?></button></form>
-                            <?php elseif ((string) $t['pending_key'] !== ''): ?>
+                            <?php endif; ?>
+                            <?php if ((string) $t['pending_key'] !== '' || (string) $t['host_key'] !== ''): ?>
                             <form method="post" action="<?= e(url('/clients/' . $cid . '/sites/' . $sid . '/ssh/targets/' . $tid . '/reset-key')) ?>" class="d-inline" data-confirm="<?= e(__('Forget the pinned key? The agent pins whatever key the server presents at the next full scan.')) ?>"><?= Csrf::field() ?>
                                 <button class="btn btn-sm btn-outline-secondary" type="submit"><?= e(__('Forget pinned key')) ?></button></form>
                             <?php endif; ?>

@@ -734,13 +734,13 @@ final class App
         return new \Sentinel\Agent\SnmpRepository(self::db());
     }
 
-    /** Active Directory settings per site and the sealed password relay to agents. */
     /** Signed-in Linux inventory over SSH (1.78): listed servers, pinned host keys, packages. */
     public static function sshInventory(): \Sentinel\Agent\SshRepository
     {
         return new \Sentinel\Agent\SshRepository(self::db());
     }
 
+    /** Active Directory settings per site and the sealed password relay to agents. */
     public static function directory(): \Sentinel\Agent\DirectoryRepository
     {
         return new \Sentinel\Agent\DirectoryRepository(self::db());

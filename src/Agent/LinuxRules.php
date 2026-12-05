@@ -70,7 +70,9 @@ final class LinuxRules
         $nCves = count($cves);
         $title = ($kevHits !== [] ? __('Known exploited: ') : '')
             . __('Security updates missing on {server}: {n} package(s), {c} CVE(s) (worst: {cve}, {sev})',
-                ['server' => (string) $target['ip'], 'n' => count($packages), 'c' => $nCves, 'cve' => (string) $worst['cve'], 'sev' => ucfirst((string) $worst['severity'])]);
+                ['server' => (string) $target['ip'], 'n' => count($packages), 'c' => $nCves, 'cve' => (string) $worst['cve'],
+                 // A known-exploited CVE leads even when its rating is lower: say why it is the worst.
+                 'sev' => isset($kev[(string) $worst['cve']]) ? __('known exploited') : ucfirst((string) $worst['severity'])]);
         $detail = __('{os}: the distribution has published fixes that are not installed. Install the pending security updates (for example "apt upgrade" or "dnf upgrade --security") and restart the services or the server as the updates require.', ['os' => $os])
             . ' ' . __('Packages (installed → fixed): {list}', ['list' => implode('; ', $list) . ($more > 0 ? ' ' . __('and {n} more', ['n' => $more]) : '')])
             . ($kevHits !== [] ? ' ' . __('Known exploited (CISA KEV): {list}.', ['list' => implode(', ', array_slice(array_keys($kevHits), 0, 10))]) : '');

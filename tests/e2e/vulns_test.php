@@ -59,7 +59,7 @@ return [
         Assert::contains('Known exploited', $dash);
         Assert::true((bool) preg_match('/\+\d+ possible CVE\(s\), version unknown/', $dash), 'possible KEV matches counted separately');
         $settings = $admin->get('/admin/settings')->body;
-        Assert::contains('3 known exploited vulnerabilities.', $settings);
+        Assert::contains('4 known exploited vulnerabilities.', $settings);
         Assert::contains('An NVD API key is configured', $settings);
         Assert::notContains((string) (require $ctx->configPath)['nvd']['api_key'], $settings, 'the key itself is never shown');
     },

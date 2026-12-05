@@ -85,4 +85,22 @@ return [
         ]], DistroFeed::release('rhel', '9.2'));
         Assert::same([['kernel', '0:5.14.0-427.el9', 'critical', '']], array_map(static fn (array $r): array => [$r['package'], $r['fixed'], $r['severity'], $r['cves']], $rhRows));
     },
+    'kernels installed side by side; only the strongest host key is pinned; only whole answers count' => function (TestContext $ctx): void {
+        foreach ([['rpm', 'kernel', true], ['rpm', 'kernel-core', true], ['rpm', 'kernelshark', false], ['dpkg', 'linux', true], ['dpkg', 'linux-signed-hwe-6.5', true],
+                  ['dpkg', 'linux-firmware', false], ['dpkg', 'openssl', false], ['apk', 'linux-lts', true], ['apk', 'musl', false]] as [$m, $name, $want]) {
+            Assert::same($want, DistroFeed::isKernel($m, $name), "{$m} {$name}");
+        }
+        $ed = 'ssh-ed25519 ' . base64_encode(str_repeat('e', 51));
+        $ec = 'ecdsa-sha2-nistp256 ' . base64_encode(str_repeat('c', 104));
+        $rsa = 'ssh-rsa ' . base64_encode(str_repeat('r', 279));
+        Assert::same([$ed], \Sentinel\AgentClient\SshInventory::strongestKey([$rsa, $ec, $ed]));
+        Assert::same([$ec], \Sentinel\AgentClient\SshInventory::strongestKey([$rsa, $ec]));
+        Assert::same('rsa-sha2-512,rsa-sha2-256', \Sentinel\AgentClient\SshInventory::hostKeyAlgorithms([$rsa]));
+        Assert::same('ssh-ed25519', \Sentinel\AgentClient\SshInventory::hostKeyAlgorithms([$ed]));
+        $whole = "ID=debian\nVERSION_ID=\"12\"\n@@SENTINEL-KERNEL@@\n6.1.0-18-amd64\n@@SENTINEL-PACKAGES@@\ndpkg\nbash\t5.2.15-2+b2\tbash\t5.2.15-2\tii \tamd64\n@@SENTINEL-END@@\n";
+        $p = \Sentinel\AgentClient\SshInventory::parse($whole);
+        Assert::same([true, false, 1, 'dpkg'], [$p['complete'], $p['truncated'], count($p['packages']), $p['manager']]);
+        Assert::same(false, \Sentinel\AgentClient\SshInventory::parse(substr($whole, 0, -18))['complete'], 'no end marker: cut short');
+        Assert::true(\Sentinel\AgentClient\SshInventory::validVersion('1.0^git1-1.el9'), 'rpm caret versions are read');
+    },
 ];

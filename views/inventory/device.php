@@ -106,14 +106,14 @@ $other = count($device['software']) - count($matched);
             </div>
             <?php if ($linuxServer['vulns'] !== []): ?>
             <div class="card-body small p-0 border-top">
-                <table class="table table-sm mb-0"><caption class="px-3"><?= e(__('Security fixes published by the distribution but not installed')) ?></caption>
-                <thead><tr><th scope="col"><?= e(__('Package')) ?></th><th scope="col"><?= e(__('Installed')) ?></th><th scope="col"><?= e(__('Fixed in')) ?></th><th scope="col"><?= e(__('CVE')) ?></th><th scope="col"><?= e(__('Rating')) ?></th></tr></thead><tbody>
+                <div class="table-responsive"><table class="table table-sm mb-0"><caption class="px-3"><?= e(__('Security fixes published by the distribution but not installed')) ?></caption>
+                <thead><tr><th scope="col"><?= e(__('Package: installed → fixed in')) ?></th><th scope="col"><?= e(__('CVE and rating')) ?></th></tr></thead><tbody>
                 <?php foreach ($linuxServer['vulns'] as $v): ?>
-                <tr><td class="font-monospace"><?= e($v['package']) ?></td><td class="font-monospace text-break"><?= e($v['installed']) ?></td><td class="font-monospace text-break"><?= e($v['fixed']) ?></td>
-                    <td class="font-monospace"><?= e($v['cve']) ?><?php if ($v['advisory'] !== '' && $v['advisory'] !== $v['cve']): ?><div class="text-body-secondary"><?= e($v['advisory']) ?></div><?php endif; ?></td>
-                    <td><?= e(ucfirst((string) $v['severity'])) ?><?= $v['score'] !== null ? ' ' . e((string) $v['score']) : '' ?></td></tr>
+                <tr><td class="font-monospace"><strong><?= e($v['package']) ?></strong><div class="text-nowrap"><?= e($v['installed']) ?> →</div><div class="text-nowrap"><?= e($v['fixed']) ?></div></td>
+                    <td><span class="font-monospace text-nowrap"><?= e($v['cve']) ?></span><?php if ($v['advisory'] !== '' && $v['advisory'] !== $v['cve']): ?><div class="font-monospace text-body-secondary text-break"><?= e($v['advisory']) ?></div><?php endif; ?>
+                        <div><?= e(ucfirst((string) $v['severity'])) ?><?= $v['score'] !== null ? ' ' . e((string) $v['score']) : '' ?></div></td></tr>
                 <?php endforeach; ?>
-                </tbody></table>
+                </tbody></table></div>
             </div>
             <?php endif; ?>
         </div>

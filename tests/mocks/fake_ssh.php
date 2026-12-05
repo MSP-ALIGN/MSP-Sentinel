@@ -9,7 +9,9 @@ declare(strict_types=1);
  *   fake_ssh.php MODE HOSTS_JSON LOG_FILE [real program arguments...]
  *
  * HOSTS_JSON: {"10.97.0.50:22": {"host_key": "ssh-ed25519 AAAA...", "users": {"sentinel": {"key": true, "password": ""}},
- *              "output": "fixture file name", "exit": 0}}
+ *              "extra_keys": ["ssh-rsa AAAA..."], "output": "fixture file name", "exit": 0}}
+ * extra_keys: more host keys the server offers (ssh-keyscan lists them all; ssh presents the first key whose type
+ * HostKeyAlgorithms allows, like a real server negotiating).
  * Every call is logged (arguments, one JSON line; never the password). The fake ssh refuses to run without the safety
  * options Sentinel must pass (strict host-key checking, its own known_hosts, no config file), so the suite proves
  * they are always there; a host key missing from the known_hosts file it was given fails like real ssh does.
@@ -51,7 +53,10 @@ $hostField = $port === 22 ? $host : "[{$host}]:{$port}";
 if ($mode === 'keyscan') {
     $log(['mode' => 'keyscan', 'args' => $args]);
     if (is_array($entry)) {
-        echo "# {$host}:{$port} SSH-2.0-OpenSSH_9.6 Example\n{$hostField} {$entry['host_key']}\n";
+        echo "# {$host}:{$port} SSH-2.0-OpenSSH_9.6 Example\n";
+        foreach (array_merge((array) ($entry['extra_keys'] ?? []), [$entry['host_key']]) as $k) {
+            echo "{$hostField} {$k}\n";
+        }
     }
     exit(0);
 }
@@ -75,8 +80,23 @@ if (!is_array($entry)) {
     fwrite(STDERR, "ssh: connect to host {$host} port {$port}: Connection refused\n");
     exit(255);
 }
+// The key the server presents: the first it has of a type the client allows.
+$allowed = ($o['HostKeyAlgorithms'] ?? '') === '' ? null : explode(',', $o['HostKeyAlgorithms']);
+$presented = null;
+foreach (array_merge([$entry['host_key']], (array) ($entry['extra_keys'] ?? [])) as $k) {
+    $type = (string) strtok((string) $k, ' ');
+    $types = $type === 'ssh-rsa' ? ['rsa-sha2-512', 'rsa-sha2-256', 'ssh-rsa'] : [$type];
+    if ($allowed === null || array_intersect($types, $allowed) !== []) {
+        $presented = (string) $k;
+        break;
+    }
+}
+if ($presented === null) {
+    fwrite(STDERR, "Unable to negotiate with {$host} port {$port}: no matching host key type found.\n");
+    exit(255);
+}
 $known = (string) @file_get_contents($o['UserKnownHostsFile']);
-if (!str_contains($known, $hostField . ' ' . $entry['host_key'])) {
+if (!str_contains($known, $hostField . ' ' . $presented)) {
     fwrite(STDERR, "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\nHost key verification failed.\n");
     exit(255);
 }

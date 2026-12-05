@@ -194,25 +194,56 @@ final class SshRepository
     }
 
     /**
+     * What a job carries, for checking its results later: "ip|port" => SHA-256 of the pin sent ('' pin: first contact).
+     *
+     * @param list<mixed> $jobTargets the 'ssh' list of a signed job (built by jobTargets(), read back from the payload)
+     * @return array<string,string>
+     */
+    public static function sentMap(array $jobTargets): array
+    {
+        $map = [];
+        foreach ($jobTargets as $t) {
+            if (is_array($t) && is_string($t['ip'] ?? null) && is_int($t['port'] ?? null)) {
+                $map[$t['ip'] . '|' . $t['port']] = self::pinHash((string) ($t['host_key'] ?? ''));
+            }
+        }
+        return $map;
+    }
+
+    /** A pin's hash, the same for the stored column and the job's copy (keys normalized as jobTargets() sends them). */
+    public static function pinHash(string $hostKey): string
+    {
+        return hash('sha256', implode("\n", SshInventory::hostKeys($hostKey)));
+    }
+
+    /**
      * Take in what the agent read from one server (a full scan's 'ssh' results). Only servers listed for this site are
      * updated. Returns 'key_changed' when the server presented another host key than the pinned one (the caller alerts),
-     * 'pinned' when this contact pinned the first key, 'ignored' for a server not listed, else 'saved'.
+     * 'pinned' when this contact pinned the first key, 'ignored' for a server not listed or not in this job, else 'saved'.
+     *
+     * Only servers the job was handed out with count, and only while their pin is still the one sent ($sent, from
+     * agent_jobs.ssh_sent, built by Sentinel at hand-out): a stale job can't undo an admin's accept or reset, and an
+     * agent can't report on a server it wasn't asked to read (a changed key waiting for an admin, a password server
+     * whose password it doesn't hold).
      *
      * @param array<string,mixed> $r one entry of the results' 'ssh' list (untrusted)
+     * @param array<string,string> $sent "ip|port" => SHA-256 of the pin sent (see sentMap())
      */
-    public function saveResult(int $siteId, array $r): string
+    public function saveResult(int $siteId, array $r, array $sent): string
     {
         $ip = is_string($r['ip'] ?? null) && filter_var($r['ip'], FILTER_VALIDATE_IP) !== false ? inet_ntop((string) inet_pton($r['ip'])) : '';
         $port = is_int($r['port'] ?? null) ? $r['port'] : 0;
         $stmt = $this->db->prepare('SELECT * FROM ssh_targets WHERE site_id = :s AND ip = :ip AND port = :p');
         $stmt->execute(['s' => $siteId, 'ip' => $ip, 'p' => $port]);
         $t = $stmt->fetch();
-        if ($ip === '' || $t === false) {
+        if ($ip === '' || $t === false || !hash_equals((string) ($sent[$ip . '|' . $port] ?? ''), self::pinHash((string) $t['host_key']))
+            || (string) $t['pending_key'] !== '') {
             return 'ignored';
         }
         $status = in_array($r['status'] ?? null, self::STATUSES, true) ? (string) $r['status'] : 'error';
         $error = self::clean($r['error'] ?? '', 255);
-        $keys = SshInventory::hostKeys(is_array($r['host_keys'] ?? null) ? implode("\n", array_filter($r['host_keys'], 'is_string')) : '');
+        // One key at most, the strongest (the agent sends only that one; see SshInventory::strongestKey()).
+        $keys = SshInventory::strongestKey(SshInventory::hostKeys(is_array($r['host_keys'] ?? null) ? implode("\n", array_filter($r['host_keys'], 'is_string')) : ''));
         $id = (int) $t['id'];
         if ($status === 'host_key_changed') {
             if ((string) $t['host_key'] === '') {
@@ -254,7 +285,8 @@ final class SshRepository
             }
             $source = is_string($p['source'] ?? null) && SshInventory::validName($p['source']) ? $p['source'] : $p['name'];
             $sourceVersion = is_string($p['source_version'] ?? null) && SshInventory::validVersion($p['source_version']) ? $p['source_version'] : $p['version'];
-            $packages[$p['name'] . "\0" . self::clean($p['arch'] ?? '', 20)] = [$p['name'], $p['version'], $source, $sourceVersion, self::clean($p['arch'] ?? '', 20)];
+            // Several versions of one package can be installed at once (kernels): each is kept.
+            $packages[$p['name'] . "\0" . self::clean($p['arch'] ?? '', 20) . "\0" . $p['version']] = [$p['name'], $p['version'], $source, $sourceVersion, self::clean($p['arch'] ?? '', 20)];
         }
         $this->db->beginTransaction();
         try {

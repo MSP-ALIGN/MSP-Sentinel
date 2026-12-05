@@ -12,9 +12,10 @@
 # - Base image pinned to a PHP minor version; rebuild to pick up its security fixes.
 FROM php:8.4-cli-bookworm
 
-# nmap for scans, CA certificates for HTTPS to Sentinel; the sockets extension for the LLMNR listener.
+# nmap for scans, CA certificates for HTTPS to Sentinel, the OpenSSH client for signed-in Linux reads (1.78); the
+# sockets extension for the LLMNR listener.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends nmap ca-certificates \
+ && apt-get install -y --no-install-recommends nmap ca-certificates openssh-client \
  && rm -rf /var/lib/apt/lists/* \
  && docker-php-ext-install sockets \
  && groupadd --system --gid 10001 sentinel-agent \

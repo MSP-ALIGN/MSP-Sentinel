@@ -355,7 +355,7 @@ final class AgentService
         if ($full) {
             $this->ingestDirectory($siteId, $data['directory'] ?? null);
             $this->ingestNames($siteId, $data['names'] ?? null, $ranges);
-            $this->ingestSsh($siteId, $clientId, $data['ssh'] ?? null, $ranges);
+            $this->ingestSsh($siteId, $clientId, $data['ssh'] ?? null, $ranges, (array) (json_decode((string) ($job['ssh_sent'] ?? ''), true) ?: []));
         }
         $stats['new_devices'] = count($new);
         $summary = ['hosts' => $stats['accepted'], 'rejected' => $stats['rejected'], 'new_devices' => count($new), 'messages' => $messages];
@@ -484,11 +484,12 @@ final class AgentService
      * Take in the SSH reads of a full scan (1.78): per listed server, its status, first host key, OS and packages.
      * Untrusted (the agent's report): at most MAX_TARGETS entries, each only for a server listed for this site and inside
      * the signed ranges (SshRepository::saveResult validates every field). A changed host key blocks that server and
-     * alerts the client's admins once per new key.
+     * alerts the client's admins once per new key. Only servers the job was handed out with count ($sent).
      *
      * @param list<string> $ranges
+     * @param array<mixed> $sent agent_jobs.ssh_sent decoded: "ip|port" => SHA-256 of the pin sent (Sentinel's own record)
      */
-    private function ingestSsh(int $siteId, int $clientId, mixed $list, array $ranges): void
+    private function ingestSsh(int $siteId, int $clientId, mixed $list, array $ranges, array $sent): void
     {
         if (!is_array($list) || $list === []) {
             return;
@@ -500,7 +501,7 @@ final class AgentService
                 continue;
             }
             $r['ip'] = $ip;
-            $outcome = $repo->saveResult($siteId, $r);
+            $outcome = $repo->saveResult($siteId, $r, array_filter($sent, 'is_string'));
             if ($outcome === 'key_changed') {
                 $port = is_int($r['port'] ?? null) ? $r['port'] : 22;
                 \Sentinel\Core\App::audit()->log('ssh.host_key_changed', null, null, 'site', $siteId, ['client_id' => $clientId, 'ip' => $ip, 'port' => $port]);
