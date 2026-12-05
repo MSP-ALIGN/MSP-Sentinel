@@ -220,6 +220,14 @@ final class AgentService
                 $extra['snmp_read'] = true;
                 $extra['snmp_targets'] = $snmpTargets; // the only addresses the credentials are sent to (signed)
             }
+            // 1.78: the Linux servers to sign in to over SSH (listed by an admin, inside the signed ranges, with their pinned
+            // host keys; a server whose key changed is left out until an admin accepts the new one). Agents from 1.78.0.
+            if (!\Sentinel\System\ReleaseManifest::newer(SshRepository::AGENT_SINCE, (string) ($agent['version'] ?? ''))) {
+                $sshTargets = (new SshRepository($this->db))->jobTargets((int) $job['site_id'], (int) $agent['id'], $auth['ranges_list']);
+                if ($sshTargets !== []) {
+                    $extra['ssh'] = $sshTargets;
+                }
+            }
         }
         // The site's scan gentleness (an nmap timing profile; never faster than -T3), signed like the targets.
         $timing = (string) ($agent['agent_timing'] ?? 'gentle');
@@ -347,6 +355,7 @@ final class AgentService
         if ($full) {
             $this->ingestDirectory($siteId, $data['directory'] ?? null);
             $this->ingestNames($siteId, $data['names'] ?? null, $ranges);
+            $this->ingestSsh($siteId, $clientId, $data['ssh'] ?? null, $ranges);
         }
         $stats['new_devices'] = count($new);
         $summary = ['hosts' => $stats['accepted'], 'rejected' => $stats['rejected'], 'new_devices' => count($new), 'messages' => $messages];
@@ -469,6 +478,37 @@ final class AgentService
             $out['laps'] = $l + ['deployed' => $c['laps']['deployed'], 'eligible' => is_int($c['laps']['eligible'] ?? null) ? max(0, min(10000000, $c['laps']['eligible'])) : 0];
         }
         return $out;
+    }
+
+    /**
+     * Take in the SSH reads of a full scan (1.78): per listed server, its status, first host key, OS and packages.
+     * Untrusted (the agent's report): at most MAX_TARGETS entries, each only for a server listed for this site and inside
+     * the signed ranges (SshRepository::saveResult validates every field). A changed host key blocks that server and
+     * alerts the client's admins once per new key.
+     *
+     * @param list<string> $ranges
+     */
+    private function ingestSsh(int $siteId, int $clientId, mixed $list, array $ranges): void
+    {
+        if (!is_array($list) || $list === []) {
+            return;
+        }
+        $repo = new SshRepository($this->db);
+        foreach (array_slice(array_values(array_filter($list, 'is_array')), 0, SshRepository::MAX_TARGETS) as $r) {
+            $ip = self::canonicalIp($r['ip'] ?? null);
+            if ($ip === null || !InternalRanges::allWithin([$ip], $ranges)) {
+                continue;
+            }
+            $r['ip'] = $ip;
+            $outcome = $repo->saveResult($siteId, $r);
+            if ($outcome === 'key_changed') {
+                $port = is_int($r['port'] ?? null) ? $r['port'] : 22;
+                \Sentinel\Core\App::audit()->log('ssh.host_key_changed', null, null, 'site', $siteId, ['client_id' => $clientId, 'ip' => $ip, 'port' => $port]);
+                $this->alerts?->notifyUsers('ssh_key_changed', 'fail', __('SSH host key changed: {ip}', ['ip' => $ip]),
+                    __('The server at {ip} (port {port}) presented a different SSH host key than the one pinned. Sentinel stopped signing in to it. If the server was rebuilt, compare the new fingerprint with the server and accept it on the Agents page; otherwise, find out why.', ['ip' => $ip, 'port' => $port]),
+                    '/clients/' . $clientId . '/agents#ssh-' . $siteId, 'directory.manage', $clientId);
+            }
+        }
     }
 
     /**

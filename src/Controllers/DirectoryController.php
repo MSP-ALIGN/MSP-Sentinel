@@ -187,6 +187,147 @@ final class DirectoryController extends Controller
         return Response::redirect('/clients/' . (int) $client['id'] . '/agents');
     }
 
+    /**
+     * POST /clients/{id}/sites/{site}/ssh/targets (1.78): list a Linux server the site's agent signs in to over SSH.
+     * Untrusted: address, port, user name, sign-in method. The address must be one private address inside the site's
+     * internal authorization (the agent checks it again against the signed job); the user name is POSIX-style only (it
+     * can never be read as an ssh option). Nothing is contacted here: the agent reads the host key at its next full scan.
+     */
+    public function addSshTarget(Request $request, array $params): Response
+    {
+        [$client, $site] = $this->clientSite($params);
+        $back = Response::redirect('/clients/' . (int) $client['id'] . '/agents#ssh-' . (int) $site['id']);
+        $ip = trim($request->input('ip'));
+        $port = (int) ($request->input('port') ?: 22);
+        $username = trim($request->input('username'));
+        $auth = $request->input('auth') === 'password' ? 'password' : 'key';
+        $auth0 = App::agents()->activeAuthorisation((int) $site['id'], ScopeService::today((string) $client['timezone']));
+        $parsed = InternalRanges::parse($ip);
+        $error = match (true) {
+            (int) ($client['is_demo'] ?? 0) === 1 => __('This is a demo client with made-up data: it is never scanned.'),
+            $auth0 === null => __('This site has no valid internal authorization.'),
+            filter_var($ip, FILTER_VALIDATE_IP) === false || !isset($parsed['cidr']) => __('Enter one private IP address (no ranges or names): Linux servers are listed one by one.'),
+            !InternalRanges::allWithin([$parsed['cidr']], $auth0['ranges_list']) => __('The address must be inside the site\'s internal authorization ({ranges}).', ['ranges' => implode(', ', $auth0['ranges_list'])]),
+            $port < 1 || $port > 65535 => __('Enter a port from 1 to 65535.'),
+            !\Sentinel\AgentClient\SshInventory::validUser($username) => __('Enter a Linux user name (lower-case letters, digits, dot, dash or underscore; up to 32 characters).'),
+            default => null,
+        };
+        if ($error === null && !App::sshInventory()->addTarget((int) $site['id'], (int) $client['id'], $ip, $port, $username, $auth, (int) $this->user()['id'])) {
+            $error = __('That server is already listed, or the site has {n} servers (the most).', ['n' => \Sentinel\Agent\SshRepository::MAX_TARGETS]);
+        }
+        if ($error !== null) {
+            Session::flash('danger', $error);
+            return $back;
+        }
+        $this->audit($request, 'site.ssh_target_added', 'site', (int) $site['id'], ['client_id' => (int) $client['id'], 'ip' => $ip, 'port' => $port, 'user' => $username, 'auth' => $auth]);
+        Session::flash('success', __('Server listed. The agent reads it at the next full scan and pins the host key it presents then.'));
+        return $back;
+    }
+
+    /** POST /clients/{id}/sites/{site}/ssh/targets/{target}/remove (1.78): stop signing in to a server (its packages go too). */
+    public function removeSshTarget(Request $request, array $params): Response
+    {
+        [$client, $site] = $this->clientSite($params);
+        if (App::sshInventory()->removeTarget((int) $site['id'], (int) ($params['target'] ?? 0))) {
+            App::findingsEngine()->refreshClient((int) $client['id']); // its findings close now
+            $this->audit($request, 'site.ssh_target_removed', 'site', (int) $site['id'], ['client_id' => (int) $client['id'], 'target' => (int) ($params['target'] ?? 0)]);
+            Session::flash('success', __('Server removed. The agent no longer signs in to it.'));
+        }
+        return Response::redirect('/clients/' . (int) $client['id'] . '/agents#ssh-' . (int) $site['id']);
+    }
+
+    /**
+     * POST /clients/{id}/sites/{site}/ssh/targets/{target}/accept-key (1.78): pin the new host key a server presented.
+     * Untrusted: the fingerprint posted, which must be exactly the pending keys' (so a key that changed again after the
+     * page was loaded is not accepted unseen).
+     */
+    public function acceptSshKey(Request $request, array $params): Response
+    {
+        [$client, $site] = $this->clientSite($params);
+        $target = (int) ($params['target'] ?? 0);
+        $fingerprint = $request->input('fingerprint');
+        if (!App::sshInventory()->acceptKey((int) $site['id'], $target, $fingerprint)) {
+            Session::flash('warning', __('That key is no longer the one the server presented. Check the page again.'));
+        } else {
+            $this->audit($request, 'site.ssh_key_accepted', 'site', (int) $site['id'], ['client_id' => (int) $client['id'], 'target' => $target, 'fingerprint' => mb_substr($fingerprint, 0, 300)]);
+            Session::flash('success', __('New host key pinned. The agent signs in to the server again from the next full scan.'));
+        }
+        return Response::redirect('/clients/' . (int) $client['id'] . '/agents#ssh-' . (int) $site['id']);
+    }
+
+    /** POST /clients/{id}/sites/{site}/ssh/targets/{target}/reset-key (1.78): forget the pin; the next contact pins again. */
+    public function resetSshKey(Request $request, array $params): Response
+    {
+        [$client, $site] = $this->clientSite($params);
+        $target = (int) ($params['target'] ?? 0);
+        if (App::sshInventory()->resetKey((int) $site['id'], $target)) {
+            $this->audit($request, 'site.ssh_key_reset', 'site', (int) $site['id'], ['client_id' => (int) $client['id'], 'target' => $target]);
+            Session::flash('success', __('Pinned key forgotten. The agent pins the key the server presents at the next full scan.'));
+        }
+        return Response::redirect('/clients/' . (int) $client['id'] . '/agents#ssh-' . (int) $site['id']);
+    }
+
+    /**
+     * POST /clients/{id}/sites/{site}/ssh/password (1.78): the optional SSH password, for servers listed with password
+     * sign-in. Untrusted: the user name (POSIX-style) and the sealed box (shape only; it was sealed in the browser to the
+     * site's agent, bound to its ID, a nonce and the user name, AgentKey::sshAad). Sentinel never sees the password.
+     */
+    public function saveSshPassword(Request $request, array $params): Response
+    {
+        [$client, $site] = $this->clientSite($params);
+        $back = Response::redirect('/clients/' . (int) $client['id'] . '/agents#ssh-' . (int) $site['id']);
+        $username = trim($request->input('username'));
+        $sealed = $request->raw('sealed');
+        $nonce = $request->input('nonce');
+        $repo = App::sshInventory();
+        $old = $repo->settings((int) $site['id']);
+        $rebound = $old === null || (string) $old['username'] !== $username || $old['cred_state'] === 'none';
+        $error = match (true) {
+            (int) ($client['is_demo'] ?? 0) === 1 => __('This is a demo client with made-up data: it is never scanned.'),
+            !\Sentinel\AgentClient\SshInventory::validUser($username) => __('Enter a Linux user name (lower-case letters, digits, dot, dash or underscore; up to 32 characters).'),
+            $sealed === '' && $rebound => __('Enter the password: it is new, or the user name changed.'),
+            default => null,
+        };
+        if ($error === null && $sealed !== '') {
+            $agent = $this->siteAgent((int) $site['id']);
+            $error = match (true) {
+                $agent === null => __('This site has no active agent to send the password to.'),
+                (string) $agent['box_public_key'] === '' || \Sentinel\System\ReleaseManifest::newer(\Sentinel\Agent\SshRepository::AGENT_SINCE, (string) $agent['version'])
+                    => __('The site\'s agent is too old to sign in over SSH: update it to {v} or newer first.', ['v' => \Sentinel\Agent\SshRepository::AGENT_SINCE]),
+                (string) $agent['box_key_pending'] !== '' => __('The site\'s agent reported a new key: approve it on the Agents page first.'),
+                (int) $request->input('agent_id') !== (int) $agent['id'] => __('The site\'s agent changed while you were typing. Enter the password again.'),
+                preg_match('/^[0-9a-f]{32}$/', $nonce) !== 1 || !self::sealedShape($sealed) => __('The password could not be sent sealed. Nothing was saved.'),
+                default => null,
+            };
+        }
+        if ($error === null && $sealed === '' && $request->input('seal_js') !== '1') {
+            $error = __('Nothing was saved: the page\'s script did not run, so a password could not be sealed. Reload the page (over HTTPS) and try again.');
+        }
+        if ($error !== null) {
+            Session::flash('danger', $error);
+            return $back;
+        }
+        $repo->savePasswordUser((int) $site['id'], (int) $client['id'], $username, (int) $this->user()['id']);
+        if ($sealed !== '') {
+            App::directory()->createDrop((int) $this->siteAgent((int) $site['id'])['id'], (int) $site['id'], $nonce, $username, $sealed, (int) $this->user()['id'], 'ssh');
+        }
+        $this->audit($request, 'site.ssh_password_updated', 'site', (int) $site['id'], ['client_id' => (int) $client['id'], 'user' => $username, 'password' => $sealed !== '']);
+        Session::flash('success', $sealed !== ''
+            ? __('Saved. The password was sealed in your browser for the agent; it collects it at its next check-in. Sentinel cannot read it.')
+            : __('SSH settings saved.'));
+        return $back;
+    }
+
+    /** POST /clients/{id}/sites/{site}/ssh/password/remove (1.78): the agent deletes the password; password sign-ins stop. */
+    public function removeSshPassword(Request $request, array $params): Response
+    {
+        [$client, $site] = $this->clientSite($params);
+        App::sshInventory()->removePassword((int) $site['id']);
+        $this->audit($request, 'site.ssh_password_removed', 'site', (int) $site['id'], ['client_id' => (int) $client['id']]);
+        Session::flash('success', __('SSH password removed. The agent deletes it at its next check-in.'));
+        return Response::redirect('/clients/' . (int) $client['id'] . '/agents#ssh-' . (int) $site['id']);
+    }
+
     /** Whether a string looks like a sealed box from agent-seal.js (it can't be opened here). */
     private static function sealedShape(string $sealed): bool
     {

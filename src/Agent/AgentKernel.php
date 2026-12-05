@@ -157,6 +157,12 @@ final class AgentKernel
             App::audit()->log('agent.key_change_pending', null, null, 'agent', (int) $agent['id'], ['client_id' => (int) $agent['client_id'],
                 'fingerprint' => \Sentinel\AgentClient\AgentKey::fingerprint($body['box_public_key'])], $request->ip());
         }
+        // 1.78: the agent's own SSH public key (ed25519), shown to admins to add to the servers' authorized_keys. Only the
+        // public half, checked for shape; an idle check-in sends it.
+        if (is_string($body['ssh_public_key'] ?? null) && $body['ssh_public_key'] !== (string) ($agent['ssh_public_key'] ?? '')
+            && preg_match('~^ssh-ed25519 [A-Za-z0-9+/]{60,100}={0,2}( [\w.@-]{1,64})?$~', $body['ssh_public_key']) === 1) {
+            App::db()->prepare('UPDATE agents SET ssh_public_key = :k WHERE id = :id')->execute(['k' => $body['ssh_public_key'], 'id' => (int) $agent['id']]);
+        }
         $paused = (int) $agent['is_archived'] === 1 || (int) $agent['client_paused'] === 1 || (int) $agent['site_paused'] === 1 || App::scope()->globallyPaused();
         $running = array_values(array_filter((array) ($body['running'] ?? []), static fn ($id): bool => is_int($id) && $id > 0));
         $stop = App::agents()->jobsToStop((int) $agent['id']);
@@ -286,7 +292,8 @@ final class AgentKernel
         return ApiKernel::json(['jobs' => $jobs, 'stop' => array_values(array_unique($stop)), 'paused' => $paused,
                                 'poll_seconds' => max(30, min(600, (int) ($agent['agent_poll_seconds'] ?? self::POLL_SECONDS)))] + $requests + ($update !== null ? ['update' => $update] : []) + ($move !== null ? ['move' => $move] : []) + ($keyOffer !== null ? ['release_key' => $keyOffer] : [])
             + self::secrets($agent, ($body['holds_directory'] ?? false) === true, is_string($body['directory_username'] ?? null) ? $body['directory_username'] : null,
-                ($body['holds_snmp'] ?? false) === true, is_string($body['snmp_username'] ?? null) ? $body['snmp_username'] : null));
+                ($body['holds_snmp'] ?? false) === true, is_string($body['snmp_username'] ?? null) ? $body['snmp_username'] : null,
+                ($body['holds_ssh'] ?? false) === true, is_string($body['ssh_username'] ?? null) ? $body['ssh_username'] : null));
     }
 
     /**
@@ -325,7 +332,8 @@ final class AgentKernel
      * @param array<string,mixed> $agent
      * @return array<string,mixed>
      */
-    private static function secrets(array $agent, bool $holds, ?string $heldUser, bool $holdsSnmp = false, ?string $snmpUser = null): array
+    private static function secrets(array $agent, bool $holds, ?string $heldUser, bool $holdsSnmp = false, ?string $snmpUser = null,
+                                    bool $holdsSsh = false, ?string $sshUser = null): array
     {
         $out = [];
         $signer = App::agentSigner();
@@ -341,6 +349,10 @@ final class AgentKernel
         }
         if ($holdsSnmp && !isset($sent['snmp']) && App::snmpSettings()->shouldForget((int) $agent['id'], (int) $agent['site_id'], $snmpUser)) {
             $out['forget_snmp'] = $signer->sign(['v' => 1, 'type' => 'agent_forget', 'purpose' => 'snmp', 'agent_id' => (int) $agent['id'],
+                'site_id' => (int) $agent['site_id'], 'client_id' => (int) $agent['client_id'], 'issued_at' => gmdate('Y-m-d\TH:i:s\Z')]);
+        }
+        if ($holdsSsh && !isset($sent['ssh']) && App::sshInventory()->shouldForget((int) $agent['id'], (int) $agent['site_id'], $sshUser)) {
+            $out['forget_ssh'] = $signer->sign(['v' => 1, 'type' => 'agent_forget', 'purpose' => 'ssh', 'agent_id' => (int) $agent['id'],
                 'site_id' => (int) $agent['site_id'], 'client_id' => (int) $agent['client_id'], 'issued_at' => gmdate('Y-m-d\TH:i:s\Z')]);
         }
         if ($holds && !isset($sent['directory_password']) && App::directory()->shouldForget((int) $agent['id'], (int) $agent['site_id'], $heldUser)) {
@@ -414,7 +426,7 @@ final class AgentKernel
         if ($purpose === null) {
             return ApiKernel::error(404, 'Not found.');
         }
-        $what = $purpose === 'snmp' ? 'snmp_credentials' : 'directory_password';
+        $what = match ($purpose) { 'snmp' => 'snmp_credentials', 'ssh' => 'ssh_password', default => 'directory_password' };
         App::audit()->log('agent.' . $what . ($ok ? '_received' : '_refused'), null, null, 'agent', (int) $agent['id'], ['client_id' => (int) $agent['client_id'], 'site_id' => (int) $agent['site_id']]);
         return ApiKernel::json(['ok' => true]);
     }

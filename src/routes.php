@@ -147,6 +147,13 @@ $router->add('POST', '/clients/{id}/sites/{site}/directory/remove', [\Sentinel\C
 // SNMP reads of network devices (1.71): settings and sealed credentials per site, like the directory password.
 $router->add('POST', '/clients/{id}/sites/{site}/snmp', [\Sentinel\Controllers\DirectoryController::class, 'saveSnmp'], ['perm' => 'directory.manage']);
 $router->add('POST', '/clients/{id}/sites/{site}/snmp/remove', [\Sentinel\Controllers\DirectoryController::class, 'removeSnmp'], ['perm' => 'directory.manage']);
+// Signed-in Linux inventory over SSH (1.78): the servers listed per site, their host keys, and the optional sealed password.
+$router->add('POST', '/clients/{id}/sites/{site}/ssh/targets', [\Sentinel\Controllers\DirectoryController::class, 'addSshTarget'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/ssh/targets/{target}/remove', [\Sentinel\Controllers\DirectoryController::class, 'removeSshTarget'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/ssh/targets/{target}/accept-key', [\Sentinel\Controllers\DirectoryController::class, 'acceptSshKey'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/ssh/targets/{target}/reset-key', [\Sentinel\Controllers\DirectoryController::class, 'resetSshKey'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/ssh/password', [\Sentinel\Controllers\DirectoryController::class, 'saveSshPassword'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/ssh/password/remove', [\Sentinel\Controllers\DirectoryController::class, 'removeSshPassword'], ['perm' => 'directory.manage']);
 // Internal devices (inventory sources): everyone views; technicians ask for a sync; admins link and unlink.
 $router->add('GET', '/clients/{id}/devices/{device}', [InventoryController::class, 'device']);
 $router->add('POST', '/clients/{id}/devices/{device}/merge', [InventoryController::class, 'merge'], ['perm' => 'devices.merge']);
