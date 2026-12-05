@@ -1,0 +1,32 @@
+{
+ "schema_version": "1.6.0",
+ "id": "RLSA-2099:1103",
+ "published": "2099-01-01T00:00:00Z",
+ "modified": "2099-01-02T00:00:00Z",
+ "upstream": [
+  "CVE-2099-1103"
+ ],
+ "summary": "Critical: bash security update",
+ "details": "Made-up test advisory. Not a real vulnerability.",
+ "affected": [
+  {
+   "package": {
+    "name": "bash",
+    "ecosystem": "Rocky Linux:8"
+   },
+   "ranges": [
+    {
+     "type": "ECOSYSTEM",
+     "events": [
+      {
+       "introduced": "0"
+      },
+      {
+       "fixed": "4.4.20-9.el8"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

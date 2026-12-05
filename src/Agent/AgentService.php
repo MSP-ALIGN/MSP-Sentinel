@@ -509,6 +509,23 @@ final class AgentService
                     '/clients/' . $clientId . '/agents#ssh-' . $siteId, 'directory.manage', $clientId);
             }
         }
+        // Match the servers' packages against their distribution's security data now (the findings refresh after this
+        // ingest picks the result up). A release seen for the first time has no data yet: ask the feeds job to run soon.
+        $distro = \Sentinel\Core\App::distroFeed();
+        $needFeeds = false;
+        foreach ($repo->targets($siteId) as $t) {
+            if ($t['read_at'] === null) {
+                continue;
+            }
+            $rel = \Sentinel\Vulns\DistroFeed::release((string) $t['os_id'], (string) $t['os_version']);
+            if ($rel !== null && !$distro->hasData($rel['key'])) {
+                $needFeeds = true;
+            }
+            $distro->matchTarget((int) $t['id']);
+        }
+        if ($needFeeds) {
+            (new \Sentinel\Vulns\FeedSchedule(\Sentinel\Core\App::settings()))->request();
+        }
     }
 
     /**

@@ -308,6 +308,7 @@ try {
     $cfg['kev'] = ['url' => "http://127.0.0.1:{$feedsPort}/kev.json"];
     $cfg['epss'] = ['base_url' => "http://127.0.0.1:{$feedsPort}"];
     $cfg['eol'] = ['base_url' => "http://127.0.0.1:{$feedsPort}"]; // 1.72: firmware end-of-life (mock endoflife.date)
+    $cfg['osv'] = ['base_url' => "http://127.0.0.1:{$feedsPort}/osv"]; // 1.78: distribution security data (mock OSV.dev downloads)
     $cfg['oui'] = ['url' => "http://127.0.0.1:{$feedsPort}/oui.csv"]; // 1.73: network-card makers (mock IEEE registry)
     $cfg['testing']['oui_min_rows'] = 5; // the mock registry is small
     $cfg['updates'] = ['url' => "http://127.0.0.1:{$feedsPort}/releases/latest", // never the real releases feed in tests

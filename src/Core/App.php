@@ -363,6 +363,21 @@ final class App
         return new \Sentinel\Inventory\MacVendors(self::db(), new \Sentinel\Vulns\FeedHttp(120), (string) self::config()->get('oui.url', 'https://standards-oui.ieee.org/oui/oui.csv'), self::vulns(), $min);
     }
 
+    /**
+     * Distribution security data for Linux servers (1.78): OSV.dev's public bulk downloads, or the test suite's mock
+     * (osv.base_url). Downloads go to storage/feeds-tmp (on disk, not a RAM-backed /tmp) and are deleted after reading.
+     */
+    public static function distroFeed(): \Sentinel\Vulns\DistroFeed
+    {
+        $tmp = SENTINEL_ROOT . '/storage/feeds-tmp';
+        if (!is_dir($tmp)) {
+            @mkdir($tmp, 0700, true);
+        }
+        $maxMb = (int) self::config()->get('osv.max_mb', \Sentinel\Vulns\DistroFeed::MAX_MB);
+        return new \Sentinel\Vulns\DistroFeed(self::db(), new \Sentinel\Vulns\FeedHttp(60),
+            (string) self::config()->get('osv.base_url', 'https://osv-vulnerabilities.storage.googleapis.com'), $tmp, max(10, min(2000, $maxMb)));
+    }
+
     /** Firmware end-of-life data (1.72): endoflife.date, or the test suite's mock (eol.base_url). */
     public static function eolFeed(): \Sentinel\Vulns\EolFeed
     {

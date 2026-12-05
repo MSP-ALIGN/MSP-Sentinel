@@ -90,6 +90,21 @@ try {
         $exit = 1;
     }
     try {
+        // 1.78: distribution security data for signed-in Linux servers (only the releases seen), then the local match.
+        $distro = App::distroFeed();
+        $d = $distro->refresh();
+        fwrite(STDOUT, "Linux distribution data: {$d['releases']} release(s), {$d['updated']} updated, {$d['unchanged']} unchanged\n");
+        fwrite(STDOUT, 'Linux servers matched: ' . $distro->matchAll() . "\n");
+        if ($d['errors'] !== []) {
+            $alerts->feedFailed('osv', implode('; ', $d['errors']));
+            $exit = 1;
+        }
+    } catch (\Throwable $ex) {
+        fwrite(STDOUT, 'Linux distribution data failed: ' . $ex->getMessage() . "\n");
+        $alerts->feedFailed('osv', $ex->getMessage());
+        $exit = 1;
+    }
+    try {
         // 1.73: network-card makers (IEEE registry), monthly: one clue for telling Macs and PCs from appliances.
         $oui = App::macVendors()->refreshIfDue();
         fwrite(STDOUT, $oui === null ? "Network-card makers: up to date\n" : 'Network-card makers: ' . $oui . " prefixes\n");

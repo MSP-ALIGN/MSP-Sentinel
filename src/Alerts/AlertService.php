@@ -189,6 +189,7 @@ final class AlertService
         $title = match ($feed) {
             'oui' => __('The network-card maker list (IEEE) could not be refreshed'),
             'eol' => __('The firmware end-of-life feed could not be refreshed'),
+            'osv' => __('The Linux distribution security data could not be refreshed'),
             default => __('The {feed} vulnerability feed could not be refreshed', ['feed' => strtoupper($feed)]),
         };
         $stmt = $this->db->prepare("SELECT COUNT(*) FROM notifications WHERE kind = 'feed_failed' AND title = :t AND created_at > UTC_TIMESTAMP() - INTERVAL 20 HOUR");

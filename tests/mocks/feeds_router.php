@@ -11,6 +11,7 @@ declare(strict_types=1);
  * - GET /kev.json, /kev-broken.json                 CISA KEV catalog / an HTML error page
  * - GET /data/v1/epss?cve=A,B                       FIRST EPSS
  * - GET /api/fortios.json, /api/cisco-ios-xe.json   endoflife.date release lines (1.72)
+ * - GET /osv/<folder>/all.zip                       OSV.dev distribution security data, built from fixtures (1.78)
  * Each request is logged (path, query, whether an apiKey header was present) to $FEEDS_LOG.
  */
 
@@ -64,6 +65,35 @@ if ($path === '/rest/json/cves/2.0') {
             'cpe:2.3:a:wordpress:wordpress:5.0.3' => 'nvd_wordpress.json', 'cpe:2.3:o:fortinet:fortios:7.2.5' => 'nvd_fortios.json',
             'cpe:2.3:a:connectwise:screenconnect:23.9.7' => 'nvd_screenconnect.json'];
     echo isset($map[$match]) ? file_get_contents($fixtures . $map[$match]) : json_encode(['totalResults' => 0, 'vulnerabilities' => []]);
+    exit;
+}
+// Distribution security data (1.78): OSV.dev's bulk download for one folder ("/osv/Ubuntu:22.04:LTS/all.zip"), built
+// from tests/fixtures/osv/<folder with : and spaces as _>/*.json (made-up advisories). The ETag is the files' hash, so
+// a second download answers 304; "/osv/<folder>/all.zip" for a folder without fixtures is 404.
+if (preg_match('#^/osv/([^/]{1,60})/all\.zip$#', $path, $m) === 1) {
+    $dir = __DIR__ . '/../fixtures/osv/' . preg_replace('/[^A-Za-z0-9.]+/', '_', rawurldecode($m[1]));
+    $files = is_dir($dir) ? (glob($dir . '/*.json') ?: []) : [];
+    if ($files === []) {
+        http_response_code(404);
+        exit;
+    }
+    sort($files);
+    $etag = '"' . sha1(implode('', array_map('file_get_contents', $files))) . '"';
+    header('ETag: ' . $etag);
+    if (($_SERVER['HTTP_IF_NONE_MATCH'] ?? '') === $etag) {
+        http_response_code(304);
+        exit;
+    }
+    $tmp = tempnam(sys_get_temp_dir(), 'osvmock');
+    $zip = new ZipArchive();
+    $zip->open($tmp, ZipArchive::OVERWRITE);
+    foreach ($files as $f) {
+        $zip->addFromString(basename($f), (string) file_get_contents($f));
+    }
+    $zip->close();
+    header('Content-Type: application/zip');
+    readfile($tmp);
+    unlink($tmp);
     exit;
 }
 // Network-card makers (1.73): a few rows in the IEEE registry's CSV layout.
