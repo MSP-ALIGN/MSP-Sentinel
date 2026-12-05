@@ -296,13 +296,17 @@ final class FindingsEngine
             }
         }
 
-        // Website checks are read once: the daily edge-device results (1.77) replace the generic page-title finding.
+        // Website checks are read once: a daily edge-device result (1.77) replaces the generic page-title finding on the
+        // same address, but only when it is at least as severe (a portal Warning never hides an admin-page Fail).
         $siteRows = $this->website !== null ? $this->website->checksForClient($clientId) : [];
+        $rank = ['info' => 0, 'warn' => 1, 'fail' => 2];
         $edgeAt = [];
         foreach ($siteRows as $w) {
             foreach ((array) ($w['checks']['edge'] ?? []) as $e) {
-                if (is_array($e) && in_array($e['kind'] ?? '', ['admin', 'portal'], true)) {
-                    $edgeAt[$w['ip'] . ':' . $w['port']] = true;
+                $rule = is_array($e) && in_array($e['kind'] ?? '', ['admin', 'portal'], true) ? ExposureRules::edgeIssue((string) $e['kind'], '') : null;
+                if ($rule !== null) {
+                    $at = $w['ip'] . ':' . $w['port'];
+                    $edgeAt[$at] = max($edgeAt[$at] ?? 0, $rank[$rule['severity']]);
                 }
             }
         }
@@ -310,7 +314,7 @@ final class FindingsEngine
         // Exposed admin pages and portals
         foreach ($this->endpoints->webForClient($clientId) as $w) {
             $issue = ExposureRules::webIssue($w['category']);
-            if ($issue === null || $issue['severity'] === 'info' || isset($edgeAt[$w['ip'] . ':' . $w['port']])) {
+            if ($issue === null || $issue['severity'] === 'info' || ($edgeAt[$w['ip'] . ':' . $w['port']] ?? -1) >= $rank[$issue['severity']]) {
                 continue;
             }
             $add("web:{$w['ip']}:{$w['port']}:{$w['category']}", [
@@ -356,8 +360,7 @@ final class FindingsEngine
                     }
                     $add("edge:{$w['ip']}:{$w['port']}:{$e['id']}", [
                         'type' => 'web', 'severity' => $rule['severity'], 'title' => $rule['text'],
-                        'detail' => trim(__('Recognized from what the page shows publicly; no sign-in was tried.') . ' ' . ($version !== '' ? __('Version {v}.', ['v' => $version]) : '')
-                            . ' ' . ($w['host_header'] !== '' ? __('Checked as {host}.', ['host' => $w['host_header']]) : '')),
+                        'detail' => trim(__('Recognized from what the page shows publicly; no sign-in was tried.') . ' ' . ($version !== '' ? __('Version {v}.', ['v' => $version]) : '')),
                         'target' => $target, 'evidence' => $e['id'] . ($version !== '' ? '|' . $version : ''), 'asset_id' => (int) $w['asset_id'],
                     ]);
                 }

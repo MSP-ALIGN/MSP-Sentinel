@@ -1,0 +1,16 @@
+{
+ "/": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><head><title>Example Reseller</title></head><body><h1>We install VMware vCenter Server, Proxmox Virtual Environment, Synology DiskStation, ScreenConnect, Kaseya VSA, WatchGuard Technologies and Zyxel USG FLEX firewalls.</h1></body></html>"
+ },
+ "*": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><head><title>pfSense - Login</title></head><body><div class=\"pfsense-logo\"></div><form><input type=\"password\" name=\"pw\"></form></body></html>"
+ }
+}

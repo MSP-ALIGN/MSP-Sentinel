@@ -4,22 +4,25 @@ All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` 
 
 ### 1.77.0 (2026-12-05): Edge devices and admin pages in the daily scan
 
-- **Firewalls, VPNs and admin consoles recognized every day.** The daily external scan now recognizes about 35
+- **Firewalls, VPNs and admin consoles recognized every day.** The daily external scan now recognizes more than 30
   products that attackers go after first: firewall and VPN admin pages and portals (Fortinet, SonicWall, Palo Alto
   Networks, Citrix, Ivanti, Cisco, Check Point, WatchGuard, Sophos, F5, Juniper, Zyxel, pfSense, OPNsense, MikroTik,
   UniFi), hypervisors (VMware ESXi and vCenter, Proxmox), NAS (Synology, QNAP), backup consoles (Veeam), remote-access
-  and file-transfer tools (ScreenConnect, SimpleHelp, BeyondTrust, Kaseya VSA, RD Web Access, MOVEit, GoAnywhere,
+  and file-transfer tools (ScreenConnect, SimpleHelp, Kaseya VSA, RD Web Access, MOVEit, GoAnywhere,
   CrushFTP), Exchange Outlook on the web and phpMyAdmin. The finding names the product.
 - **Severity follows what is exposed.** A management page of infrastructure (firewalls, hypervisors, NAS, backup
   consoles, remote-access tools) reachable from the internet is a Fail. VPN and file-transfer login portals, and
   application admin pages, are Warnings: they are often meant to be reachable, so keep them patched and use two-factor
   authentication. An Exchange server past end of support is a Fail.
-- **Versions are matched like any other software.** When the device shows its version (Ivanti Connect Secure, Sophos,
-  MikroTik, Veeam, ScreenConnect, SimpleHelp, Exchange), known vulnerabilities for that exact version are found, so a
-  version in a known-exploited range is a Fail.
-- **Gentle and read-only.** About 26 plain GET requests per web service, each sent once, at the daily scan's pace.
-  Nothing is signed in to and no exploit is ever tried. Every match needs something only that product shows: a page that
-  answers every address is not mistaken for a device.
+- **Versions are matched like any other software.** When the device shows its version (MikroTik, Veeam, ScreenConnect,
+  SimpleHelp), known vulnerabilities for that exact version are found, so a version in a known-exploited range is a
+  Fail. Ivanti Connect Secure, Sophos and Exchange versions are shown but not matched: their build numbers don't line
+  up with how vulnerability data names releases, and a wrong match is worse than none.
+- **Gentle and read-only.** About 27 plain GET requests per web service (at most 8 web services per address), each
+  sent once, at the daily scan's pace. Nothing is signed in to and no exploit is ever tried. Every match needs markup
+  only that product serves (never a product name in a page's text), and one request to a random address first: a site
+  that answers every address with the same page is not mistaken for a device. A check that gets no answer keeps the
+  earlier result.
 - **Six more exposed files in the daily website checks:** a `.git/config`, a Subversion working copy, backup copies of
   PHP configuration files, `.htpasswd` and a Spring Boot settings page, each reported only when its content proves it.
 - **Pen-test engagements get Sentinel's own exposure checks** too: backups, database dumps, configuration copies,

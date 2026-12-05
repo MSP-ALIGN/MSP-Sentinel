@@ -55,6 +55,11 @@ final class TemplatePack
                     $this->skipped++;
                     continue;
                 }
+                // Daily-scan and product metadata counts only in Sentinel's own folder: an upstream template that copied
+                // the "sentinel" key must not join the daily scan or name a product.
+                if (!str_starts_with($file, $this->curatedDir . '/')) {
+                    $t['sentinel'] = null;
+                }
                 if (!isset($seen[$t['id']])) {
                     $seen[$t['id']] = true;
                     $out[] = $t;

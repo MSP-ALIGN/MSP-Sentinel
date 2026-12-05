@@ -321,13 +321,14 @@ final class App
 
     /**
      * The engine for the daily edge-device set (1.77): only Sentinel's curated "daily" templates, at the gentle pace
-     * (no pauses in test mode, where it connects through the test suite's mocks).
+     * (no pauses in test mode, where it connects through the test suite's mocks), with a random-path baseline per service.
      */
     public static function edgeEngine(Connector $connector): \Sentinel\Checks\Engine
     {
         $t = new \Sentinel\Checks\Transport($connector);
+        // With a baseline: a site that answers every address with the same page is not mistaken for a device.
         return new \Sentinel\Checks\Engine(self::checkPack()->daily(), \Closure::fromCallable([$t, 'http']), \Closure::fromCallable([$t, 'tcp']),
-            self::webhookTestMode() ? 'test' : 'gentle');
+            self::webhookTestMode() ? 'test' : 'gentle', true);
     }
 
     private static ?\Sentinel\Checks\TemplatePack $checkPack = null;

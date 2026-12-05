@@ -3,14 +3,14 @@
  "vulnerabilities": [
   {
    "cve": {
-    "id": "CVE-2099-0771",
+    "id": "CVE-2099-0772",
     "vulnStatus": "Analyzed",
     "published": "2099-03-01T10:00:00.000",
     "lastModified": "2099-03-02T10:00:00.000",
     "descriptions": [
      {
       "lang": "en",
-      "value": "Made-up test vulnerability CVE-2099-0771 in Ivanti Connect Secure."
+      "value": "Made-up test vulnerability CVE-2099-0772 in ScreenConnect."
      }
     ],
     "metrics": {
@@ -34,8 +34,8 @@
         "cpeMatch": [
          {
           "vulnerable": true,
-          "criteria": "cpe:2.3:a:ivanti:connect_secure:*:*:*:*:*:*:*:*",
-          "versionEndExcluding": "22.7.2"
+          "criteria": "cpe:2.3:a:connectwise:screenconnect:*:*:*:*:*:*:*:*",
+          "versionEndExcluding": "23.9.8"
          }
         ]
        }

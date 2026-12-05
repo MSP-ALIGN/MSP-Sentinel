@@ -41,7 +41,7 @@ the way. **Feature freeze: Friday, December 19.** After the freeze, only fixes.
   read-only subset of a public open-source template library (MIT license kept): almost 4,000 HTTP and TCP checks in
   engagements, from Sentinel and through the agent. The pack ships with each release (rebuilt by the maintainers)
   rather than updating on a schedule, so every check that runs has passed the rules and the test suite.
-- [x] **1.77: edge devices and deeper web checks** (shipped 2026-12-05). Sentinel's own curated checks: about 35 edge
+- [x] **1.77: edge devices and deeper web checks** (shipped 2026-12-05). Sentinel's own curated checks: more than 30 edge
   devices and admin consoles recognized with their versions in the daily external scan (infrastructure management
   pages Fail, portals Warn, versions matched to vulnerabilities), six more exposed files in the daily website checks,
   and about 60 exposure paths in engagements. No exploit is ever tried.

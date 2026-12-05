@@ -548,5 +548,23 @@
         "product": "Example web"
       }
     ]
+  },
+  "203.0.113.144": {
+    "open": [
+      {
+        "port": 443,
+        "name": "https",
+        "product": "Example appliance"
+      }
+    ]
+  },
+  "203.0.113.145": {
+    "open": [
+      {
+        "port": 80,
+        "name": "http",
+        "product": "Example web"
+      }
+    ]
   }
 }

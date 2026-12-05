@@ -1,0 +1,17 @@
+{
+ "/": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><head><title>Example Co support</title></head><body>Get help</body></html>"
+ },
+ "/Login": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "text/html",
+   "Server": "ScreenConnect/23.9.7"
+  },
+  "body": "<!DOCTYPE html><html><head><title>Example Co Support</title></head><body><form><input type=\"password\" name=\"pw\"></form></body></html>"
+ }
+}

@@ -29,7 +29,6 @@
        "part": "body",
        "words": [
         "<html class=\"main-app\">",
-        "FORTINET LOGIN</title>",
         "ftnt-fortinet-grid"
        ],
        "condition": "or"
@@ -114,8 +113,7 @@
        "part": "body",
        "words": [
         "<title>SonicWall - Authentication</title>",
-        "SonicWall Administrator",
-        "SonicWALL - Authentication"
+        "<title>SonicWALL - Authentication</title>"
        ],
        "condition": "or"
       },
@@ -150,16 +148,8 @@
      "path": [
       "{{BaseURL}}/cgi-bin/welcome"
      ],
-     "matchers-condition": "or",
+     "matchers-condition": "and",
      "matchers": [
-      {
-       "type": "word",
-       "part": "body",
-       "words": [
-        "<title>Virtual Office</title>"
-       ],
-       "condition": "or"
-      },
       {
        "type": "word",
        "part": "header",
@@ -168,6 +158,12 @@
         "SonicWALL SSL-VPN Web Server"
        ],
        "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
       }
      ]
     }
@@ -200,8 +196,8 @@
        "type": "word",
        "part": "body",
        "words": [
-        "GlobalProtect Portal",
-        "global-protect/portal/css"
+        "global-protect/portal/css",
+        "<title>GlobalProtect Portal</title>"
        ],
        "condition": "or",
        "case-insensitive": true
@@ -272,6 +268,12 @@
         "<title>NetScaler Gateway</title>"
        ],
        "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
       }
      ]
     }
@@ -290,7 +292,7 @@
     "set": "daily",
     "kind": "portal",
     "product": "Ivanti Connect Secure",
-    "cpe": "cpe:/a:ivanti:connect_secure"
+    "cpe": ""
    },
    "http": [
     {
@@ -383,8 +385,7 @@
        "part": "body",
        "words": [
         "/+CSCOU+/portal.css",
-        "webvpnlogin",
-        "SSL VPN Service"
+        "webvpnlogin"
        ],
        "condition": "or"
       },
@@ -427,7 +428,7 @@
        "type": "word",
        "part": "body",
        "words": [
-        "Check Point Software Technologies Ltd. All rights reserved."
+        "/Login/images/CompanyLogo.png"
        ],
        "condition": "or"
       },
@@ -435,8 +436,7 @@
        "type": "word",
        "part": "body",
        "words": [
-        "/Login/images/CompanyLogo.png",
-        "sslvpn"
+        "Check Point Software Technologies"
        ],
        "condition": "or"
       },
@@ -477,8 +477,16 @@
        "type": "word",
        "part": "body",
        "words": [
-        "WatchGuard Technologies",
-        "WatchGuard SSL VPN"
+        "<title>WatchGuard SSL VPN",
+        "<title>WatchGuard Firebox"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "type=\"password\""
        ],
        "condition": "or"
       },
@@ -505,7 +513,7 @@
     "set": "daily",
     "kind": "admin",
     "product": "Sophos Firewall",
-    "cpe": "cpe:/o:sophos:sfos"
+    "cpe": ""
    },
    "http": [
     {
@@ -572,7 +580,7 @@
        "type": "word",
        "part": "body",
        "words": [
-        "Configuration Utility"
+        "<title>BIG-IP"
        ],
        "condition": "or"
       },
@@ -580,8 +588,7 @@
        "type": "word",
        "part": "body",
        "words": [
-        "F5 Networks",
-        "BIG-IP"
+        "/tmui/"
        ],
        "condition": "or"
       },
@@ -622,7 +629,7 @@
        "type": "word",
        "part": "body",
        "words": [
-        "Juniper Web Device Manager"
+        "Juniper Web Device Manager</title>"
        ],
        "condition": "or"
       },
@@ -663,10 +670,9 @@
        "type": "word",
        "part": "body",
        "words": [
-        "ZyWALL",
-        "Zyxel USG",
-        "USG FLEX",
-        "ZyWALL USG"
+        "<title>ZyWALL",
+        "<title>USG FLEX",
+        "<title>Zyxel"
        ],
        "condition": "or"
       },
@@ -674,11 +680,9 @@
        "type": "word",
        "part": "body",
        "words": [
-        "/lib/mode_ana",
-        "zyxel"
+        "type=\"password\""
        ],
-       "condition": "or",
-       "case-insensitive": true
+       "condition": "or"
       },
       {
        "type": "status",
@@ -717,9 +721,16 @@
        "type": "word",
        "part": "body",
        "words": [
-        "pfSense - Login",
-        "Login to pfSense",
+        "<title>pfSense - Login</title>",
         "pfsense-logo"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "type=\"password\""
        ],
        "condition": "or"
       },
@@ -760,20 +771,15 @@
        "type": "word",
        "part": "body",
        "words": [
-        "Login | OPNsense",
-        "opnsense"
+        "<title>Login | OPNsense</title>"
        ],
        "condition": "or"
       },
       {
-       "type": "word",
-       "part": "body",
-       "words": [
-        "<form",
-        "login"
-       ],
-       "condition": "or",
-       "case-insensitive": true
+       "type": "status",
+       "status": [
+        200
+       ]
       }
      ]
     }
@@ -806,8 +812,7 @@
        "type": "word",
        "part": "body",
        "words": [
-        "RouterOS router configuration page",
-        "mikrotik routeros",
+        "<title>RouterOS router configuration page</title>",
         "<h1>RouterOS"
        ],
        "condition": "or",
@@ -946,9 +951,7 @@
        "type": "word",
        "part": "body",
        "words": [
-        "ID_VC_Welcome",
-        "VMware vCenter Server",
-        "vSphere Web Client"
+        "ID_VC_Welcome"
        ],
        "condition": "or"
       },
@@ -989,11 +992,16 @@
        "type": "word",
        "part": "body",
        "words": [
-        "Proxmox Virtual Environment",
-        "pve-manager",
+        "/pve2/js/pvemanagerlib.js",
         "PVE.Utils"
        ],
        "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
       }
      ]
     }
@@ -1027,7 +1035,6 @@
        "part": "body",
        "words": [
         "SYNO.SDS",
-        "Synology DiskStation",
         "Synology&nbsp;DiskStation",
         "Synology&nbsp;RackStation"
        ],
@@ -1071,7 +1078,6 @@
        "part": "body",
        "words": [
         "QNAP Turbo NAS</title>",
-        "QTS Login",
         "qnap_logo"
        ],
        "condition": "or"
@@ -1115,7 +1121,16 @@
        "type": "word",
        "part": "body",
        "words": [
-        "Veeam Backup Enterprise Manager"
+        "<title>Veeam Backup Enterprise Manager"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "login.bundle.js",
+        "type=\"password\""
        ],
        "condition": "or"
       },
@@ -1161,24 +1176,21 @@
      "path": [
       "{{BaseURL}}/Login"
      ],
-     "matchers-condition": "or",
+     "matchers-condition": "and",
      "matchers": [
       {
        "type": "word",
        "part": "header",
        "words": [
-        "ScreenConnect"
+        "ScreenConnect/"
        ],
        "condition": "or"
       },
       {
-       "type": "word",
-       "part": "body",
-       "words": [
-        "ConnectWise Control",
-        "ScreenConnect"
-       ],
-       "condition": "or"
+       "type": "status",
+       "status": [
+        200
+       ]
       }
      ],
      "extractors": [
@@ -1222,8 +1234,7 @@
        "type": "word",
        "part": "body",
        "words": [
-        "<title>Welcome to SimpleHelp</title>",
-        "SimpleHelp Technician"
+        "<title>Welcome to SimpleHelp</title>"
        ],
        "condition": "or"
       },
@@ -1242,48 +1253,6 @@
        "group": 1,
        "regex": [
         "SimpleHelp(?: version)? v?([0-9]+\\.[0-9]+(?:\\.[0-9]+)?)"
-       ]
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "id": "sentinel-beyondtrust-rs",
-   "info": {
-    "name": "BeyondTrust Remote Support portal",
-    "severity": "high",
-    "tags": "panel,edge,sentinel",
-    "remediation": "Don't publish the management page on the internet: allow it only from a VPN or from named addresses, and keep the device on a supported, patched version.",
-    "description": "BeyondTrust Remote Support portal (identified by Sentinel from what the page publicly shows; no login is tried)."
-   },
-   "sentinel": {
-    "set": "daily",
-    "kind": "admin",
-    "product": "BeyondTrust Remote Support",
-    "cpe": "cpe:/a:beyondtrust:remote_support"
-   },
-   "http": [
-    {
-     "method": "GET",
-     "path": [
-      "{{BaseURL}}/"
-     ],
-     "matchers-condition": "and",
-     "matchers": [
-      {
-       "type": "word",
-       "part": "body",
-       "words": [
-        "BeyondTrust Remote Support",
-        "Bomgar"
-       ],
-       "condition": "or"
-      },
-      {
-       "type": "status",
-       "status": [
-        200
        ]
       }
      ]
@@ -1317,8 +1286,7 @@
        "type": "word",
        "part": "body",
        "words": [
-        "/vsapres/web20/core/login.aspx",
-        "Kaseya VSA"
+        "/vsapres/web20/core/login.aspx"
        ],
        "condition": "or"
       },
@@ -1367,9 +1335,8 @@
        "type": "word",
        "part": "body",
        "words": [
-        "RD Web Access",
-        "Remote Desktop Web",
-        "rdp-client-top-view"
+        "rdp-client-top-view",
+        "<title>RD Web Access</title>"
        ],
        "condition": "or"
       }
@@ -1415,8 +1382,7 @@
        "type": "word",
        "part": "body",
        "words": [
-        "/owa/auth/",
-        "Outlook"
+        "/owa/auth/"
        ],
        "condition": "or"
       }
@@ -1461,6 +1427,14 @@
        "dsl": [
         "compare_versions(x_owa_version, '>= 8.0', '< 15.2.2562')"
        ]
+      },
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "/owa/auth/"
+       ],
+       "condition": "or"
       }
      ],
      "extractors": [
@@ -1503,8 +1477,7 @@
        "part": "body",
        "words": [
         "stylesheet_MOVEit",
-        "MOVEitPopUp",
-        "moveit.transfer"
+        "MOVEitPopUp"
        ],
        "condition": "or",
        "case-insensitive": true
@@ -1546,8 +1519,15 @@
        "type": "word",
        "part": "body",
        "words": [
-        "GoAnywhere Managed File Transfer",
-        "GoAnywhere Web Client"
+        "<title>GoAnywhere"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "type=\"password\""
        ],
        "condition": "or"
       },
@@ -1584,7 +1564,7 @@
      "path": [
       "{{BaseURL}}/WebInterface/login.html"
      ],
-     "matchers-condition": "or",
+     "matchers-condition": "and",
      "matchers": [
       {
        "type": "word",
@@ -1597,12 +1577,10 @@
        "condition": "or"
       },
       {
-       "type": "word",
-       "part": "header",
-       "words": [
-        "CrushFTP"
-       ],
-       "condition": "or"
+       "type": "status",
+       "status": [
+        200
+       ]
       }
      ]
     }
@@ -1636,8 +1614,7 @@
        "part": "body",
        "words": [
         "<title>phpMyAdmin",
-        "pma_password",
-        "phpMyAdmin"
+        "pma_password"
        ],
        "condition": "or"
       },

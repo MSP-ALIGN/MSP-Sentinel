@@ -23,7 +23,7 @@ use Sentinel\Core\App;
 use Sentinel\Tests\Assert;
 use Sentinel\Tests\TestContext;
 
-/** A client with the four mock devices in scope, scanned once by the daily scan. */
+/** A client with the six mock sites in scope, scanned once by the daily scan. */
 $setup = static function (TestContext $ctx): int {
     $cid = (int) $ctx->db->query("SELECT id FROM clients WHERE name = 'Edge Example'")->fetchColumn();
     if ($cid > 0) {
@@ -36,7 +36,7 @@ $setup = static function (TestContext $ctx): int {
     $admin->submit('/clients/' . $cid . '/authorisations/new', '/clients/' . $cid . '/authorisations', [
         'approved_by_name' => 'Kim Example', 'approved_by_role' => 'Owner', 'approved_on' => gmdate('Y-m-d'), 'valid_from' => gmdate('Y-m-d', time() - 86400),
         'valid_until' => gmdate('Y-m-d', time() + 86400 * 200), 'document_ref' => '', 'notes' => '',
-        'scope' => "203.0.113.140\n203.0.113.141\n203.0.113.142\n203.0.113.143", 'confirm' => '1']);
+        'scope' => "203.0.113.140\n203.0.113.141\n203.0.113.142\n203.0.113.143\n203.0.113.144\n203.0.113.145", 'confirm' => '1']);
     $admin->submit('/clients/' . $cid, '/clients/' . $cid . '/scan', []);
     $job = (int) $ctx->db->query("SELECT MAX(id) FROM scan_jobs WHERE client_id = {$cid}")->fetchColumn();
     $ctx->cli('bin/worker.php', ['--no-schedule', '--job=' . $job]);
@@ -86,6 +86,17 @@ return [
         $ids = array_column($pack->templates(), 'id');
         Assert::true(in_array('sentinel-fortigate-admin', $ids, true) && in_array('sentinel-backup-archive', $ids, true), 'engagements run the curated checks');
         Assert::same(0, $pack->skipped(), 'no template skipped');
+        // A template outside Sentinel's own folder can't join the daily scan or name a product, whatever it claims.
+        $dir = sys_get_temp_dir() . '/sentinel-pack-' . bin2hex(random_bytes(4));
+        mkdir($dir);
+        $raw = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/src/Checks/curated/sentinel-edge.json'), true)['templates'][0];
+        file_put_contents($dir . '/pack-1.json', json_encode(['templates' => [$raw]]));
+        $upstream = new TemplatePack($dir, $dir . '/no-curated');
+        Assert::same(1, count($upstream->templates()), 'the template itself loads');
+        Assert::same([], $upstream->daily(), 'but not into the daily set');
+        Assert::same(null, $upstream->templates()[0]['sentinel'], 'and names no product');
+        unlink($dir . '/pack-1.json');
+        rmdir($dir);
     },
     'the daily scan recognizes edge devices and their versions' => function (TestContext $ctx) use ($setup, $finding): void {
         $cid = $setup($ctx);
@@ -98,12 +109,20 @@ return [
         $iv = $finding($ctx, $cid, 'edge:203.0.113.141:443:sentinel-ivanti-connect-secure');
         Assert::true($iv !== null && $iv['severity'] === 'warn', 'a VPN portal is a Warning');
         Assert::contains('Ivanti Connect Secure 22.7.1.1234', (string) $iv['title']);
+        Assert::same(0, (int) $ctx->db->query("SELECT COUNT(*) FROM web_components wc JOIN web_pages w ON w.id = wc.web_page_id JOIN assets a ON a.id = w.asset_id
+                                 WHERE a.ip = '203.0.113.141'")->fetchColumn(), 'an Ivanti build number is shown, not matched (vulnerability data names releases differently)');
+
+        $sc = $finding($ctx, $cid, 'edge:203.0.113.144:443:sentinel-screenconnect');
+        Assert::true($sc !== null && $sc['severity'] === 'fail', 'a remote-access server is infrastructure: Fail');
         $comp = $ctx->db->query("SELECT wc.kind, wc.cpe FROM web_components wc JOIN web_pages w ON w.id = wc.web_page_id JOIN assets a ON a.id = w.asset_id
-                                 WHERE a.ip = '203.0.113.141' AND wc.name = 'Ivanti Connect Secure'")->fetch();
-        Assert::true($comp !== false && $comp['kind'] === 'edge' && $comp['cpe'] === 'cpe:/a:ivanti:connect_secure:22.7.1.1234', 'the version is stored as a component with its CPE');
+                                 WHERE a.ip = '203.0.113.144' AND wc.name = 'ConnectWise ScreenConnect'")->fetch();
+        Assert::true($comp !== false && $comp['kind'] === 'edge' && $comp['cpe'] === 'cpe:/a:connectwise:screenconnect:23.9.7', 'the version is stored as a component with its CPE');
         $ctx->cli('bin/feeds.php'); // fetches the pending match and re-grades
-        $cve = $finding($ctx, $cid, 'webvuln:203.0.113.141:443:Ivanti Connect Secure:CVE-2099-0771');
+        $cve = $finding($ctx, $cid, 'webvuln:203.0.113.144:443:ConnectWise ScreenConnect:CVE-2099-0772');
         Assert::true($cve !== null && $cve['severity'] === 'fail' && $cve['finding_type'] === 'vuln', 'a critical CVE for the version is a Fail');
+
+        Assert::same(0, (int) $ctx->db->query("SELECT COUNT(*) FROM findings WHERE client_id = {$cid} AND finding_key LIKE 'edge:203.0.113.145:%'")->fetchColumn(),
+            'a reseller naming products, answering every path with a login page, is not a device');
 
         $eol = $finding($ctx, $cid, 'edge:203.0.113.142:443:sentinel-exchange-eol');
         Assert::true($eol !== null && $eol['severity'] === 'fail', 'Exchange 2016 is past end of support: Fail');
@@ -121,22 +140,40 @@ return [
         Assert::notContains('made-up-test-password', $stored, 'content of exposed files is never stored');
         Assert::notContains('apr1', $stored);
     },
-    'a run without answers keeps the previous edge results' => function (TestContext $ctx) use ($setup): void {
+    'doubt never resolves: no answer, a skipped run and a missing version keep what was known' => function (TestContext $ctx) use ($setup): void {
         $cid = $setup($ctx);
-        $assetId = (int) $ctx->db->query("SELECT id FROM assets WHERE client_id = {$cid} AND ip = '203.0.113.141'")->fetchColumn();
+        $assetId = (int) $ctx->db->query("SELECT id FROM assets WHERE client_id = {$cid} AND ip = '203.0.113.144'")->fetchColumn();
         $store = new \Sentinel\Web\WebsiteRepository($ctx->db);
         $before = $store->previousChecks($assetId, 443)['edge'] ?? [];
-        Assert::true(count($before) >= 1, 'the scan stored edge results');
-        // A worker whose edge engine gets no answer at all (the device is down, or the network dropped).
-        $dead = static fn (): Engine => new Engine((new TemplatePack())->daily(), \Closure::fromCallable(static fn (): ?\Sentinel\Checks\Response => null),
-            \Closure::fromCallable(static fn (): ?string => null), 'test');
-        $worker = (new \ReflectionClass(\Sentinel\Scanning\ScanWorker::class))->newInstanceWithoutConstructor();
-        $checks = (function () use ($dead, $store, $assetId): array {
-            $this->edgeEngine = $dead;
-            $this->websiteStore = $store;
-            return $this->edgeChecks(['issues' => []], '203.0.113.141', 443, 'https', $assetId, static fn (): bool => false);
-        })->call($worker);
-        Assert::same(array_column($before, 'id'), array_column($checks['edge'], 'id'), 'previous results kept');
-        Assert::same('cpe:/a:ivanti:connect_secure', $checks['components'][0]['cpe'] ?? '', 'the component is kept too');
+        Assert::same(['sentinel-screenconnect'], array_column($before, 'id'), 'the scan stored the ScreenConnect result');
+        $edge = static function (\Closure $http, bool $run = true) use ($store, $assetId): array {
+            $worker = (new \ReflectionClass(\Sentinel\Scanning\ScanWorker::class))->newInstanceWithoutConstructor(); // fresh: its properties are read-only
+            $engine = static fn (): Engine => new Engine((new TemplatePack())->daily(), $http, \Closure::fromCallable(static fn (): ?string => null), 'test', true);
+            return (function () use ($engine, $store, $assetId, $run): array {
+                $this->edgeEngine = $engine;
+                $this->websiteStore = $store;
+                return $this->edgeChecks(['issues' => []], '203.0.113.144', 443, 'https', $assetId, static fn (): bool => false, $run);
+            })->call($worker);
+        };
+        $kept = static fn (array $c): bool => array_column($c['edge'], 'id') === ['sentinel-screenconnect'] && ($c['components'][0]['cpe'] ?? '') === 'cpe:/a:connectwise:screenconnect';
+        // The device is down: no answer at all.
+        Assert::true($kept($edge(\Closure::fromCallable(static fn (): ?\Sentinel\Checks\Response => null))), 'no answer: kept');
+        // Stopped or over the per-host cap: nothing is sent, nothing is lost.
+        Assert::true($kept($edge(\Closure::fromCallable(static fn (): ?\Sentinel\Checks\Response => throw new \LogicException('nothing may be sent')), false)), 'skipped: kept');
+        // Everything answers 404 except one page that times out: not conclusive.
+        $flaky = static fn (string $m, string $url): ?\Sentinel\Checks\Response => str_ends_with($url, '/Login') ? null : new \Sentinel\Checks\Response(404, [], 'nf', 'HTTP/1.1 404 Not Found');
+        Assert::true($kept($edge(\Closure::fromCallable($flaky))), 'one timeout: kept');
+        // The server answers but hides its version today: the version read before still counts.
+        $hidden = static fn (string $m, string $url): \Sentinel\Checks\Response => str_ends_with($url, '/Login')
+            ? new \Sentinel\Checks\Response(200, ['Server: ScreenConnect/hidden'], '<html>Sign in</html>', 'HTTP/1.1 200 OK')
+            : new \Sentinel\Checks\Response(404, [], 'nf', 'HTTP/1.1 404 Not Found');
+        $c = $edge(\Closure::fromCallable($hidden));
+        Assert::same('23.9.7', $c['edge'][0]['version'] ?? null, 'version kept');
+        Assert::same('23.9.7', $c['components'][0]['version'] ?? null);
+        // A complete run where it is gone: resolved.
+        $gone = static fn (): \Sentinel\Checks\Response => new \Sentinel\Checks\Response(404, [], 'nf', 'HTTP/1.1 404 Not Found');
+        Assert::same([], $edge(\Closure::fromCallable($gone))['edge'], 'a conclusive run without the device drops it');
+        Assert::same('', Engine::versionOf('9.1R18'), 'a version with a suffix is not cut down to a vague one');
+        Assert::same('7.2.4', Engine::versionOf('v7.2.4'));
     },
 ];

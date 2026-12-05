@@ -204,6 +204,10 @@ try {
         '203.0.113.141:443' => ['modern', $certs['good'], __DIR__ . '/fixtures/sites/edge-ivanti.json'],
         '203.0.113.142:443' => ['modern', $certs['good'], __DIR__ . '/fixtures/sites/edge-exchange.json'],
         '203.0.113.143:80' => ['plain', '-', __DIR__ . '/fixtures/sites/edge-files.json'],
+        // A ScreenConnect server showing its version, and an IT reseller's site naming products (and answering every
+        // other path with a login page): only the first is a device.
+        '203.0.113.144:443' => ['modern', $certs['good'], __DIR__ . '/fixtures/sites/edge-screenconnect.json'],
+        '203.0.113.145:80' => ['plain', '-', __DIR__ . '/fixtures/sites/edge-reseller.json'],
         // Subdomain takeover: a cloud storage name nobody owns any more (its "no such bucket" page), and a live site.
         '203.0.113.77:443' => ['modern', $certs['good'], $page('nobucket', '<?xml version="1.0"?><Error><Code>NoSuchBucket</Code><Message>The specified bucket does not exist</Message></Error>')],
         '203.0.113.78:443' => ['modern', $certs['good'], $page('livesite', '<html><head><title>Example Docs</title></head><body>Welcome to the docs.</body></html>')],
