@@ -48,10 +48,12 @@ the way. **Feature freeze: Friday, December 19.** After the freeze, only fixes.
 
 ### Week 2, December 12–19: signed-in scans through the agent (1.78, 1.79)
 
-- [ ] **1.78: signed-in Linux scans (SSH).** The agent signs in read-only with credentials sealed in the browser for
-  that agent (like the Active Directory password). It lists installed packages (dpkg, rpm, apk) and the OS release, and
-  Sentinel matches them exactly against the vulnerability feeds, taking distribution builds into account. Only
-  addresses on a per-site allowlist, signed in the job; never sudo; nothing is changed.
+- [x] **1.78: signed-in Linux scans (SSH)** (shipped 2026-12-05). The agent signs in read-only with its own SSH key
+  (a password, sealed in the browser for that agent, is optional) to the private addresses admins list per site, pins
+  each host key at first contact and stops on a change until an admin accepts it. It lists installed packages (dpkg,
+  rpm, apk) and the OS release; Sentinel matches them locally against the distributions' own security data (OSV.dev
+  bulk downloads for Debian, Ubuntu, Alpine, Red Hat, AlmaLinux and Rocky Linux), with each package manager's version
+  order. Never sudo; nothing is changed.
 - [ ] **1.79: signed-in Windows scans (WinRM).** For Windows servers not in NinjaOne: installed programs, missing
   updates and OS build over WinRM (HTTPS preferred), read-only. **Cut line:** if it isn't solid by December 19, it
   moves to 2.0.1 in January instead of delaying the release.

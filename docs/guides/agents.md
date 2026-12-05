@@ -98,6 +98,47 @@ and the device page shows **Vendor support**. For other firmware the support sta
 versions are matched: UniFi, classic Cisco IOS, Cisco ASA and NX-OS firmware, or a version that couldn't be read in
 full, is shown but not matched against vulnerabilities, and the device page says so.
 
+## Read Linux servers over SSH
+
+Since 1.78 the agent can sign in to your Linux servers during full scans and list their installed packages, so
+Sentinel can tell which security updates are missing. Supported: Debian, Ubuntu, Alpine, Red Hat Enterprise Linux,
+AlmaLinux and Rocky Linux. Other distributions are read and shown, but not matched. The agent needs version 1.78 or
+newer, with OpenSSH installed (it is on every supported agent system).
+
+1. On each server, create a dedicated, unprivileged account (for example `sentinel`). It needs no sudo and no group
+   memberships: reading the package list works for any user.
+2. On the client's **Agents** page, open **Linux servers (signed in over SSH)** for the site and copy the
+   `authorized_keys` line into that account's `~/.ssh/authorized_keys`. It holds the agent's own public key with
+   `restrict,command="..."`, so the key can run only the one read-only command (the OS release, the running kernel
+   and the package list) with no terminal, forwarding or other commands. The private key never leaves the agent.
+3. Add the server: its private address (inside the site's internal authorization), the SSH port and the user name.
+   Up to 64 servers per site. Sign-in uses the agent's key; a password is possible on Linux agents (your browser seals
+   it for the site's agent, like the Active Directory password), but the key is safer.
+
+**Host keys are pinned.** At the first full scan the agent reads the server's host key without signing in and
+Sentinel pins it. If the key ever changes, the agent stops signing in to that server, admins with the Manage
+directory checks permission are alerted, and a **SSH host key changed** Warning opens. Compare the new fingerprint
+with the server (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) before you click **Accept new key**. A key
+nobody expected can mean something is intercepting the connection. **Forget pinned key** makes the agent pin whatever key
+the server presents next.
+
+**How matching works.** The package lists stay in Sentinel. Once a day, with the other feeds, Sentinel downloads the
+distribution security data from OSV.dev (public bulk files; nothing about your clients is sent), only for the
+releases your servers run, and compares each installed version with the fixed one the way the package manager does
+(dpkg, rpm or apk), so a distribution's own patched build is not mistaken for a vulnerable one. Debian, Ubuntu and
+Alpine are matched by source package, Red Hat, AlmaLinux and Rocky Linux by package name.
+
+Each server gets one **Security updates missing** finding, graded by the worst missing fix: a CVE on CISA's
+known-exploited list or a critical rating is a Fail, a high rating a Warning. Medium, low and unrated fixes are
+listed with it but never open a finding alone. The device page shows a **Linux server** card with each package's
+installed and fixed version and the CVEs. Vulnerabilities without a published fix are not reported.
+
+**Download size.** Ubuntu's data is about 150 MB per release, Debian's and Red Hat's a few tens of MB, the others
+less. Each file is downloaded again only when it changed (most days it hasn't), and at most 400 MB per file.
+
+**Remove** stops signing in to a server and deletes its package list and findings. Removing the password tells the
+agent to delete it.
+
 ## Devices the agent finds
 
 Since 1.73 each device's page says how its operating system was worked out (for example "Apple network card and

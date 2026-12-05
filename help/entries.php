@@ -99,6 +99,16 @@ return [
         ],
         [
             'section' => 'tasks',
+            'title' => 'Linux servers (SSH)',
+            'paragraphs' => [
+                'Linux servers (1.78): on the client\'s Agents page, open Linux servers (signed in over SSH) for a site. Create a dedicated, unprivileged account on each server (no sudo needed) and add the authorized_keys line shown there: it holds the agent\'s own public key, restricted to the one read-only command the agent runs (OS release, kernel and installed packages). Then add each server\'s private address (inside the site\'s internal authorization), port and user name; up to 64 per site. A password is possible on Linux agents (sealed in your browser for the site\'s agent), but the key is safer. Admins (the Manage directory checks permission) set this up. The agent needs version 1.78.0 or newer.',
+                'Host keys: at the first full scan the agent reads the server\'s host key without signing in and Sentinel pins it. If it changes, the agent stops signing in, admins are alerted and a Warning opens. Compare the new fingerprint with the server (ssh-keygen -lf on its host key file) before clicking Accept new key: a key nobody expected can mean the connection is being intercepted. Forget pinned key lets the agent pin the next key it sees.',
+                'Matching: the package lists never leave Sentinel. Once a day with the other feeds, Sentinel downloads the distributions\' public security data (OSV.dev bulk files, only for the releases your servers run; Ubuntu is about 150 MB per release, downloaded again only when it changed) and compares versions the way dpkg, rpm and apk do, so patched distribution builds are not flagged. Covered: Debian, Ubuntu, Alpine, Red Hat Enterprise Linux, AlmaLinux and Rocky Linux; other distributions are shown but not matched.',
+                'Findings: one Security updates missing finding per server, graded by the worst missing fix: a known-exploited CVE (CISA KEV) or a critical rating is a Fail, a high rating a Warning; medium, low and unrated fixes are listed with it. Vulnerabilities without a published fix are not reported. The device page shows a Linux server card with each package, its installed and fixed version and the CVEs. Remove stops the sign-ins and deletes the server\'s package list and findings.',
+            ],
+        ],
+        [
+            'section' => 'tasks',
             'title' => 'Changes',
             'paragraphs' => [
                 'Changes (1.70) lists what changed since Sentinel last looked: Changes in a client\'s menu for that client, or Changes in the main menu for every client you see. Risky changes not yet reviewed are counted next to the menu item.',
@@ -413,6 +423,13 @@ return [
         ],
     ],
     'releases' => [
+        [
+            'version' => '1.78.0',
+            'date' => '2026-12-05',
+            'items' => [
+                'Signed-in Linux servers over SSH: the site agent signs in read-only with its own key (password optional) to the servers listed per site, pins each host key and stops on a change until an admin accepts it. Installed packages are matched locally against Debian, Ubuntu, Alpine, Red Hat, AlmaLinux and Rocky Linux security data; one Security updates missing finding per server (known-exploited or critical: Fail; high: Warning). Agents need 1.78.0.',
+            ],
+        ],
         [
             'version' => '1.77.0',
             'date' => '2026-12-05',

@@ -38,6 +38,8 @@ check proves them. Its companion product, **MSP Align**, plans, reports and prov
   and Active Directory weaknesses; NinjaOne adds installed software, updates, antivirus and encryption.
 - **Firewalls and switches:** read-only SNMP reads of Fortinet, SonicWall, UniFi and Cisco/Meraki devices: model,
   firmware, uptime, firmware vulnerabilities and end-of-life.
+- **Linux servers:** the agent signs in read-only over SSH (its own key, pinned host keys) and Sentinel lists missing
+  security updates from Debian, Ubuntu, Alpine, Red Hat, AlmaLinux and Rocky Linux data; package lists stay local.
 - **Windows, Mac and Linux:** computers the RMM doesn't manage are flagged, with Macs and Linux desktops recognized
   from the network (only when two signs agree).
 - **Change tracking:** new Domain Admins, newly exposed ports and changed email records, with before and after.
@@ -135,6 +137,25 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
+### 1.78.0 (2026-12-05): Signed-in Linux servers over SSH
+
+- **Missing security updates on Linux servers.** The site agent signs in to the Linux servers an admin lists, reads the
+  OS release and the installed packages (dpkg, rpm or apk), and Sentinel compares them with the distribution's own
+  security data: Debian, Ubuntu, Alpine, Red Hat Enterprise Linux, AlmaLinux and Rocky Linux. Versions are compared the
+  way each package manager does, so distribution builds with backported fixes are not mistaken for vulnerable ones.
+- **One finding per server:** "Security updates missing", graded by the worst fix it lacks. A known-exploited CVE
+  (CISA KEV) or a critical rating is a Fail, a high rating a Warning; medium and low ones are listed with it. The
+  device page shows a Linux server card with each package, its installed and fixed version and the CVEs.
+- **Read-only, with the agent's own key.** The agent makes an SSH key of its own; admins add its public key for a
+  dedicated, unprivileged user on each server (the Agents page shows the `authorized_keys` line, which pins the one
+  command the agent runs). Never sudo, nothing is written on the server. A password is optional (Linux agents),
+  sealed in the browser for that agent like the Active Directory password.
+- **Only listed addresses, and pinned host keys.** Admins list each server's private address per site (inside the
+  site's internal authorization; at most 64 per site). The host key is pinned at first contact; if it changes, the
+  agent stops signing in, admins are alerted, and sign-in resumes only after an admin accepts the new fingerprint.
+- **Package lists never leave Sentinel.** The security data is downloaded in bulk from OSV.dev, once a day with the
+  other feeds and only for the releases your servers run, and matched locally. Agents need 1.78.0.
+
 ### 1.77.0 (2026-12-05): Edge devices and admin pages in the daily scan
 
 - **Firewalls, VPNs and admin consoles recognized every day.** The daily external scan now recognizes more than 30
@@ -161,23 +182,6 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 - **Pen-test engagements get Sentinel's own exposure checks** too: backups, database dumps, configuration copies,
   version-control folders, debug consoles, info pages, directory listings and log files (about 60 paths, each proven by
   content), alongside the edge-device checks and the template pack. Agents need 1.77.0 to run them inside.
-
-### 1.76.0 (2026-12-04): Check templates for pen-test engagements
-
-- **Almost 4,000 more checks in pen-test engagements.** A new engagement test, **Check templates**, looks for known
-  vulnerabilities (CVEs), exposed files and admin panels (an open `.git/config` or `.env`, a server status page),
-  misconfigurations and products, on every web service and port the port scan found. It runs from Sentinel for
-  internet targets and through the site agent inside (agents need 1.76.0).
-- **Read-only, always.** Each check sends only GET or HEAD requests: no request body, no logins or session tokens, no
-  file reads or path traversal, no access-control bypasses, no exploits, no callbacks to other servers, at most 25
-  requests per check, and only to the host under test (a redirect to another host is not followed). Identical requests are sent once per host. Checks that would need more are left out of the
-  pack, and the rules are applied again every time the pack is loaded, on Sentinel and on the agent.
-- **A vetted pack ships with each release,** built from a public open-source template library (MIT license, included
-  in `src/Checks/pack/`). Sentinel takes the name, severity and fix from its own copy, so an agent can't change what a
-  finding says. Evidence keeps the matched words and version numbers only, never secrets read from an exposed file.
-- **Severity:** critical and high matches are Fails, medium Warnings, and low and informational matches are listed in
-  the evidence only. Fails and Warnings become Pen test findings like the other engagement tests, and appear in the
-  penetration test report.
 
 Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).
 
