@@ -1,0 +1,38 @@
+{
+ "/": {
+  "status": 200,
+  "headers": {
+   "Server": "Apache/2.4.29 (Ubuntu)",
+   "Content-Type": "text/html"
+  },
+  "body": "<!doctype html><html><head><title>Example Intranet</title></head><body>Welcome</body></html>"
+ },
+ "/.git/config": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "text/plain"
+  },
+  "body": "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = https://git.example/intranet.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n"
+ },
+ "/.env": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "text/plain"
+  },
+  "body": "APP_NAME=Intranet\nAPP_ENV=production\nAPP_KEY=base64:bWFkZS11cC1leGFtcGxlLWtleS1ub3QtcmVhbA==\nAPP_DEBUG=false\nDB_CONNECTION=mysql\nDB_HOST=127.0.0.1\nDB_DATABASE=intranet\nDB_USERNAME=intranet\nDB_PASSWORD=made-up-example\n"
+ },
+ "/server-status": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><head><title>Apache Status</title></head><body><h1>Apache Server Status for intranet.example</h1><dl><dt>Server Version: Apache/2.4.29 (Ubuntu)</dt><dt>Server MPM: prefork</dt></dl><p>Current Time: Friday</p> Total accesses: 100</body></html>"
+ },
+ "/phpinfo.php": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><head><title>phpinfo()</title></head><body><h1 class=\"p\">PHP Version 7.2.24</h1><table><tr><td class=\"e\">System </td><td class=\"v\">Linux intranet</td></tr></table></body></html>"
+ }
+}

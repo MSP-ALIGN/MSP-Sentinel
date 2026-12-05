@@ -77,6 +77,8 @@ final class Runner
         // 1.71: the SNMP credentials it holds (sealed, like the directory password) and the client that reads devices.
         private readonly ?Credentials $snmpCredentials = null,
         private readonly ?\Sentinel\Snmp\SnmpClient $snmp = null,
+        /** 1.76: makes the check-template engine for a pace (the agent's own copy of the vetted pack). */
+        private readonly ?\Closure $checkEngine = null,
     ) {
         $this->log = $log;
     }
@@ -512,6 +514,13 @@ final class Runner
                 && !isset($engagement['creds_done'][(string) $ip])) { // already tested in this engagement: never again
                 $retest = $engagement['creds_retest'] ?? null;
                 $h['creds'] = $this->creds->check((string) $ip, $h['ports'], $shouldStop, $retest === null ? null : ($retest[(string) $ip] ?? []));
+            }
+            // Check templates (1.76): only when signed in the job's tests; read-only requests to this host's web services
+            // and named ports, at the site's signed pace, stopping when Sentinel or the window says so.
+            if ($this->checkEngine !== null && in_array('templates', $tests, true) && $h['ports'] !== [] && !$shouldStop()) {
+                $run = ($this->checkEngine)(($job['timing'] ?? 'gentle') === 'normal' ? 'normal' : 'gentle')->run((string) $ip, $h['ports'], $shouldStop);
+                $h['templates'] = $run['matches'];
+                $h['templates_complete'] = $run['complete'];
             }
             $hosts[] = $h;
         }

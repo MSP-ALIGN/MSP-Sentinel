@@ -442,6 +442,8 @@ final class AgentRepository
     public const ENGAGEMENT_SINCE = '1.27.0';
     /** Agents that can run the default-credential test (1.29). */
     public const DEFAULT_CREDS_SINCE = '1.29.1'; // 1.29.0 lacked the per-host and re-run limits
+    /** Agents that can run check templates in engagements (1.76: the engine and the pack). */
+    public const TEMPLATES_SINCE = '1.76.0';
 
     /**
      * Queue an engagement's internal tests for one agent: the engagement's ranges for its site, until the engagement's

@@ -64,6 +64,7 @@ The same help is built into the app: **Help** in the menu, with a "What's new" p
 | [Security](security.md) | What Sentinel protects, and your hardening checklist |
 | [Responsible use](responsible-use.md) | Authorization, gentle scanning, honest reporting |
 | [Design](DESIGN.md) | How Sentinel is built |
+| [Releasing](releasing.md) | The maintainers' release checklist: tag, archive, signatures, agent image, checks |
 | [Roadmap](ROADMAP.md), [security roadmap](ROADMAP-security.md), [ITFlow roadmap](ROADMAP-itflow.md) | What comes next |
 | [Contributing](../CONTRIBUTING.md) and [security policy](../SECURITY.md) | How to contribute, how to report a vulnerability |
 

@@ -7,7 +7,7 @@
 **Self-hosted security monitoring for MSPs.** Find what attackers can see and reach, across every client,
 inside and outside the network, and get it fixed on time.
 
-![Version 1.75.0](https://img.shields.io/badge/version-1.75.0-ff5a1f?style=flat-square)
+![Version 1.75.1](https://img.shields.io/badge/version-1.75.1-ff5a1f?style=flat-square)
 ![License AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue?style=flat-square)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777bb4?style=flat-square&logo=php&logoColor=white)
 ![MariaDB](https://img.shields.io/badge/MariaDB-10.6%2B-003545?style=flat-square&logo=mariadb&logoColor=white)
@@ -135,37 +135,29 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
-### 1.75.0 (2026-12-04): Admin-side Microsoft sign-in
+### 1.76.0 (2026-12-04): Check templates for pen-test engagements
 
-- **Require Microsoft sign-in.** Under Integrations → Sign in with Microsoft, admins can make everyone sign in with
-  their Microsoft 365 account. Sentinel passwords then stop working, so disabling someone in Microsoft 365 locks them
-  out of Sentinel too.
-- **Emergency accounts.** One or two active Admins who see every client can be marked as emergency accounts. They keep
-  password sign-in (with Sentinel's code) in case Microsoft is unavailable. The switch only goes on with at least one,
-  and the last one can't be removed while it's on.
-- **Admins link accounts from the directory.** On a user's page, search your Microsoft 365 directory and link their
-  account (with your password). The user is told. Guests and disabled accounts can't be linked.
-- **Disabled accounts are blocked within 15 minutes.** Every 15 minutes Sentinel asks Microsoft whether linked accounts
-  are still enabled. A disabled or deleted account is signed out, and its sign-in and API tokens are refused until it
-  is enabled again, which unblocks it automatically. Admins are notified. If Microsoft can't be asked, nobody is
-  blocked, and admins are told after three failed checks.
-- **One extra permission.** This needs Microsoft Graph's read-only *User.Read.All* for Sentinel's app. Servers set up
-  before 1.75 click **Connect to Microsoft 365** once more to grant it.
+- **Almost 4,000 more checks in pen-test engagements.** A new engagement test, **Check templates**, looks for known
+  vulnerabilities (CVEs), exposed files and admin panels (an open `.git/config` or `.env`, a server status page),
+  misconfigurations and products, on every web service and port the port scan found. It runs from Sentinel for
+  internet targets and through the site agent inside (agents need 1.76.0).
+- **Read-only, always.** Each check sends only GET or HEAD requests: no request body, no logins or session tokens, no
+  file reads or path traversal, no access-control bypasses, no exploits, no callbacks to other servers, at most 25
+  requests per check, and only to the host under test (a redirect to another host is not followed). Identical requests are sent once per host. Checks that would need more are left out of the
+  pack, and the rules are applied again every time the pack is loaded, on Sentinel and on the agent.
+- **A vetted pack ships with each release,** built from a public open-source template library (MIT license, included
+  in `src/Checks/pack/`). Sentinel takes the name, severity and fix from its own copy, so an agent can't change what a
+  finding says. Evidence keeps the matched words and version numbers only, never secrets read from an exposed file.
+- **Severity:** critical and high matches are Fails, medium Warnings, and low and informational matches are listed in
+  the evidence only. Fails and Warnings become Pen test findings like the other engagement tests, and appear in the
+  penetration test report.
 
-### 1.74.1 (2026-12-01): Risk score: ceilings add up to 100, fewer double counts, vague versions
+### 1.75.1 (2026-12-04): Vulnerability feeds on MariaDB 11; automated tests
 
-- **The ceilings add up to 100.** In 1.74.0 the four parts could add up to 145, so moderate problems in every area still
-  read close to 100. They are now internet exposure 42, known exploited inside 24, risky configuration 17 and routine
-  patching 17, in the same proportions. Routine patching alone stays at 17 or below.
-- **Obvious internet exposure is still At risk.** A client is also At risk when internet exposure reaches 25 of its 42:
-  about four serious internet-facing problems, such as Remote Desktop or Telnet open to the internet.
-- **Internet-side checks count once per problem.** A self-signed certificate, a missing header or a name mismatch on
-  several addresses is one problem, not one per address, like inside the network.
-- **Fixed: a bare major version no longer confirms CVEs.** When a scan only reports "Samba smbd 4", Sentinel matched it
-  as if it were an exact release and confirmed every Samba 4 CVE, including ones fixed years ago. A version that is just
-  a major number now counts as unknown: only known-exploited CVEs, as possible (a Warning, not a confirmed Fail).
-  Existing findings are corrected at the next vulnerability-data refresh (daily, or **Refresh now**).
-- Score history days recorded under 1.74.0 are shown as estimated, so the chart doesn't jump.
+- **Fixed: vulnerability feeds on MariaDB 11.** Clearing NVD's "wait until" deadline failed on MariaDB 11 in strict
+  mode (the version Debian 13 ships). Found by the new automated test run on every pull request.
+- **Automated tests on every pull request.** The full test suite now runs on GitHub for every pull request and push
+  (PHP 8.4, MariaDB 11). Maintainers have a release checklist in [docs/releasing.md](docs/releasing.md).
 
 Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).
 
@@ -210,3 +202,6 @@ Please report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
 Served from `public/assets/vendor/`, each with its license file: Bootstrap 5.3.8 (MIT), AdminLTE 4.10.0 (MIT),
 Bootstrap Icons 1.13.1 (MIT), qrcode-generator 2.0.4 (MIT, license notice in the file header), and the fonts
 Chakra Petch and JetBrains Mono (SIL Open Font License 1.1, license files in `public/assets/vendor/fonts/`).
+
+The check-template pack in `src/Checks/pack/` is converted from the nuclei-templates library by ProjectDiscovery
+(MIT license, `src/Checks/pack/LICENSE-nuclei-templates.md`; the source commit is in `meta.json`).

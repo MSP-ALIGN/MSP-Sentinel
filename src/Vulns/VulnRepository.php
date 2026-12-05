@@ -210,11 +210,15 @@ final class VulnRepository
         return $v === false || $v === null ? 0 : (int) $v;
     }
 
-    /** Record an NVD back-off deadline. */
+    /**
+     * Record an NVD back-off deadline; 0 (or less) clears it (NULL). Stored as a UTC date string (the session is UTC),
+     * never FROM_UNIXTIME(0): MariaDB 11 in strict mode refuses that, which broke clearing the deadline (found by CI).
+     */
     public function setNvdBlockedUntil(int $unixTime): void
     {
-        $this->db->prepare("INSERT INTO feed_status (name, blocked_until) VALUES ('nvd', FROM_UNIXTIME(:t)) ON DUPLICATE KEY UPDATE blocked_until = FROM_UNIXTIME(:t2)")
-            ->execute(['t' => $unixTime, 't2' => $unixTime]);
+        $at = $unixTime > 0 ? gmdate('Y-m-d H:i:s', $unixTime) : null;
+        $this->db->prepare("INSERT INTO feed_status (name, blocked_until) VALUES ('nvd', :t) ON DUPLICATE KEY UPDATE blocked_until = :t2")
+            ->execute(['t' => $at, 't2' => $at]);
     }
 
     /** When the last NVD request was sent by any process (microtime), or 0. */

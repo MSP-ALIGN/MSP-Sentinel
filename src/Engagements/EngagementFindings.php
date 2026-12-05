@@ -139,6 +139,22 @@ final class EngagementFindings
                         __('Stopped after {n} attempt(s).', ['n' => (int) ($c['tried'] ?? 0)]), __('Good: it limits failed logins. Check the account wasn\'t left locked.'));
                 }
             }
+            // Check templates (1.76): critical and high are Fail, medium Warning, low and informational are listed only
+            // (agreed with the owner). The name, severity and fix come from Sentinel's own pack.
+            foreach ((array) ($r['checks_list']['templates'] ?? []) as $m) {
+                if (!is_array($m) || !is_string($m['id'] ?? null)) {
+                    continue;
+                }
+                $sev = match ((string) ($m['severity'] ?? 'info')) { 'critical', 'high' => 'fail', 'medium' => 'warn', default => 'info' };
+                $title = (string) ($m['name'] ?? $m['id']) . (($m['cve'] ?? '') !== '' ? ' (' . $m['cve'] . ')' : '');
+                $fix = (string) ($m['remediation'] ?? '');
+                if ($fix === '') {
+                    $fix = $sev === 'info' ? __('For information: check that this is expected.') : __('Update or reconfigure the product so the check no longer matches; see the references.');
+                }
+                $refs = array_values(array_filter((array) ($m['references'] ?? []), 'is_string'));
+                $add($sev, 'tpl:' . $m['id'], $title, (string) ($m['target'] ?? $ip), $origin,
+                    implode(' — ', array_filter([trim((string) ($m['evidence'] ?? '')), implode(' ', array_slice($refs, 0, 2))], static fn (string $s): bool => $s !== '')), $fix);
+            }
             if ($is('ntp')) {
                 $add('info', 'ntp', __('A time service (NTP) answers'), $ip . ':123/udp', $origin, '', $external ? __('Allow NTP from the internet only if this is meant to be a public time server.') : __('Normal for servers and network gear.'));
             }
@@ -156,7 +172,7 @@ final class EngagementFindings
             'smb1', 'smb_signing' => 'nse_safe',
             'snmp_public', 'snmp_private', 'ssdp', 'ntp' => 'udp_common',
             'default_login', 'no_auth', 'creds_locked' => 'default_creds',
-            default => '',
+            default => str_starts_with($key, 'tpl:') ? 'templates' : '',
         };
     }
 

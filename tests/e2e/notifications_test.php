@@ -121,10 +121,10 @@ return [
         }
 
         $page = $admin->get('/')->body;
-        Assert::true((bool) preg_match('/notification-count">\d+</', $page), 'unread count shown in the header');
+        Assert::true((bool) preg_match('/notification-count">\d+\+?</', $page), 'unread count shown in the header');
         $list = $admin->get('/notifications')->body;
         Assert::contains('Fail: Remote Desktop open to the internet', $list);
-        Assert::true((bool) preg_match('/notification-count">\d+</', $admin->get('/')->body), 'opening the list changes nothing (a GET never writes)');
+        Assert::true((bool) preg_match('/notification-count">\d+\+?</', $admin->get('/')->body), 'opening the list changes nothing (a GET never writes)');
         $upTo = (int) $ctx->db->query("SELECT MAX(id) FROM notifications")->fetchColumn();
         $admin->post('/notifications/read', ['_csrf' => $admin->get('/notifications')->csrf(), 'up_to' => (string) $upTo]);
         Assert::notContains('notification-count', $admin->get('/')->body, '"Mark all as read" marks them read');

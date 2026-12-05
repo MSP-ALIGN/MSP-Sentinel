@@ -638,6 +638,12 @@ final class AgentService
                     $checks['creds'] = \Sentinel\Scanning\DefaultCredentials::cleanResults($h['creds']);
                 }
             }
+            // Check templates (1.76, only when the engagement has that test): only templates Sentinel's own pack knows,
+            // with their name, severity and fix from that pack (Engine::cleanResults), never from the agent.
+            if (in_array('templates', $e['tests_list'], true) && is_array($h['templates'] ?? null)) {
+                $checks['templates'] = \Sentinel\Checks\Engine::cleanResults($h['templates'], \Sentinel\Core\App::checkPack()->templates(), $ip);
+                $checks['templates_complete'] = ($h['templates_complete'] ?? false) === true;
+            }
             $engagements->addResult((int) $e['id'], 'internal', (int) $job['site_id'], 'agent:' . (int) $job['id'], $ip, [self::hostname($h['hostname'] ?? '')],
                 $ports, $checks, ($h['scanned'] ?? false) === true);
             $stats['accepted']++;
