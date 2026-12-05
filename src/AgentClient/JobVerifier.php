@@ -20,6 +20,8 @@ use Sentinel\Agent\Signer;
  *   that same site and client, valid today in the client's time zone;
  * - every target is a private network inside the authorisation's ranges, and
  *   the ports are plain port numbers;
+ * - full jobs only: signed-in Linux (SSH, 1.78) and Windows (WinRM, 1.79) servers are single addresses inside the
+ *   ranges, with their pinned host key or certificate key;
  * - full jobs only: Active Directory checks name a domain and a domain controller address inside the signed ranges
  *   (and a trusted certificate fingerprint, or none yet); listening for name requests lasts at most MAX_LISTEN seconds.
  * - engagement jobs only (a pen-test engagement's internal tests): the engagement's id, tests from the fixed list,
@@ -34,6 +36,8 @@ final class JobVerifier
     public const MAX_LISTEN = 300;
     /** Linux servers signed in to over SSH in one scan at most (1.78). */
     public const MAX_SSH = 64;
+    /** Windows servers signed in to over WinRM in one scan at most (1.79). */
+    public const MAX_WINRM = 64;
     /** Engagement tests an agent runs (the same fixed list as the server's EngagementRepository::TESTS). */
     public const ENGAGEMENT_TESTS = ['tcp_full', 'udp_common', 'nse_safe', 'anon_access', 'default_creds', 'templates'];
 
@@ -51,6 +55,7 @@ final class JobVerifier
      *
      * @param list<int> $doneIds Jobs this agent already ran.
      * @return array{job_id:int, kind:string, targets:list<string>, ports:list<int>, udp_ports:list<int>, ranges:list<string>, ssh:list<array{ip:string, port:int, user:string, host_key:string, auth:string}>,
+     *               winrm:list<array{ip:string, port:int, cert_pin:string}>,
      *               directory:?array{domain:string, dc_ip:string, cert_trusted:string}, listen:int, timing:string, snmp_read:bool,
      *               engagement:?array{id:int, tests:list<string>, exclusions:list<string>, ends_at:int, creds_done:array<string,true>, creds_retest:?array<string,array<string,string>>}}|string The job, or why it was refused.
      */
@@ -248,7 +253,26 @@ final class JobVerifier
                 $ssh[] = ['ip' => $ip, 'port' => $t['port'], 'user' => $t['user'], 'host_key' => $t['host_key'], 'auth' => $t['auth']];
             }
         }
+        // 1.79: Windows servers to sign in to over WinRM (full scans only): one address each, inside the signed
+        // authorization, the HTTPS port and the pinned certificate key ('' before the first contact). At most 64. The
+        // account isn't in the job: it is the one sealed for this agent.
+        $winrm = [];
+        if (isset($job['winrm'])) {
+            if ($job['kind'] !== 'full' || !is_array($job['winrm']) || count($job['winrm']) > self::MAX_WINRM) {
+                return 'invalid WinRM targets';
+            }
+            foreach ($job['winrm'] as $t) {
+                $ip = is_array($t) ? ($t['ip'] ?? null) : null;
+                if (!is_string($ip) || filter_var($ip, FILTER_VALIDATE_IP) === false || !isset(InternalRanges::parse($ip)['cidr']) || !InternalRanges::allWithin([$ip], $ranges)
+                    || !is_int($t['port'] ?? null) || $t['port'] < 1 || $t['port'] > 65535
+                    || !is_string($t['cert_pin'] ?? null) || ($t['cert_pin'] !== '' && !WinRmInventory::validPin($t['cert_pin']))) {
+                    return 'invalid WinRM targets';
+                }
+                $winrm[] = ['ip' => $ip, 'port' => $t['port'], 'cert_pin' => $t['cert_pin']];
+            }
+        }
         return ['job_id' => $jobId, 'kind' => (string) $job['kind'], 'targets' => $targets, 'ports' => array_values($ports), 'udp_ports' => array_values($udp), 'ranges' => $ranges,
-                'directory' => $directory, 'listen' => $listen, 'timing' => $timing, 'engagement' => $engagement, 'snmp_read' => $snmpRead, 'snmp_targets' => $snmpTargets, 'ssh' => $ssh];
+                'directory' => $directory, 'listen' => $listen, 'timing' => $timing, 'engagement' => $engagement, 'snmp_read' => $snmpRead, 'snmp_targets' => $snmpTargets, 'ssh' => $ssh,
+                'winrm' => $winrm];
     }
 }

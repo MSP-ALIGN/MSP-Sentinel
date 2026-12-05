@@ -1,0 +1,29 @@
+{
+ "@odata.context": "https://api.msrc.example/cvrf/v3.0/$metadata#updates",
+ "value": [
+  {
+   "ID": "2026-Jan",
+   "Alias": "2026-Jan",
+   "DocumentTitle": "January 2026 Security Updates",
+   "Severity": null,
+   "InitialReleaseDate": "2026-01-13T08:00:00Z",
+   "CurrentReleaseDate": "2026-01-20T08:00:00Z",
+   "CvrfUrl": "https://api.msrc.example/cvrf/v3.0/cvrf/2026-Jan"
+  },
+  {
+   "ID": "2026-Feb",
+   "Alias": "2026-Feb",
+   "DocumentTitle": "February 2026 Security Updates",
+   "Severity": null,
+   "InitialReleaseDate": "2026-02-10T08:00:00Z",
+   "CurrentReleaseDate": "2026-02-10T08:00:00Z",
+   "CvrfUrl": "https://api.msrc.example/cvrf/v3.0/cvrf/2026-Feb"
+  },
+  {
+   "ID": "../evil",
+   "DocumentTitle": "bad id",
+   "InitialReleaseDate": "2026-02-11T08:00:00Z",
+   "CurrentReleaseDate": "2026-02-11T08:00:00Z"
+  }
+ ]
+}

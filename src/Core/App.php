@@ -364,6 +364,21 @@ final class App
     }
 
     /**
+     * Microsoft security update data for Windows servers (1.79): MSRC's public CVRF API, or the test suite's mock
+     * (msrc.base_url). Documents go to storage/feeds-tmp and are deleted after reading.
+     */
+    public static function msrcFeed(): \Sentinel\Vulns\MsrcFeed
+    {
+        $tmp = SENTINEL_ROOT . '/storage/feeds-tmp';
+        if (!is_dir($tmp)) {
+            @mkdir($tmp, 0700, true);
+        }
+        $maxMb = (int) self::config()->get('msrc.max_mb', \Sentinel\Vulns\MsrcFeed::MAX_MB);
+        return new \Sentinel\Vulns\MsrcFeed(self::db(), new \Sentinel\Vulns\FeedHttp(60),
+            (string) self::config()->get('msrc.base_url', 'https://api.msrc.microsoft.com'), $tmp, max(10, min(1000, $maxMb)));
+    }
+
+    /**
      * Distribution security data for Linux servers (1.78): OSV.dev's public bulk downloads, or the test suite's mock
      * (osv.base_url). Downloads go to storage/feeds-tmp (on disk, not a RAM-backed /tmp) and are deleted after reading.
      */
@@ -738,6 +753,12 @@ final class App
     public static function sshInventory(): \Sentinel\Agent\SshRepository
     {
         return new \Sentinel\Agent\SshRepository(self::db());
+    }
+
+    /** Signed-in Windows inventory over WinRM (1.79): listed servers, pinned certificate keys, programs and updates. */
+    public static function winrmInventory(): \Sentinel\Agent\WinRmRepository
+    {
+        return new \Sentinel\Agent\WinRmRepository(self::db());
     }
 
     /** Active Directory settings per site and the sealed password relay to agents. */

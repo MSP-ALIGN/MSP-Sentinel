@@ -154,6 +154,12 @@ $router->add('POST', '/clients/{id}/sites/{site}/ssh/targets/{target}/accept-key
 $router->add('POST', '/clients/{id}/sites/{site}/ssh/targets/{target}/reset-key', [\Sentinel\Controllers\DirectoryController::class, 'resetSshKey'], ['perm' => 'directory.manage']);
 $router->add('POST', '/clients/{id}/sites/{site}/ssh/password', [\Sentinel\Controllers\DirectoryController::class, 'saveSshPassword'], ['perm' => 'directory.manage']);
 $router->add('POST', '/clients/{id}/sites/{site}/ssh/password/remove', [\Sentinel\Controllers\DirectoryController::class, 'removeSshPassword'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/winrm/targets', [\Sentinel\Controllers\DirectoryController::class, 'addWinRmTarget'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/winrm/targets/{target}/remove', [\Sentinel\Controllers\DirectoryController::class, 'removeWinRmTarget'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/winrm/targets/{target}/accept-pin', [\Sentinel\Controllers\DirectoryController::class, 'acceptWinRmPin'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/winrm/targets/{target}/reset-pin', [\Sentinel\Controllers\DirectoryController::class, 'resetWinRmPin'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/winrm/account', [\Sentinel\Controllers\DirectoryController::class, 'saveWinRmAccount'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/winrm/account/remove', [\Sentinel\Controllers\DirectoryController::class, 'removeWinRmAccount'], ['perm' => 'directory.manage']);
 // Internal devices (inventory sources): everyone views; technicians ask for a sync; admins link and unlink.
 $router->add('GET', '/clients/{id}/devices/{device}', [InventoryController::class, 'device']);
 $router->add('POST', '/clients/{id}/devices/{device}/merge', [InventoryController::class, 'merge'], ['perm' => 'devices.merge']);

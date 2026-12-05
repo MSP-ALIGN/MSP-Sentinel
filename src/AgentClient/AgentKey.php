@@ -89,12 +89,22 @@ final class AgentKey
         return 'msp-sentinel-ssh-v1|agent=' . $agentId . '|nonce=' . $nonce . '|user=' . $username;
     }
 
-    /** The binding for a purpose ('directory_password', 'snmp' or 'ssh'). */
+    /**
+     * The binding of a sealed Windows sign-in password (1.79): its own prefix, so it never opens as another purpose's
+     * secret. Must match the form's data-aad-prefix (views/clients/agents.php).
+     */
+    public static function winrmAad(int $agentId, string $nonce, string $username): string
+    {
+        return 'msp-sentinel-winrm-v1|agent=' . $agentId . '|nonce=' . $nonce . '|user=' . $username;
+    }
+
+    /** The binding for a purpose ('directory_password', 'snmp', 'ssh' or 'winrm'). */
     public static function aad(string $purpose, int $agentId, string $nonce, string $username): string
     {
         return match ($purpose) {
             'snmp' => self::snmpAad($agentId, $nonce, $username),
             'ssh' => self::sshAad($agentId, $nonce, $username),
+            'winrm' => self::winrmAad($agentId, $nonce, $username),
             default => self::directoryAad($agentId, $nonce, $username),
         };
     }

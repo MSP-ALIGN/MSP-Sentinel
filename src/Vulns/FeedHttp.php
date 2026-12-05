@@ -48,12 +48,12 @@ final class FeedHttp
     /**
      * Download a large public file to $file (1.78: the distribution security data), streaming, with the same TLS,
      * redirect and timeout rules as fetch() and a size cap of $maxBytes. With $etag, the server may answer 304 (not
-     * changed): nothing is written then.
+     * changed): nothing is written then. $accept: what to ask for (1.79: MSRC's documents as XML).
      *
      * @return array{status:int, etag:string} status 200 (written) or 304 (unchanged)
      * @throws \RuntimeException on network, HTTP or size errors (the partial file is deleted)
      */
-    public function download(string $url, string $file, string $etag, int $maxBytes): array
+    public function download(string $url, string $file, string $etag, int $maxBytes, string $accept = 'application/zip, application/octet-stream'): array
     {
         if (!in_array(parse_url($url, PHP_URL_SCHEME), ['https', 'http'], true)) {
             throw new \RuntimeException('Feed URL must be http(s).');
@@ -66,7 +66,7 @@ final class FeedHttp
         $tooBig = false;
         $newEtag = '';
         $ch = curl_init($url);
-        $headers = ['Accept: application/zip, application/octet-stream'];
+        $headers = ['Accept: ' . (preg_match('~^[a-z0-9/+.*, -]{1,100}$~', $accept) === 1 ? $accept : 'application/octet-stream')];
         if ($etag !== '' && preg_match('/^[\x21-\x7e]{1,200}$/', $etag) === 1) {
             $headers[] = 'If-None-Match: ' . $etag;
         }

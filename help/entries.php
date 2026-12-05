@@ -109,6 +109,17 @@ return [
         ],
         [
             'section' => 'tasks',
+            'title' => 'Windows servers (WinRM)',
+            'paragraphs' => [
+                'Windows servers (1.79): for servers NinjaOne does not manage. On each server turn on the WinRM HTTPS listener (port 5986) and add a dedicated account to the local Remote Management Users group (no admin rights); the Agents page shows the PowerShell for it. Then, on the client\'s Agents page, open Windows servers (signed in over WinRM) for a site, add each server\'s private address (inside the site\'s internal authorization) and port, up to 64 per site, and enter the account and password (sealed in your browser for the site\'s agent). Admins (the Manage directory checks permission) set this up. The agent needs version 1.79.0 or newer.',
+                'Read-only: HTTPS and NTLM only, never plain HTTP, Basic or CredSSP. The agent runs one fixed PowerShell script that reads the Windows build, installed updates and installed programs; nothing is changed on the server.',
+                'Certificates: at the first full scan the agent reads the listener certificate without signing in and Sentinel pins its public key. If it changes, the agent stops before sending the password, admins are alerted and a WinRM certificate changed Warning opens. Compare the new thumbprint with the server (Get-ChildItem WSMan:\\localhost\\Listener) before clicking Accept new certificate: a certificate nobody replaced can mean the connection is being intercepted. Forget pinned certificate lets the agent pin the next one it sees.',
+                'Matching: the server\'s data never leaves Sentinel. Once a Windows server has been read, Sentinel downloads Microsoft\'s public security update data (MSRC, the last 12 monthly releases) with the daily feeds and lists every fix for the server\'s Windows build that brings a higher update revision. Installed programs are matched against the vulnerability feeds like NinjaOne software.',
+                'Findings: one Windows updates missing finding per server. A fix Microsoft marks as exploited, one on CISA\'s known-exploited list, a critical rating, or two or more monthly updates missing is a Fail; an important rating is a Warning; moderate and low fixes are listed with it. The device page shows a Windows server card with each missing fix. Remove stops the sign-ins and deletes the server\'s data and findings.',
+            ],
+        ],
+        [
+            'section' => 'tasks',
             'title' => 'Changes',
             'paragraphs' => [
                 'Changes (1.70) lists what changed since Sentinel last looked: Changes in a client\'s menu for that client, or Changes in the main menu for every client you see. Risky changes not yet reviewed are counted next to the menu item.',
@@ -423,6 +434,13 @@ return [
         ],
     ],
     'releases' => [
+        [
+            'version' => '1.79.0',
+            'date' => '2026-12-05',
+            'items' => [
+                'Signed-in Windows servers over WinRM: the site agent signs in read-only (HTTPS and NTLM, a dedicated account in Remote Management Users, password sealed for that agent) to the servers listed per site, pins each listener certificate and stops on a change until an admin accepts it. The Windows build is matched locally against Microsoft\'s security update data and installed programs against the vulnerability feeds; one Windows updates missing finding per server (exploited, critical or two monthly updates behind: Fail; important: Warning). Agents need 1.79.0.',
+            ],
+        ],
         [
             'version' => '1.78.0',
             'date' => '2026-12-05',

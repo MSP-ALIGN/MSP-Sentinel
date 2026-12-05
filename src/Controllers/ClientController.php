@@ -276,7 +276,8 @@ final class ClientController extends Controller
             $out[] = ['site' => $site, 'active' => $repo->activeAuthorisation((int) $site['id'], $today), 'authorisations' => $repo->authorisations((int) $site['id']),
                       'agents' => $repo->agents((int) $site['id']), 'jobs' => $repo->recentJobs((int) $site['id'], 5),
                       'directory' => App::directory()->find((int) $site['id']), 'snmp' => App::snmpSettings()->find((int) $site['id']),
-                      'ssh' => App::sshInventory()->settings((int) $site['id']), 'ssh_targets' => App::sshInventory()->targets((int) $site['id'])];
+                      'ssh' => App::sshInventory()->settings((int) $site['id']), 'ssh_targets' => App::sshInventory()->targets((int) $site['id']),
+                      'winrm' => App::winrmInventory()->settings((int) $site['id']), 'winrm_targets' => App::winrmInventory()->targets((int) $site['id'])];
         }
         return $out;
     }

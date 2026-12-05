@@ -568,6 +568,42 @@ final class FindingsEngine
                     }
                 }
             }
+            // Signed-in Windows servers (1.79): missing security updates per server (its build against Microsoft's data), and a
+            // changed certificate key that stopped sign-in. Only servers read at least once.
+            $win = $this->db->prepare("SELECT t.*, d.name AS device_name FROM winrm_targets t LEFT JOIN devices d ON d.id = t.device_id WHERE t.client_id = :c");
+            $win->execute(['c' => $clientId]);
+            $winTargets = $win->fetchAll();
+            if ($winTargets !== []) {
+                $missRows = $this->db->prepare('SELECT m.* FROM winrm_missing m JOIN winrm_targets t ON t.id = m.target_id WHERE t.client_id = :c');
+                $missRows->execute(['c' => $clientId]);
+                $missing = [];
+                foreach ($missRows->fetchAll() as $m) {
+                    $missing[(int) $m['target_id']][] = $m;
+                }
+                $winKev = [];
+                $cveList = array_values(array_unique(array_merge([], ...array_map(static fn (array $l): array => array_column($l, 'cve'), array_values($missing)))));
+                foreach (array_chunk($cveList, 500) as $chunk) {
+                    $k = $this->db->prepare('SELECT cve_id FROM kev_catalog WHERE cve_id IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')');
+                    $k->execute($chunk);
+                    foreach ($k->fetchAll(PDO::FETCH_COLUMN) as $id) {
+                        $winKev[(string) $id] = true;
+                    }
+                }
+                foreach ($winTargets as $t) {
+                    $label = (string) ($t['device_name'] ?? '') !== '' ? (string) $t['device_name'] : (string) $t['computer_name'];
+                    $name = $label !== '' && $label !== (string) $t['ip'] ? $label . ' (' . $t['ip'] . ')' : (string) $t['ip'];
+                    $deviceId = $t['device_id'] !== null ? (int) $t['device_id'] : null;
+                    foreach ([\Sentinel\Agent\WindowsRules::updatesIssue($t, $missing[(int) $t['id']] ?? [], $winKev), \Sentinel\Agent\WindowsRules::certificateIssue($t)] as $issue) {
+                        if ($issue === null) {
+                            continue;
+                        }
+                        $add("windows:{$t['id']}:{$issue['code']}", [
+                            'type' => $issue['code'] === 'windows_updates' ? 'vuln' : 'device', 'severity' => $issue['severity'], 'title' => $issue['text'], 'detail' => $issue['detail'],
+                            'target' => $name, 'evidence' => $issue['evidence'], 'cve_id' => $issue['cve'] ?? null, 'source' => 'agent', 'device_id' => $deviceId,
+                        ]);
+                    }
+                }
+            }
             // One finding per device and program (not per CVE): it lists the CVEs and takes the grade of the worst one,
             // so a few months of browser updates can't turn into thousands of findings.
             $groups = [];

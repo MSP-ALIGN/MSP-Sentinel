@@ -118,6 +118,42 @@ $other = count($device['software']) - count($matched);
             <?php endif; ?>
         </div>
         <?php endif; ?>
+        <?php if (($windowsServer ?? null) !== null): $wx = $windowsServer['target']; // 1.79: read over WinRM (untrusted values, escaped) ?>
+        <div class="card mb-3" id="windows">
+            <div class="card-header"><h2 class="card-title h6 mb-0"><i class="bi bi-windows me-1" aria-hidden="true"></i><?= e(__('Windows server (signed in over WinRM)')) ?></h2></div>
+            <div class="card-body small">
+                <dl class="row mb-0">
+                    <dt class="col-sm-4"><?= e(__('System')) ?></dt><dd class="col-sm-8"><?= e($wx['caption'] !== '' ? $wx['caption'] : ($wx['product'] !== '' ? $wx['product'] : __('not read yet'))) ?><?= (string) $wx['display_version'] !== '' ? ' · ' . e($wx['display_version']) : '' ?></dd>
+                    <?php if ((int) $wx['build'] > 0): ?><dt class="col-sm-4"><?= e(__('Build')) ?></dt><dd class="col-sm-8 font-monospace"><?= e(\Sentinel\Vulns\MsrcFeed::buildLabel((int) $wx['build'], (int) $wx['ubr'])) ?></dd><?php endif; ?>
+                    <?php if ((string) $wx['latest_build'] !== ''): ?><dt class="col-sm-4"><?= e(__('Newest security update')) ?></dt><dd class="col-sm-8"><span class="font-monospace"><?= e($wx['latest_build']) ?></span> (<?= e($wx['latest_kb']) ?><?= $wx['latest_released_at'] !== null ? ', ' . e(substr((string) $wx['latest_released_at'], 0, 7)) : '' ?>)
+                        <?php if ((int) $wx['months_behind'] > 0): ?><span class="text-danger"> · <?= e(__('{n} monthly update(s) behind', ['n' => (int) $wx['months_behind']])) ?></span><?php elseif ($wx['match_state'] === 'matched'): ?><span class="text-success"> · <?= e(__('up to date')) ?></span><?php endif; ?></dd><?php endif; ?>
+                    <?php if ($wx['boot_at'] !== null): ?><dt class="col-sm-4"><?= e(__('Last restart')) ?></dt><dd class="col-sm-8"><?= e(when($wx['boot_at'])) ?></dd><?php endif; ?>
+                    <dt class="col-sm-4"><?= e(__('Programs and updates')) ?></dt><dd class="col-sm-8"><?= e($wx['read_at'] !== null ? __('{n} programs, {u} installed updates, read {t}', ['n' => (int) $wx['program_count'], 'u' => count($windowsServer['hotfixes']), 't' => when($wx['read_at'])]) : __('not read yet')) ?></dd>
+                    <dt class="col-sm-4"><?= e(__('Last sign-in')) ?></dt><dd class="col-sm-8"><?= e(\Sentinel\Agent\WinRmRepository::statusLabel((string) $wx['status'])) ?><?= $wx['checked_at'] !== null ? ' · ' . e(when($wx['checked_at'])) : '' ?></dd>
+                    <dt class="col-sm-4"><?= e(__('Security data')) ?></dt><dd class="col-sm-8">
+                        <?php if ($wx['match_state'] === 'matched'): ?><?= e(__('{p} (Microsoft security updates)', ['p' => $wx['match_product']])) ?>
+                        <?php elseif ($wx['match_state'] === 'unknown_product'): ?><span class="text-body-secondary"><?= e(__('This Windows version is not in Microsoft\'s current security data (out of support, or not recognized): its build is not compared.')) ?></span>
+                        <?php elseif ($wx['match_state'] === 'stale'): ?><span class="text-warning-emphasis"><?= e(__('{p}: the newest Microsoft data could not be downloaded yet, so the newest missing fixes may not be listed.', ['p' => $wx['match_product']])) ?></span>
+                        <?php elseif ($wx['match_state'] === 'no_build_data'): ?><span class="text-warning-emphasis"><?= e(__('{p}: Microsoft\'s current data lists no updates for this build, so it is not compared (an older or very new build line).', ['p' => $wx['match_product']])) ?></span>
+                        <?php elseif ($wx['match_state'] === 'unknown_build'): ?><span class="text-warning-emphasis"><?= e(__('The server did not report its update revision, so its build is not compared.')) ?></span>
+                        <?php else: ?><span class="text-body-secondary"><?= e(__('Not downloaded yet (at the next vulnerability data refresh).')) ?></span><?php endif; ?>
+                        <?php if ($wx['match_state'] !== 'matched' && $windowsServer['missing'] !== []): ?><div class="text-body-secondary"><?= e(__('The fixes below were found missing earlier and the server\'s build still lacks them.')) ?></div><?php endif; ?></dd>
+                </dl>
+            </div>
+            <?php if ($windowsServer['missing'] !== []): ?>
+            <div class="card-body small p-0 border-top">
+                <div class="table-responsive"><table class="table table-sm mb-0"><caption class="px-3"><?= e(__('Security fixes Microsoft published for this build but not installed')) ?></caption>
+                <thead><tr><th scope="col"><?= e(__('CVE and rating')) ?></th><th scope="col"><?= e(__('Fixed by')) ?></th></tr></thead><tbody>
+                <?php foreach ($windowsServer['missing'] as $m): ?>
+                <tr><td><span class="font-monospace text-nowrap"><?= e($m['cve']) ?></span><?php if ((int) $m['exploited'] === 1): ?> <span class="badge text-bg-danger"><?= e(__('exploited')) ?></span><?php endif; ?>
+                        <div><?= e(ucfirst((string) $m['severity'])) ?><?= $m['score'] !== null ? ' ' . e((string) $m['score']) : '' ?></div><?php if ((string) $m['title'] !== ''): ?><div class="text-body-secondary"><?= e($m['title']) ?></div><?php endif; ?></td>
+                    <td class="font-monospace"><div class="text-nowrap"><?= e($m['kb']) ?></div><div class="text-nowrap text-body-secondary"><?= e($m['fixed_build']) ?></div></td></tr>
+                <?php endforeach; ?>
+                </tbody></table></div>
+            </div>
+            <?php endif; ?>
+        </div>
+        <?php endif; ?>
         <div class="card mb-3">
             <div class="card-header"><h2 class="card-title h6 mb-0"><?= e(__('Problems and findings')) ?></h2></div>
             <div class="card-body small">

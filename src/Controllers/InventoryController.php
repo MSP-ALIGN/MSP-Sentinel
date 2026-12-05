@@ -239,8 +239,19 @@ final class InventoryController extends Controller
             $linuxServer = ['target' => $ltRow, 'vulns' => $lv->fetchAll(), 'release' => $rel,
                             'has_data' => $rel !== null && App::distroFeed()->hasData($rel['key'])];
         }
+        // 1.79: what the agent read when it signed in over WinRM, and the Microsoft fixes its build doesn't have, worst first.
+        $windowsServer = null;
+        $wt = App::db()->prepare('SELECT * FROM winrm_targets WHERE client_id = :c AND device_id IN (' . implode(',', array_map('intval', $ids)) . ') ORDER BY read_at DESC LIMIT 1');
+        $wt->execute(['c' => (int) $client['id']]);
+        $wtRow = $wt->fetch();
+        if ($wtRow !== false) {
+            $wm = App::db()->prepare("SELECT * FROM winrm_missing WHERE target_id = :t
+                                      ORDER BY exploited DESC, FIELD(severity, 'critical', 'important', 'moderate', 'low', 'unknown'), score DESC, cve LIMIT 300");
+            $wm->execute(['t' => (int) $wtRow['id']]);
+            $windowsServer = ['target' => $wtRow, 'missing' => $wm->fetchAll(), 'hotfixes' => App::winrmInventory()->hotfixes((int) $wtRow['id'])];
+        }
         return $this->page('inventory/device', (string) ($device['name'] !== '' ? $device['name'] : $device['source_id']), [
-            'firmwareSupport' => $firmwareSupport, 'linuxServer' => $linuxServer,
+            'firmwareSupport' => $firmwareSupport, 'linuxServer' => $linuxServer, 'windowsServer' => $windowsServer,
             'client' => $client, 'device' => $device, 'deviceFindings' => $stmt->fetchAll(), 'ports' => $ports, 'merged' => $merged, 'mergeCandidates' => $candidates,
             'issues' => array_merge(\Sentinel\Inventory\DeviceRules::issues($device, $device['patches']), \Sentinel\Agent\ProtocolRules::issues($ruleDevice, $ports, App::eolFeed())),
         ]);

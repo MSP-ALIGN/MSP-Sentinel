@@ -40,6 +40,8 @@ check proves them. Its companion product, **MSP Align**, plans, reports and prov
   firmware, uptime, firmware vulnerabilities and end-of-life.
 - **Linux servers:** the agent signs in read-only over SSH (its own key, pinned host keys) and Sentinel lists missing
   security updates from Debian, Ubuntu, Alpine, Red Hat, AlmaLinux and Rocky Linux data; package lists stay local.
+- **Windows servers:** the agent signs in read-only over WinRM (HTTPS, pinned certificates, no admin rights) and
+  Sentinel lists missing Windows updates from Microsoft's security data, plus vulnerable installed programs.
 - **Windows, Mac and Linux:** computers the RMM doesn't manage are flagged, with Macs and Linux desktops recognized
   from the network (only when two signs agree).
 - **Change tracking:** new Domain Admins, newly exposed ports and changed email records, with before and after.
@@ -137,6 +139,27 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
+### 1.79.0 (2026-12-05): Signed-in Windows servers over WinRM
+
+- **Missing Windows updates on servers that aren't in the RMM.** The site agent signs in to the Windows servers an admin
+  lists and reads the Windows build and update revision, the installed updates and the installed programs. Sentinel
+  compares the build with Microsoft's own security update data (the public MSRC feed, the last 12 monthly releases)
+  and lists every fix the server is missing, with its KB number, CVE, severity and the build that fixes it.
+- **One finding per server:** "Windows updates missing", graded by the worst missing fix. A CVE Microsoft marks as
+  exploited, one on CISA's known-exploited list, a critical rating, or two or more monthly updates missing is a Fail;
+  an important rating is a Warning. Moderate and low ones are listed with it. Installed programs are matched against
+  the vulnerability feeds like NinjaOne software.
+- **Read-only, with a dedicated account.** HTTPS (port 5986) and NTLM only. The account is a member of Remote
+  Management Users and needs no admin rights; the agent runs one fixed PowerShell script that only reads the registry
+  and two WMI classes, and changes nothing. The password is sealed in your browser for the site's agent, like the
+  Active Directory password.
+- **Only listed addresses, and pinned certificates.** Admins list each server's private address per site (inside the
+  site's internal authorization; at most 64 per site). The listener certificate's public key is pinned at first
+  contact; if it changes, the agent stops signing in before sending any credentials, admins are alerted, and sign-in
+  resumes only after an admin accepts the new certificate.
+- **Server data never leaves Sentinel.** Microsoft's update data is downloaded once a day with the other feeds (only
+  once a Windows server has been read) and matched locally. Agents need 1.79.0.
+
 ### 1.78.0 (2026-12-05): Signed-in Linux servers over SSH
 
 - **Missing security updates on Linux servers.** The site agent signs in to the Linux servers an admin lists, reads the
@@ -155,35 +178,6 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
   agent stops signing in, admins are alerted, and sign-in resumes only after an admin accepts the new fingerprint.
 - **Package lists never leave Sentinel.** The security data is downloaded in bulk from OSV.dev, once a day with the
   other feeds and only for the releases your servers run, and matched locally. Agents need 1.78.0.
-
-### 1.77.0 (2026-12-05): Edge devices and admin pages in the daily scan
-
-- **Firewalls, VPNs and admin consoles recognized every day.** The daily external scan now recognizes more than 30
-  products that attackers go after first: firewall and VPN admin pages and portals (Fortinet, SonicWall, Palo Alto
-  Networks, Citrix, Ivanti, Cisco, Check Point, WatchGuard, Sophos, F5, Juniper, Zyxel, pfSense, OPNsense, MikroTik,
-  UniFi), hypervisors (VMware ESXi and vCenter, Proxmox), NAS (Synology, QNAP), backup consoles (Veeam), remote-access
-  and file-transfer tools (ScreenConnect, SimpleHelp, Kaseya VSA, RD Web Access, MOVEit, GoAnywhere,
-  CrushFTP), Exchange Outlook on the web and phpMyAdmin. The finding names the product.
-- **Severity follows what is exposed.** A management page of infrastructure (firewalls, hypervisors, NAS, backup
-  consoles, remote-access tools) reachable from the internet is a Fail. VPN and file-transfer login portals, and
-  application admin pages, are Warnings: they are often meant to be reachable, so keep them patched and use two-factor
-  authentication. An Exchange server past end of support is a Fail.
-- **Versions are matched like any other software.** When the device shows its version (MikroTik, Veeam, ScreenConnect,
-  SimpleHelp), known vulnerabilities for that exact version are found, so a version in a known-exploited range is a
-  Fail. Ivanti Connect Secure, Sophos and Exchange versions are shown but not matched: their build numbers don't line
-  up with how vulnerability data names releases, and a wrong match is worse than none.
-- **Gentle and read-only.** About 27 plain GET requests per web service (at most 8 web services per address), each
-  sent once, at the daily scan's pace. Nothing is signed in to and no exploit is ever tried. Every match needs markup
-  only that product serves (never a product name in a page's text), and one request to a random address first: a site
-  that answers every address with the same page is not mistaken for a device. A check that gets no answer keeps the
-  earlier result.
-- **Six more exposed files in the daily website checks:** a `.git/config`, a Subversion working copy, backup copies of
-  PHP configuration files, `.htpasswd` and a Spring Boot settings page, each reported only when its content proves it.
-- **Pen-test engagements get Sentinel's own exposure checks** too: backups, database dumps, configuration copies,
-  version-control folders, debug consoles, info pages, directory listings and log files (about 60 paths, each proven by
-  content), alongside the edge-device checks and the template pack. Agents need 1.77.0 to run them inside.
-
-Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).
 
 ## Contributing
 

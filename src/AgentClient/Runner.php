@@ -82,6 +82,9 @@ final class Runner
         /** 1.78: signed-in Linux inventory over SSH, and the optional SSH password it holds (sealed, purpose 'ssh'). */
         private readonly ?SshInventory $ssh = null,
         private readonly ?Credentials $sshCredentials = null,
+        /** 1.79: signed-in Windows inventory over WinRM, and the Windows account it holds (sealed, purpose 'winrm'). */
+        private readonly ?WinRmInventory $winrm = null,
+        private readonly ?Credentials $winrmCredentials = null,
     ) {
         $this->log = $log;
     }
@@ -122,6 +125,7 @@ final class Runner
             $this->credentials?->wipe();
             $this->snmpCredentials?->wipe();
             $this->sshCredentials?->wipe();
+            $this->winrmCredentials?->wipe();
             return -1;
         }
         if ($res['status'] !== 200) {
@@ -216,7 +220,8 @@ final class Runner
             + ($this->key !== null ? ['box_public_key' => $this->key->publicKey(), 'holds_directory' => $holds,
                                       'directory_username' => $holds ? $this->credentials?->username() : '',
                                       'holds_snmp' => $this->snmpCredentials?->holds() ?? false, 'snmp_username' => $this->snmpCredentials?->username() ?? '',
-                                      'holds_ssh' => $this->sshCredentials?->holds() ?? false, 'ssh_username' => $this->sshCredentials?->username() ?? ''] : [])
+                                      'holds_ssh' => $this->sshCredentials?->holds() ?? false, 'ssh_username' => $this->sshCredentials?->username() ?? '',
+                                      'holds_winrm' => $this->winrmCredentials?->holds() ?? false, 'winrm_username' => $this->winrmCredentials?->username() ?? ''] : [])
             // 1.78: the agent's SSH public key, for admins to install on the servers it may sign in to (never the private key).
             + ($idle && $this->ssh !== null ? ['ssh_public_key' => $this->ssh->publicKey()] : []);
     }
@@ -247,6 +252,10 @@ final class Runner
                 $what = 'SSH password';
                 $r = $this->sshCredentials->accept($s['payload'], $s['signature']);
             }
+            if ($r === null && $this->winrmCredentials !== null) {
+                $what = 'Windows sign-in account';
+                $r = $this->winrmCredentials->accept($s['payload'], $s['signature']);
+            }
             if ($r === null) {
                 ($this->log)('Ignored a sealed secret that is not signed for this agent.');
                 continue;
@@ -272,6 +281,10 @@ final class Runner
         $f = $data['forget_ssh'] ?? null;
         if (is_array($f) && is_string($f['payload'] ?? null) && is_string($f['signature'] ?? null) && $this->sshCredentials?->forget($f['payload'], $f['signature'])) {
             ($this->log)('SSH password deleted, as Sentinel asked.');
+        }
+        $f = $data['forget_winrm'] ?? null;
+        if (is_array($f) && is_string($f['payload'] ?? null) && is_string($f['signature'] ?? null) && $this->winrmCredentials?->forget($f['payload'], $f['signature'])) {
+            ($this->log)('Windows sign-in account deleted, as Sentinel asked.');
         }
     }
 
@@ -471,6 +484,20 @@ final class Runner
                 // The password is bound to one user name: never offered for another (Sentinel filters too).
                 $forUser = $t['auth'] === 'password' && $t['user'] !== (string) $this->sshCredentials?->username() ? '' : $password;
                 $extra['ssh'][] = $this->ssh->collect($t, $forUser, $shouldStop);
+            }
+            $password = '';
+        }
+        // 1.79: signed-in inventory of the Windows servers listed in the signed job (address, port and pinned certificate
+        // key are in the job). The sealed account is opened only here and only sent to a server whose key matches the pin.
+        if ($job['kind'] === 'full' && ($job['winrm'] ?? []) !== [] && $this->winrm !== null && !$shouldStop()) {
+            $password = (string) $this->winrmCredentials?->password();
+            $user = (string) $this->winrmCredentials?->username();
+            $extra['winrm'] = [];
+            foreach ($job['winrm'] as $t) {
+                if ($shouldStop()) {
+                    break;
+                }
+                $extra['winrm'][] = $this->winrm->collect($t, $user, $password, $shouldStop);
             }
             $password = '';
         }

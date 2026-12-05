@@ -287,7 +287,8 @@ final class AgentKernel
                 }
                 // The Linux servers this job may report on, with the pin each was sent with (read back from what was signed).
                 $payload = json_decode($signed['payload'], true);
-                App::agents()->markSent((int) $job['id'], SshRepository::sentMap(is_array($payload['ssh'] ?? null) ? $payload['ssh'] : []));
+                App::agents()->markSent((int) $job['id'], SshRepository::sentMap(is_array($payload['ssh'] ?? null) ? $payload['ssh'] : []),
+                    \Sentinel\Agent\WinRmRepository::sentMap(is_array($payload['winrm'] ?? null) ? $payload['winrm'] : []));
                 $jobs[] = $signed;
             }
         }
@@ -295,7 +296,8 @@ final class AgentKernel
                                 'poll_seconds' => max(30, min(600, (int) ($agent['agent_poll_seconds'] ?? self::POLL_SECONDS)))] + $requests + ($update !== null ? ['update' => $update] : []) + ($move !== null ? ['move' => $move] : []) + ($keyOffer !== null ? ['release_key' => $keyOffer] : [])
             + self::secrets($agent, ($body['holds_directory'] ?? false) === true, is_string($body['directory_username'] ?? null) ? $body['directory_username'] : null,
                 ($body['holds_snmp'] ?? false) === true, is_string($body['snmp_username'] ?? null) ? $body['snmp_username'] : null,
-                ($body['holds_ssh'] ?? false) === true, is_string($body['ssh_username'] ?? null) ? $body['ssh_username'] : null));
+                ($body['holds_ssh'] ?? false) === true, is_string($body['ssh_username'] ?? null) ? $body['ssh_username'] : null,
+                ($body['holds_winrm'] ?? false) === true, is_string($body['winrm_username'] ?? null) ? $body['winrm_username'] : null));
     }
 
     /**
@@ -335,7 +337,7 @@ final class AgentKernel
      * @return array<string,mixed>
      */
     private static function secrets(array $agent, bool $holds, ?string $heldUser, bool $holdsSnmp = false, ?string $snmpUser = null,
-                                    bool $holdsSsh = false, ?string $sshUser = null): array
+                                    bool $holdsSsh = false, ?string $sshUser = null, bool $holdsWinrm = false, ?string $winrmUser = null): array
     {
         $out = [];
         $signer = App::agentSigner();
@@ -355,6 +357,10 @@ final class AgentKernel
         }
         if ($holdsSsh && !isset($sent['ssh']) && App::sshInventory()->shouldForget((int) $agent['id'], (int) $agent['site_id'], $sshUser)) {
             $out['forget_ssh'] = $signer->sign(['v' => 1, 'type' => 'agent_forget', 'purpose' => 'ssh', 'agent_id' => (int) $agent['id'],
+                'site_id' => (int) $agent['site_id'], 'client_id' => (int) $agent['client_id'], 'issued_at' => gmdate('Y-m-d\TH:i:s\Z')]);
+        }
+        if ($holdsWinrm && !isset($sent['winrm']) && App::winrmInventory()->shouldForget((int) $agent['id'], (int) $agent['site_id'], $winrmUser)) {
+            $out['forget_winrm'] = $signer->sign(['v' => 1, 'type' => 'agent_forget', 'purpose' => 'winrm', 'agent_id' => (int) $agent['id'],
                 'site_id' => (int) $agent['site_id'], 'client_id' => (int) $agent['client_id'], 'issued_at' => gmdate('Y-m-d\TH:i:s\Z')]);
         }
         if ($holds && !isset($sent['directory_password']) && App::directory()->shouldForget((int) $agent['id'], (int) $agent['site_id'], $heldUser)) {
@@ -428,7 +434,7 @@ final class AgentKernel
         if ($purpose === null) {
             return ApiKernel::error(404, 'Not found.');
         }
-        $what = match ($purpose) { 'snmp' => 'snmp_credentials', 'ssh' => 'ssh_password', default => 'directory_password' };
+        $what = match ($purpose) { 'snmp' => 'snmp_credentials', 'ssh' => 'ssh_password', 'winrm' => 'winrm_account', default => 'directory_password' };
         App::audit()->log('agent.' . $what . ($ok ? '_received' : '_refused'), null, null, 'agent', (int) $agent['id'], ['client_id' => (int) $agent['client_id'], 'site_id' => (int) $agent['site_id']]);
         return ApiKernel::json(['ok' => true]);
     }

@@ -54,9 +54,11 @@ the way. **Feature freeze: Friday, December 19.** After the freeze, only fixes.
   rpm, apk) and the OS release; Sentinel matches them locally against the distributions' own security data (OSV.dev
   bulk downloads for Debian, Ubuntu, Alpine, Red Hat, AlmaLinux and Rocky Linux), with each package manager's version
   order. Never sudo; nothing is changed.
-- [ ] **1.79: signed-in Windows scans (WinRM).** For Windows servers not in NinjaOne: installed programs, missing
-  updates and OS build over WinRM (HTTPS preferred), read-only. **Cut line:** if it isn't solid by December 19, it
-  moves to 2.0.1 in January instead of delaying the release.
+- [x] **1.79: signed-in Windows scans (WinRM)** (shipped 2026-12-05). For Windows servers not in NinjaOne: the agent
+  signs in over HTTPS with NTLM, with a dedicated account in Remote Management Users (no admin rights, password sealed
+  for that agent), pins each listener certificate's public key at first contact and stops on a change until an admin
+  accepts it. One fixed read-only PowerShell script reads the build, updates and installed programs; Sentinel matches
+  the build against Microsoft's MSRC security update data and the programs against the vulnerability feeds.
 
 ### Week 3, December 20–23: hardening
 

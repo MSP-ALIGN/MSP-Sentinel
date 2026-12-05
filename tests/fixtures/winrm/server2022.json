@@ -1,0 +1,3 @@
+{"product":"Windows Server 2022 Standard","edition":"ServerStandard","install":"Server","build":"20348","ubr":"2700","display":"21H2","arch":"AMD64","name":"EXAMPLE-FS01","caption":"Microsoft Windows Server 2022 Standard","boot":"2099-01-10T06:30:00",
+ "programs":[{"n":"7-Zip 19.00 (x64)","v":"19.00","p":"Igor Pavlov"},{"n":"Example Backup Agent","v":"4.2.1","p":"Example Software Co"},{"n":"Microsoft Edge","v":"120.0.2210.61","p":"Microsoft Corporation"},{"n":"Notepad++ (64-bit x64)","v":"8.5.2","p":"Notepad++ Team"}],
+ "hotfixes":["KB5034129","KB5032198"]}

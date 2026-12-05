@@ -2,6 +2,37 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.79.0 (2026-12-05): Signed-in Windows servers over WinRM
+
+- **Missing Windows updates on servers that aren't in the RMM.** The site agent signs in to the Windows servers an admin
+  lists and reads the Windows build and update revision, the installed updates and the installed programs. Sentinel
+  compares the build with Microsoft's own security update data (the public MSRC feed, the last 12 monthly releases)
+  and lists every fix the server is missing, with its KB number, CVE, severity and the build that fixes it.
+- **One finding per server:** "Windows updates missing", graded by the worst missing fix. A CVE Microsoft marks as
+  exploited, one on CISA's known-exploited list, a critical rating, or two or more monthly updates missing is a Fail;
+  an important rating is a Warning. Moderate and low ones are listed with it. Installed programs are matched against
+  the vulnerability feeds like NinjaOne software.
+- **Read-only, with a dedicated account.** HTTPS (port 5986) and NTLM only. The account is a member of Remote
+  Management Users and needs no admin rights; the agent runs one fixed PowerShell script that only reads the registry
+  and two WMI classes, and changes nothing. The password is sealed in your browser for the site's agent, like the
+  Active Directory password.
+- **Only listed addresses, and pinned certificates.** Admins list each server's private address per site (inside the
+  site's internal authorization; at most 64 per site). The listener certificate's public key is pinned at first
+  contact; if it changes, the agent stops signing in before sending any credentials, admins are alerted, and sign-in
+  resumes only after an admin accepts the new certificate.
+- **Server data never leaves Sentinel.** Microsoft's update data is downloaded once a day with the other feeds (only
+  once a Windows server has been read) and matched locally. Agents need 1.79.0.
+- **A download problem never makes a server look patched.** A Microsoft document that is cut short, not well-formed,
+  without Windows fixes or with far fewer than before is refused and the previous data kept; old months are dropped only
+  once the new ones are stored; while data is incomplete (or a server's build can't be compared), the fixes already
+  known to be missing stay listed until the server's build has them, and the device page says why.
+- Migrations 0077 and 0078 (idempotent): WinRM settings, servers, programs and updates, Microsoft security update
+  data and each server's missing fixes, and the servers each agent job was sent with (results for any other server are
+  ignored).
+- Tests: windows_test.php end to end (a mock WinRM server that checks NTLMv2 sign-in and the exact script, and a mock
+  MSRC feed) and unit tests (script output parsing, account names, pins, signed job limits, DTD refusal, product names,
+  grading).
+
 ### 1.78.0 (2026-12-05): Signed-in Linux servers over SSH
 
 - **Missing security updates on Linux servers.** The site agent signs in to the Linux servers an admin lists, reads the

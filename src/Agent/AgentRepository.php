@@ -535,15 +535,18 @@ final class AgentRepository
     }
 
     /**
-     * Mark a job as handed to its agent, with the Linux servers it carries (1.78; see SshRepository::sentMap()).
+     * Mark a job as handed to its agent, with the Linux servers (1.78; see SshRepository::sentMap()) and Windows servers
+     * (1.79; see WinRmRepository::sentMap()) it carries.
      *
-     * @param array<string,string> $sshSent "ip|port" => SHA-256 of the host key pin sent (built by Sentinel, not the agent)
+     * @param array<string,string> $sshSent   "ip|port" => SHA-256 of the host key pin sent (built by Sentinel, not the agent)
+     * @param array<string,string> $winrmSent "ip|port" => SHA-256 of the certificate pin sent (built by Sentinel)
      */
-    public function markSent(int $jobId, array $sshSent = []): void
+    public function markSent(int $jobId, array $sshSent = [], array $winrmSent = []): void
     {
         // From now on the job lives on a lease the agent renews while it works (see extendLease).
         $this->db->prepare("UPDATE agent_jobs SET status = 'sent', sent_at = UTC_TIMESTAMP(), expires_at = UTC_TIMESTAMP() + INTERVAL " . self::LEASE_MINUTES . " MINUTE,
-                            ssh_sent = :ssh WHERE id = :id AND status = 'queued'")->execute(['id' => $jobId, 'ssh' => $sshSent === [] ? null : json_encode($sshSent)]);
+                            ssh_sent = :ssh, winrm_sent = :winrm WHERE id = :id AND status = 'queued'")
+            ->execute(['id' => $jobId, 'ssh' => $sshSent === [] ? null : json_encode($sshSent), 'winrm' => $winrmSent === [] ? null : json_encode($winrmSent)]);
     }
 
     /**

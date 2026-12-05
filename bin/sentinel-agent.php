@@ -170,6 +170,7 @@ switch ($command) {
         $credentials = null;
         $snmpCredentials = null;
         $sshCredentials = null;
+        $winrmCredentials = null;
         try {
             $key = new AgentKey($stateDir . '/agent-key.pem');
             $credentials = new Credentials($stateDir . '/directory-credential.json', $key, (string) $c['server_public_key'], (int) $c['agent_id'], (int) $c['site_id'], (int) $c['client_id']);
@@ -177,6 +178,8 @@ switch ($command) {
             $snmpCredentials = new Credentials($stateDir . '/snmp-credential.json', $key, (string) $c['server_public_key'], (int) $c['agent_id'], (int) $c['site_id'], (int) $c['client_id'], 'snmp');
             // 1.78: the optional SSH password, in its own file and bound to its own purpose.
             $sshCredentials = new Credentials($stateDir . '/ssh-credential.json', $key, (string) $c['server_public_key'], (int) $c['agent_id'], (int) $c['site_id'], (int) $c['client_id'], 'ssh');
+            // 1.79: the Windows sign-in account, in its own file and bound to its own purpose.
+            $winrmCredentials = new Credentials($stateDir . '/winrm-credential.json', $key, (string) $c['server_public_key'], (int) $c['agent_id'], (int) $c['site_id'], (int) $c['client_id'], 'winrm');
         } catch (\Throwable $ex) {
             $say('The agent key is unusable (' . mb_substr($ex->getMessage(), 0, 200) . '): Active Directory checks are off until it is fixed (delete the file to create a new one, then set the password again).');
         }
@@ -225,7 +228,9 @@ switch ($command) {
             // Signed-in Linux inventory (1.78): the system's OpenSSH programs (test suite: fakes that never connect).
             new \Sentinel\AgentClient\SshInventory($stateDir, $platform->isWindows(), (int) $c['agent_id'],
                 ...($testMode && is_array($c['testing']['ssh'] ?? null) ? [(string) $c['testing']['ssh']['ssh'], (string) $c['testing']['ssh']['keygen'], (string) $c['testing']['ssh']['keyscan']] : [])),
-            $sshCredentials);
+            $sshCredentials,
+            // Signed-in Windows inventory (1.79): WinRM over HTTPS with NTLM through curl, the certificate key pinned.
+            new \Sentinel\AgentClient\WinRmInventory($connector), $winrmCredentials);
         $say('Agent #' . $c['agent_id'] . ' started (version ' . Runner::version() . ').');
         do {
             try {

@@ -410,6 +410,108 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                 </details>
                 <?php endif; ?>
             </div>
+            <?php // 1.79: Windows servers the agent signs in to over WinRM (listed addresses, pinned certificate keys, the sealed account).
+            $winAcct = $s['winrm'];
+            $winTargets = $s['winrm_targets'];
+            ?>
+            <div class="border-top mt-3 pt-3" id="winrm-<?= $sid ?>">
+                <h4 class="h6"><i class="bi bi-windows me-1" aria-hidden="true"></i><?= e(__('Windows servers (signed in over WinRM)')) ?></h4>
+                <p class="small text-body-secondary mb-2"><?= e(__('The agent signs in over HTTPS to the servers you list, runs one fixed read-only PowerShell script (the Windows version and build, installed programs and updates) and compares the build with Microsoft\'s security updates. Nothing is changed on the servers, and the account needs no admin rights.')) ?></p>
+                <?php if ($winTargets !== []): ?>
+                <div class="table-responsive"><table class="table table-sm small align-middle mb-2">
+                    <thead><tr><th scope="col"><?= e(__('Server')) ?></th><th scope="col"><?= e(__('Status')) ?></th><th scope="col"><?= e(__('System')) ?></th><?php if (can('directory.manage')): ?><th scope="col"><span class="visually-hidden"><?= e(__('Actions')) ?></span></th><?php endif; ?></tr></thead>
+                    <tbody>
+                    <?php foreach ($winTargets as $t): $tid = (int) $t['id']; $pending = (string) $t['pending_pin']; $canAccept = \Sentinel\AgentClient\WinRmInventory::validPin($pending); ?>
+                    <tr>
+                        <td class="font-monospace"><?= e($t['ip']) ?><?= (int) $t['port'] !== 5986 ? ':' . (int) $t['port'] : '' ?><?php if ((string) $t['computer_name'] !== ''): ?><div class="text-body-secondary"><?= e($t['computer_name']) ?></div><?php endif; ?></td>
+                        <td class="<?= e(match ((string) $t['status']) { 'ok' => 'text-success', 'new' => 'text-body-secondary', 'cert_changed', 'auth_failed' => 'text-danger', default => 'text-warning' }) ?>">
+                            <?= e(\Sentinel\Agent\WinRmRepository::statusLabel((string) $t['status'])) ?><?php if ((string) $t['error'] !== '' && $t['status'] !== 'ok'): ?> <span class="text-body-secondary">(<?= e($t['error']) ?>)</span><?php endif; ?>
+                            <?php if ($t['checked_at'] !== null): ?><div class="text-body-secondary"><?= e(__('checked {t}', ['t' => when($t['checked_at'])])) ?></div><?php endif; ?>
+                            <?php if ($pending !== ''): ?>
+                            <div class="mt-1 text-body"><?= e(__('Pinned:')) ?> <span class="font-monospace text-break"><?= e((string) $t['cert_thumbprint'] !== '' ? $t['cert_thumbprint'] : substr((string) $t['cert_pin'], 8)) ?></span></div>
+                            <div class="text-body"><?= e(__('Presented now:')) ?> <span class="font-monospace text-break"><?= e(!$canAccept ? __('could not be read') : ((string) $t['pending_thumbprint'] !== '' ? $t['pending_thumbprint'] : substr($pending, 8))) ?></span></div>
+                            <?php elseif ((string) $t['cert_pin'] !== ''): ?>
+                            <div class="text-body-secondary"><?= e(__('Certificate pinned {t}:', ['t' => when($t['pin_at'])])) ?> <span class="font-monospace text-break"><?= e((string) $t['cert_thumbprint'] !== '' ? $t['cert_thumbprint'] : substr((string) $t['cert_pin'], 8)) ?></span></div>
+                            <?php endif; ?></td>
+                        <td><?= e($t['caption'] !== '' ? $t['caption'] : ($t['product'] !== '' ? $t['product'] : '—')) ?>
+                            <?php if ((int) $t['build'] > 0): ?><div class="text-body-secondary font-monospace"><?= e(__('build {b}', ['b' => \Sentinel\Vulns\MsrcFeed::buildLabel((int) $t['build'], (int) $t['ubr'])])) ?><?= (string) $t['display_version'] !== '' ? ' · ' . e($t['display_version']) : '' ?></div><?php endif; ?>
+                            <?php if ($t['read_at'] !== null): ?><div class="text-body-secondary"><?= e(__('{n} programs, read {t}', ['n' => (int) $t['program_count'], 't' => when($t['read_at'])])) ?></div><?php endif; ?></td>
+                        <?php if (can('directory.manage')): ?>
+                        <td class="text-end text-nowrap">
+                            <?php if ($canAccept): ?>
+                            <form method="post" action="<?= e(url('/clients/' . $cid . '/sites/' . $sid . '/winrm/targets/' . $tid . '/accept-pin')) ?>" class="d-inline" data-confirm="<?= e(__('Pin the new certificate? Compare the thumbprint with the server first (Get-ChildItem WSMan:\localhost\Listener on it shows the listener\'s certificate thumbprint). A certificate you did not expect can mean someone is in the middle.')) ?>"><?= Csrf::field() ?>
+                                <input type="hidden" name="pin" value="<?= e($pending) ?>">
+                                <button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-patch-check me-1" aria-hidden="true"></i><?= e(__('Accept new certificate')) ?></button></form>
+                            <?php endif; ?>
+                            <?php if ($pending !== '' || (string) $t['cert_pin'] !== ''): ?>
+                            <form method="post" action="<?= e(url('/clients/' . $cid . '/sites/' . $sid . '/winrm/targets/' . $tid . '/reset-pin')) ?>" class="d-inline" data-confirm="<?= e(__('Forget the pinned certificate? The agent pins whatever certificate the server presents at the next full scan.')) ?>"><?= Csrf::field() ?>
+                                <button class="btn btn-sm btn-outline-secondary" type="submit"><?= e(__('Forget pinned certificate')) ?></button></form>
+                            <?php endif; ?>
+                            <form method="post" action="<?= e(url('/clients/' . $cid . '/sites/' . $sid . '/winrm/targets/' . $tid . '/remove')) ?>" class="d-inline" data-confirm="<?= e(__('Stop signing in to this server? Its program list and findings are removed.')) ?>"><?= Csrf::field() ?>
+                                <button class="btn btn-sm btn-outline-danger" type="submit" aria-label="<?= e(__('Remove {ip}', ['ip' => $t['ip']])) ?>"><i class="bi bi-x-lg" aria-hidden="true"></i></button></form>
+                        </td>
+                        <?php endif; ?>
+                    </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table></div>
+                <?php endif; ?>
+                <?php if (can('directory.manage')): ?>
+                <details><summary class="small"><?= e($winTargets === [] ? __('Set up Windows server reads') : __('Add a server or change the Windows account')) ?></summary>
+                <?php if ($siteAgent === null): ?>
+                    <p class="small text-body-secondary mt-2"><?= e(__('Enroll an agent for this site first: the account is sealed for it.')) ?></p>
+                <?php else: ?>
+                <div class="small mt-2">
+                    <p class="mb-1"><strong><?= e(__('1. Prepare each server')) ?></strong> — <?= e(__('turn on the WinRM HTTPS listener (port 5986) and add a dedicated account to the local Remote Management Users group (no admin rights). For example, in an elevated PowerShell on the server:')) ?></p>
+                    <textarea class="form-control form-control-sm font-monospace" rows="4" readonly aria-label="<?= e(__('PowerShell to prepare a Windows server')) ?>">$c = New-SelfSignedCertificate -DnsName $env:COMPUTERNAME -CertStoreLocation Cert:\LocalMachine\My
+New-Item -Path WSMan:\localhost\Listener -Transport HTTPS -Address * -CertificateThumbPrint $c.Thumbprint -Force
+New-NetFirewallRule -DisplayName 'WinRM HTTPS (Sentinel)' -Direction Inbound -Protocol TCP -LocalPort 5986 -Action Allow
+Add-LocalGroupMember -Group 'Remote Management Users' -Member 'EXAMPLE\svc-sentinel'</textarea>
+                </div>
+                <form method="post" action="<?= e(url('/clients/' . $cid . '/sites/' . $sid . '/winrm/targets')) ?>" class="row g-2 mt-1 small" autocomplete="off"><?= Csrf::field() ?>
+                    <div class="col-12"><strong><?= e(__('2. List the server')) ?></strong></div>
+                    <div class="col-md-5"><label class="form-label" for="winrm-ip-<?= $sid ?>"><?= e(__('IP address')) ?></label>
+                        <input class="form-control form-control-sm font-monospace" id="winrm-ip-<?= $sid ?>" name="ip" maxlength="45" required placeholder="10.0.0.30"></div>
+                    <div class="col-md-3"><label class="form-label" for="winrm-port-<?= $sid ?>"><?= e(__('HTTPS port')) ?></label>
+                        <input class="form-control form-control-sm" id="winrm-port-<?= $sid ?>" name="port" type="number" min="1" max="65535" value="5986"></div>
+                    <div class="col-md-4 d-flex align-items-end"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i><?= e(__('Add server')) ?></button></div>
+                    <div class="col-12 form-text"><?= e(__('One private address inside the site\'s internal authorization. The first time, the agent pins the certificate the server presents (without signing in); if it ever changes, sign-in stops and you are alerted until you accept the new one here. The password is only ever sent to the pinned certificate.')) ?></div>
+                </form>
+                <?php if ((string) ($siteAgent['box_key_pending'] ?? '') !== ''): ?>
+                    <p class="small text-warning mt-2"><?= e(__('The agent reported a new key. Approve it (above) before setting the account.')) ?></p>
+                <?php else: $wnonce = bin2hex(random_bytes(16)); ?>
+                <form method="post" action="<?= e(url('/clients/' . $cid . '/sites/' . $sid . '/winrm/account')) ?>" class="row g-2 mt-3 small" autocomplete="off"
+                      data-agent-seal data-agent-key="<?= e((string) $siteAgent['box_public_key']) ?>"
+                      data-aad-prefix="<?= e(\Sentinel\AgentClient\AgentKey::winrmAad((int) $siteAgent['id'], $wnonce, '')) ?>"
+                      data-insecure-text="<?= e(__('Passwords can only be sealed on an HTTPS page. Open Sentinel through its https:// address to set the password.')) ?>"
+                      data-missing-text="<?= e(__('Enter the account too.')) ?>"
+                      data-failed-text="<?= e(__('The password could not be sealed in your browser. Nothing was sent.')) ?>"
+                      data-nokey-text="<?= e(__('This agent is too old to receive passwords: upgrade it first.')) ?>"><?= Csrf::field() ?>
+                    <input type="hidden" name="sealed" value=""><input type="hidden" name="nonce" value="<?= e($wnonce) ?>"><input type="hidden" name="agent_id" value="<?= (int) $siteAgent['id'] ?>">
+                    <input type="hidden" name="seal_js" value="0">
+                    <div class="col-12"><strong><?= e(__('3. The Windows account')) ?></strong> — <?= e(__('one account for all of this site\'s listed servers.')) ?>
+                        <?php if ($winAcct !== null): ?><span class="ms-1">
+                        <?php if ($winAcct['cred_state'] === 'held'): ?><span class="text-success"><i class="bi bi-shield-lock me-1" aria-hidden="true"></i><?= e(__('held by the agent (sealed), confirmed {t}', ['t' => when($winAcct['cred_confirmed_at'])])) ?></span>
+                        <?php elseif ($winAcct['cred_state'] === 'waiting'): ?><span class="text-warning"><?= e(__('sealed and waiting for the agent to collect it (set {t})', ['t' => when($winAcct['cred_set_at'])])) ?></span>
+                        <?php elseif ($winAcct['cred_state'] === 'failed'): ?><span class="text-danger"><?= e(__('not with the agent: {why}', ['why' => $winAcct['cred_error']])) ?></span>
+                        <?php else: ?><span class="text-body-secondary"><?= e(__('not set')) ?></span><?php endif; ?></span><?php endif; ?></div>
+                    <div class="col-md-4"><label class="form-label" for="winrm-user-<?= $sid ?>"><?= e(__('Account')) ?></label>
+                        <input class="form-control form-control-sm font-monospace" id="winrm-user-<?= $sid ?>" name="username" maxlength="104" required placeholder="EXAMPLE\svc-sentinel" value="<?= e($winAcct['username'] ?? '') ?>"></div>
+                    <div class="col-md-5"><label class="form-label" for="winrm-pass-<?= $sid ?>"><?= e($winAcct !== null && $winAcct['cred_state'] !== 'none' ? __('New password (leave empty to keep the current one)') : __('Password')) ?></label>
+                        <input class="form-control form-control-sm" id="winrm-pass-<?= $sid ?>" type="password" data-seal-password autocomplete="new-password"></div>
+                    <div class="col-md-3 d-flex align-items-end"><button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-lock me-1" aria-hidden="true"></i><?= e(__('Save account')) ?></button></div>
+                    <div class="col-12 form-text"><?= e(__('Sealed in your browser for this site\'s agent before it is sent. Sentinel only relays it and cannot read it.')) ?></div>
+                    <div class="col-12"><div class="alert alert-warning py-1 px-2 mb-0 d-none" data-seal-note role="status"></div></div>
+                </form>
+                <?php if ($winAcct !== null): ?>
+                <form method="post" action="<?= e(url('/clients/' . $cid . '/sites/' . $sid . '/winrm/account/remove')) ?>" class="mt-2" data-confirm="<?= e(__('Remove the Windows account? The agent deletes it, and the Windows servers are no longer read.')) ?>"><?= Csrf::field() ?>
+                    <button class="btn btn-sm btn-outline-danger" type="submit"><?= e(__('Remove account')) ?></button></form>
+                <?php endif; ?>
+                <?php endif; ?>
+                <?php endif; ?>
+                </details>
+                <?php endif; ?>
+            </div>
         </div>
         <?php endforeach; ?>
     </div>
