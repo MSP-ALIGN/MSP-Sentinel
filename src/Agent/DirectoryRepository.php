@@ -86,9 +86,9 @@ final class DirectoryRepository
 
     /**
      * What each kind of sealed box is for, and the table that keeps its state (both have the same cred_* columns):
-     * the directory password (1.20) and the SNMP credentials (1.71). Fixed names, never input.
+     * the directory password (1.20), the SNMP credentials (1.71) and the SSH password (1.78). Fixed names, never input.
      */
-    public const PURPOSES = ['directory_password' => 'site_directory', 'snmp' => 'site_snmp'];
+    public const PURPOSES = ['directory_password' => 'site_directory', 'snmp' => 'site_snmp', 'ssh' => 'site_ssh', 'winrm' => 'site_winrm'];
 
     /**
      * Queue a sealed box for an agent (replacing any of the same purpose not yet collected). The box was sealed in the

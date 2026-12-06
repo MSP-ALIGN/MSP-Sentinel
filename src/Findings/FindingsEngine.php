@@ -296,10 +296,25 @@ final class FindingsEngine
             }
         }
 
+        // Website checks are read once: a daily edge-device result (1.77) replaces the generic page-title finding on the
+        // same address, but only when it is at least as severe (a portal Warning never hides an admin-page Fail).
+        $siteRows = $this->website !== null ? $this->website->checksForClient($clientId) : [];
+        $rank = ['info' => 0, 'warn' => 1, 'fail' => 2];
+        $edgeAt = [];
+        foreach ($siteRows as $w) {
+            foreach ((array) ($w['checks']['edge'] ?? []) as $e) {
+                $rule = is_array($e) && in_array($e['kind'] ?? '', ['admin', 'portal'], true) ? ExposureRules::edgeIssue((string) $e['kind'], '') : null;
+                if ($rule !== null) {
+                    $at = $w['ip'] . ':' . $w['port'];
+                    $edgeAt[$at] = max($edgeAt[$at] ?? 0, $rank[$rule['severity']]);
+                }
+            }
+        }
+
         // Exposed admin pages and portals
         foreach ($this->endpoints->webForClient($clientId) as $w) {
             $issue = ExposureRules::webIssue($w['category']);
-            if ($issue === null || $issue['severity'] === 'info') {
+            if ($issue === null || $issue['severity'] === 'info' || ($edgeAt[$w['ip'] . ':' . $w['port']] ?? -1) >= $rank[$issue['severity']]) {
                 continue;
             }
             $add("web:{$w['ip']}:{$w['port']}:{$w['category']}", [
@@ -330,8 +345,25 @@ final class FindingsEngine
         }
         // Website checks (headers, cookies, HTTPS, exposed files) on open web services.
         if ($this->website !== null) {
-            foreach ($this->website->checksForClient($clientId) as $w) {
+            foreach ($siteRows as $w) {
                 $target = ($w['scheme'] ?? 'http') . '://' . $w['ip'] . ':' . $w['port'];
+                // Edge devices and admin pages recognized by Sentinel's curated daily checks (1.77). Product and kind
+                // come from Sentinel's own templates; the stored version passed Engine::versionOf when it was saved.
+                foreach ((array) ($w['checks']['edge'] ?? []) as $e) {
+                    if (!is_array($e) || !is_string($e['id'] ?? null) || preg_match('/^sentinel-[a-z0-9-]{1,80}$/', $e['id']) !== 1) {
+                        continue;
+                    }
+                    $version = \Sentinel\Checks\Engine::versionOf($e['version'] ?? '');
+                    $rule = ExposureRules::edgeIssue((string) ($e['kind'] ?? ''), mb_substr((string) ($e['product'] ?? ''), 0, 80), $version);
+                    if ($rule === null) {
+                        continue;
+                    }
+                    $add("edge:{$w['ip']}:{$w['port']}:{$e['id']}", [
+                        'type' => 'web', 'severity' => $rule['severity'], 'title' => $rule['text'],
+                        'detail' => trim(__('Recognized from what the page shows publicly; no sign-in was tried.') . ' ' . ($version !== '' ? __('Version {v}.', ['v' => $version]) : '')),
+                        'target' => $target, 'evidence' => $e['id'] . ($version !== '' ? '|' . $version : ''), 'asset_id' => (int) $w['asset_id'],
+                    ]);
+                }
                 $codes = array_merge((array) ($w['checks']['issues'] ?? []), (array) ($w['checks']['exposed'] ?? []));
                 foreach (array_unique($codes) as $code) {
                     $rule = ExposureRules::websiteIssue((string) $code);
@@ -499,6 +531,77 @@ final class FindingsEngine
                         'target' => $t['device_name'] . ':' . $t['port'], 'evidence' => $issue['code'] . '|' . ($t['tls']['subject_cn'] ?? '') . '|' . ($t['tls']['not_after'] ?? ''),
                         'source' => (string) $t['source'], 'device_id' => (int) $t['device_id'],
                     ]);
+                }
+            }
+            // Signed-in Linux servers (1.78): missing security updates per server (from the distribution's own data), and a
+            // changed host key that stopped sign-in. Only servers read at least once; stored results change only on a read.
+            $linux = $this->db->prepare("SELECT t.*, d.name AS device_name FROM ssh_targets t LEFT JOIN devices d ON d.id = t.device_id WHERE t.client_id = :c");
+            $linux->execute(['c' => $clientId]);
+            $linuxTargets = $linux->fetchAll();
+            if ($linuxTargets !== []) {
+                $vulnRows = $this->db->prepare('SELECT v.* FROM ssh_vulns v JOIN ssh_targets t ON t.id = v.target_id WHERE t.client_id = :c');
+                $vulnRows->execute(['c' => $clientId]);
+                $byTarget = [];
+                foreach ($vulnRows->fetchAll() as $v) {
+                    $byTarget[(int) $v['target_id']][] = $v;
+                }
+                $kevSet = [];
+                $cveList = array_values(array_unique(array_merge([], ...array_map(static fn (array $l): array => array_column($l, 'cve'), array_values($byTarget)))));
+                foreach (array_chunk($cveList, 500) as $chunk) {
+                    $k = $this->db->prepare('SELECT cve_id FROM kev_catalog WHERE cve_id IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')');
+                    $k->execute($chunk);
+                    foreach ($k->fetchAll(PDO::FETCH_COLUMN) as $id) {
+                        $kevSet[(string) $id] = true;
+                    }
+                }
+                foreach ($linuxTargets as $t) {
+                    $name = (string) ($t['device_name'] ?? '') !== '' && (string) $t['device_name'] !== (string) $t['ip'] ? $t['device_name'] . ' (' . $t['ip'] . ')' : (string) $t['ip'];
+                    $deviceId = $t['device_id'] !== null ? (int) $t['device_id'] : null;
+                    foreach ([\Sentinel\Agent\LinuxRules::updatesIssue($t, $byTarget[(int) $t['id']] ?? [], $kevSet), \Sentinel\Agent\LinuxRules::hostKeyIssue($t)] as $issue) {
+                        if ($issue === null) {
+                            continue;
+                        }
+                        $add("linux:{$t['id']}:{$issue['code']}", [
+                            'type' => $issue['code'] === 'linux_updates' ? 'vuln' : 'device', 'severity' => $issue['severity'], 'title' => $issue['text'], 'detail' => $issue['detail'],
+                            'target' => $name, 'evidence' => $issue['evidence'], 'cve_id' => $issue['cve'] ?? null, 'source' => 'agent', 'device_id' => $deviceId,
+                        ]);
+                    }
+                }
+            }
+            // Signed-in Windows servers (1.79): missing security updates per server (its build against Microsoft's data), and a
+            // changed certificate key that stopped sign-in. Only servers read at least once.
+            $win = $this->db->prepare("SELECT t.*, d.name AS device_name FROM winrm_targets t LEFT JOIN devices d ON d.id = t.device_id WHERE t.client_id = :c");
+            $win->execute(['c' => $clientId]);
+            $winTargets = $win->fetchAll();
+            if ($winTargets !== []) {
+                $missRows = $this->db->prepare('SELECT m.* FROM winrm_missing m JOIN winrm_targets t ON t.id = m.target_id WHERE t.client_id = :c');
+                $missRows->execute(['c' => $clientId]);
+                $missing = [];
+                foreach ($missRows->fetchAll() as $m) {
+                    $missing[(int) $m['target_id']][] = $m;
+                }
+                $winKev = [];
+                $cveList = array_values(array_unique(array_merge([], ...array_map(static fn (array $l): array => array_column($l, 'cve'), array_values($missing)))));
+                foreach (array_chunk($cveList, 500) as $chunk) {
+                    $k = $this->db->prepare('SELECT cve_id FROM kev_catalog WHERE cve_id IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')');
+                    $k->execute($chunk);
+                    foreach ($k->fetchAll(PDO::FETCH_COLUMN) as $id) {
+                        $winKev[(string) $id] = true;
+                    }
+                }
+                foreach ($winTargets as $t) {
+                    $label = (string) ($t['device_name'] ?? '') !== '' ? (string) $t['device_name'] : (string) $t['computer_name'];
+                    $name = $label !== '' && $label !== (string) $t['ip'] ? $label . ' (' . $t['ip'] . ')' : (string) $t['ip'];
+                    $deviceId = $t['device_id'] !== null ? (int) $t['device_id'] : null;
+                    foreach ([\Sentinel\Agent\WindowsRules::updatesIssue($t, $missing[(int) $t['id']] ?? [], $winKev), \Sentinel\Agent\WindowsRules::certificateIssue($t)] as $issue) {
+                        if ($issue === null) {
+                            continue;
+                        }
+                        $add("windows:{$t['id']}:{$issue['code']}", [
+                            'type' => $issue['code'] === 'windows_updates' ? 'vuln' : 'device', 'severity' => $issue['severity'], 'title' => $issue['text'], 'detail' => $issue['detail'],
+                            'target' => $name, 'evidence' => $issue['evidence'], 'cve_id' => $issue['cve'] ?? null, 'source' => 'agent', 'device_id' => $deviceId,
+                        ]);
+                    }
                 }
             }
             // One finding per device and program (not per CVE): it lists the CVEs and takes the grade of the worst one,

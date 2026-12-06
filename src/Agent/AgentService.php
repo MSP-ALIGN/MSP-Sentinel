@@ -220,6 +220,23 @@ final class AgentService
                 $extra['snmp_read'] = true;
                 $extra['snmp_targets'] = $snmpTargets; // the only addresses the credentials are sent to (signed)
             }
+            // 1.78: the Linux servers to sign in to over SSH (listed by an admin, inside the signed ranges, with their pinned
+            // host keys; a server whose key changed is left out until an admin accepts the new one). Agents from 1.78.0.
+            if (!\Sentinel\System\ReleaseManifest::newer(SshRepository::AGENT_SINCE, (string) ($agent['version'] ?? ''))) {
+                $sshTargets = (new SshRepository($this->db))->jobTargets((int) $job['site_id'], (int) $agent['id'], $auth['ranges_list']);
+                if ($sshTargets !== []) {
+                    $extra['ssh'] = $sshTargets;
+                }
+            }
+            // 1.79: the Windows servers to sign in to over WinRM (listed by an admin, inside the signed ranges, with their
+            // pinned certificate keys; only once this agent holds the site's account; a server whose key changed is left
+            // out until an admin accepts the new one). Agents from 1.79.0.
+            if (!\Sentinel\System\ReleaseManifest::newer(WinRmRepository::AGENT_SINCE, (string) ($agent['version'] ?? ''))) {
+                $winrmTargets = (new WinRmRepository($this->db))->jobTargets((int) $job['site_id'], (int) $agent['id'], $auth['ranges_list']);
+                if ($winrmTargets !== []) {
+                    $extra['winrm'] = $winrmTargets;
+                }
+            }
         }
         // The site's scan gentleness (an nmap timing profile; never faster than -T3), signed like the targets.
         $timing = (string) ($agent['agent_timing'] ?? 'gentle');
@@ -347,6 +364,8 @@ final class AgentService
         if ($full) {
             $this->ingestDirectory($siteId, $data['directory'] ?? null);
             $this->ingestNames($siteId, $data['names'] ?? null, $ranges);
+            $this->ingestSsh($siteId, $clientId, $data['ssh'] ?? null, $ranges, (array) (json_decode((string) ($job['ssh_sent'] ?? ''), true) ?: []));
+            $this->ingestWinRm($siteId, $clientId, $data['winrm'] ?? null, $ranges, (array) (json_decode((string) ($job['winrm_sent'] ?? ''), true) ?: []));
         }
         $stats['new_devices'] = count($new);
         $summary = ['hosts' => $stats['accepted'], 'rejected' => $stats['rejected'], 'new_devices' => count($new), 'messages' => $messages];
@@ -469,6 +488,106 @@ final class AgentService
             $out['laps'] = $l + ['deployed' => $c['laps']['deployed'], 'eligible' => is_int($c['laps']['eligible'] ?? null) ? max(0, min(10000000, $c['laps']['eligible'])) : 0];
         }
         return $out;
+    }
+
+    /**
+     * Take in the SSH reads of a full scan (1.78): per listed server, its status, first host key, OS and packages.
+     * Untrusted (the agent's report): at most MAX_TARGETS entries, each only for a server listed for this site and inside
+     * the signed ranges (SshRepository::saveResult validates every field). A changed host key blocks that server and
+     * alerts the client's admins once per new key. Only servers the job was handed out with count ($sent).
+     *
+     * @param list<string> $ranges
+     * @param array<mixed> $sent agent_jobs.ssh_sent decoded: "ip|port" => SHA-256 of the pin sent (Sentinel's own record)
+     */
+    private function ingestSsh(int $siteId, int $clientId, mixed $list, array $ranges, array $sent): void
+    {
+        if (!is_array($list) || $list === []) {
+            return;
+        }
+        $repo = new SshRepository($this->db);
+        foreach (array_slice(array_values(array_filter($list, 'is_array')), 0, SshRepository::MAX_TARGETS) as $r) {
+            $ip = self::canonicalIp($r['ip'] ?? null);
+            if ($ip === null || !InternalRanges::allWithin([$ip], $ranges)) {
+                continue;
+            }
+            $r['ip'] = $ip;
+            $outcome = $repo->saveResult($siteId, $r, array_filter($sent, 'is_string'));
+            if ($outcome === 'key_changed') {
+                $port = is_int($r['port'] ?? null) ? $r['port'] : 22;
+                \Sentinel\Core\App::audit()->log('ssh.host_key_changed', null, null, 'site', $siteId, ['client_id' => $clientId, 'ip' => $ip, 'port' => $port]);
+                $this->alerts?->notifyUsers('ssh_key_changed', 'fail', __('SSH host key changed: {ip}', ['ip' => $ip]),
+                    __('The server at {ip} (port {port}) presented a different SSH host key than the one pinned. Sentinel stopped signing in to it. If the server was rebuilt, compare the new fingerprint with the server and accept it on the Agents page; otherwise, find out why.', ['ip' => $ip, 'port' => $port]),
+                    '/clients/' . $clientId . '/agents#ssh-' . $siteId, 'directory.manage', $clientId);
+            }
+        }
+        // Match the servers' packages against their distribution's security data now (the findings refresh after this
+        // ingest picks the result up). A release seen for the first time has no data yet: ask the feeds job to run soon.
+        $distro = \Sentinel\Core\App::distroFeed();
+        $needFeeds = false;
+        foreach ($repo->targets($siteId) as $t) {
+            if ($t['read_at'] === null) {
+                continue;
+            }
+            $rel = \Sentinel\Vulns\DistroFeed::release((string) $t['os_id'], (string) $t['os_version']);
+            if ($rel !== null && !$distro->hasData($rel['key'])) {
+                $needFeeds = true;
+            }
+            $distro->matchTarget((int) $t['id']);
+        }
+        if ($needFeeds) {
+            (new \Sentinel\Vulns\FeedSchedule(\Sentinel\Core\App::settings()))->request();
+        }
+    }
+
+    /**
+     * Take in the WinRM reads of a full scan (1.79): per listed server, its status, certificate pin, Windows version and
+     * build, programs and updates. Untrusted (the agent's report): at most MAX_TARGETS entries, each only for a server
+     * listed for this site, inside the signed ranges and handed out with this job ($sent; WinRmRepository::saveResult
+     * validates every field). A changed certificate key blocks that server and alerts the client's admins once.
+     *
+     * @param list<string> $ranges
+     * @param array<mixed> $sent agent_jobs.winrm_sent decoded: "ip|port" => SHA-256 of the pin sent (Sentinel's own record)
+     */
+    private function ingestWinRm(int $siteId, int $clientId, mixed $list, array $ranges, array $sent): void
+    {
+        if (!is_array($list) || $list === []) {
+            return;
+        }
+        $repo = new WinRmRepository($this->db);
+        foreach (array_slice(array_values(array_filter($list, 'is_array')), 0, WinRmRepository::MAX_TARGETS) as $r) {
+            $ip = self::canonicalIp($r['ip'] ?? null);
+            if ($ip === null || !InternalRanges::allWithin([$ip], $ranges)) {
+                continue;
+            }
+            $r['ip'] = $ip;
+            $outcome = $repo->saveResult($siteId, $r, array_filter($sent, 'is_string'));
+            if ($outcome !== 'ignored' && ($r['status'] ?? null) === 'ok') {
+                // The programs of a fresh read go to the server's device, where they are matched like an RMM's software list.
+                foreach ($repo->targets($siteId) as $t) {
+                    if ((string) $t['ip'] === $ip && (int) $t['port'] === ($r['port'] ?? 0) && $t['status'] === 'ok' && $t['device_id'] !== null) {
+                        $this->inventory->replaceSoftware((int) $t['device_id'], $repo->programs((int) $t['id']));
+                    }
+                }
+            }
+            if ($outcome === 'cert_changed') {
+                $port = is_int($r['port'] ?? null) ? $r['port'] : 5986;
+                \Sentinel\Core\App::audit()->log('winrm.cert_changed', null, null, 'site', $siteId, ['client_id' => $clientId, 'ip' => $ip, 'port' => $port]);
+                $this->alerts?->notifyUsers('winrm_cert_changed', 'fail', __('Windows server certificate changed: {ip}', ['ip' => $ip]),
+                    __('The Windows server at {ip} (port {port}) presented a different WinRM certificate key than the one pinned. Sentinel stopped signing in to it, so the account\'s password is not sent there. If the certificate was replaced, compare the new key with the server and accept it on the Agents page; otherwise, find out why.', ['ip' => $ip, 'port' => $port]),
+                    '/clients/' . $clientId . '/agents#winrm-' . $siteId, 'directory.manage', $clientId);
+            }
+        }
+        // Compare the servers' builds with Microsoft's security update data now (the findings refresh after this ingest
+        // picks the result up). Before any data was fetched: ask the feeds job to run soon.
+        $msrc = \Sentinel\Core\App::msrcFeed();
+        foreach ($repo->targets($siteId) as $t) {
+            if ($t['read_at'] !== null) {
+                $msrc->matchTarget((int) $t['id']);
+            }
+        }
+        if (!$msrc->hasData()) {
+            (new \Sentinel\Vulns\FeedSchedule(\Sentinel\Core\App::settings()))->request();
+        }
     }
 
     /**

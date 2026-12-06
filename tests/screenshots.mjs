@@ -73,7 +73,7 @@ for (const [path, name] of [['/', '04-dashboard'], ['/users', '05-users'], ['/us
 await page.goto(`${base}/clients/new`);
 await page.fill('#name', 'Riverside Example Ltd');
 await page.fill('#itflow_client_id', '17');
-await page.selectOption('#timezone', 'Europe/London');
+await page.fill('#timezone', 'Europe/London');
 await page.fill('#scan_window_start', '00:00');
 await page.fill('#scan_window_end', '23:59');
 await shot(page, '14-client-new');

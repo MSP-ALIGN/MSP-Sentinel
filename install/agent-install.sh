@@ -15,7 +15,7 @@
 # See what it would do, without changing anything:
 #   ./install/agent-install.sh --dry-run --server https://sentinel.msp.example --code SNE-...
 #
-# What it does (install): installs PHP (CLI) and nmap, creates the unprivileged
+# What it does (install): installs PHP (CLI), nmap and the OpenSSH client, creates the unprivileged
 # "sentinel-agent" system user, copies the release to /opt/sentinel-agent,
 # enrolls the agent with the code (pinning Sentinel's signing key), and starts
 # the hardened systemd service "sentinel-agent".
@@ -238,9 +238,9 @@ printf '%s' "$code" | grep -Eq '^SNE(-[A-Z2-9]{5}){4}$' || die "That is not a va
 if [ -n "$ca" ] && [ ! -r "$ca" ] && [ "$dry" -eq 0 ]; then die "CA file not readable: $ca"; fi
 if [ -f "$CONF_DIR/agent.json" ] && [ "$dry" -eq 0 ]; then die "This machine is already enrolled. Use --upgrade, or --uninstall first."; fi
 
-say "Packages (PHP ${PHPV} CLI, nmap)"
+say "Packages (PHP ${PHPV} CLI, nmap, OpenSSH client)"
 run apt-get update
-run apt-get install -y ca-certificates curl gnupg rsync nmap
+run apt-get install -y ca-certificates curl gnupg rsync nmap openssh-client
 if [ "${ID:-}-${VERSION_ID:-}" = debian-13 ]; then
   : # Debian 13 ships PHP 8.4 itself.
 elif [ "${ID:-}" = debian ]; then
@@ -271,9 +271,26 @@ else
   printf '%s\n' "$code" | runuser -u sentinel-agent -- "$PHP_BIN" "$APP_DIR/bin/sentinel-agent.php" enroll --server "$server" --code-stdin --config "$STATE_DIR/agent.json" ${ca:+--ca "$ca"}
 fi
 # The agent may read its config but not change it (it holds the pinned key, site and client).
-run mv -f "$STATE_DIR/agent.json" "$CONF_DIR/agent.json"
-run chown root:sentinel-agent "$CONF_DIR/agent.json"
-run chmod 0640 "$CONF_DIR/agent.json"
+# Copied as content into a new root-owned file (1.79.1), never moved: the agent's user can write its state folder, so
+# chown/chmod there could be pointed at another file. dd opens it with O_NOFOLLOW (a symlink is refused at the open
+# itself), and the copy is made in the root-owned config folder before it takes the final name.
+if [ "$dry" -eq 1 ]; then
+  printf '  [dry-run] copy %s/agent.json to %s/agent.json (root:sentinel-agent 0640, symlinks refused)\n' "$STATE_DIR" "$CONF_DIR"
+else
+  # Only a regular file, and at most 64 KiB (a FIFO or a huge file put there by the agent's user can't stall the install).
+  if [ ! -f "$STATE_DIR/agent.json" ] || [ -L "$STATE_DIR/agent.json" ]; then
+    echo "The enrolled configuration is not a regular file." >&2; exit 1
+  fi
+  ( umask 077; dd if="$STATE_DIR/agent.json" of="$CONF_DIR/agent.json.tmp" iflag=nofollow,nonblock bs=65536 count=1 status=none ) \
+    || { echo "Could not read the enrolled configuration (a symbolic link is refused)." >&2; rm -f "$CONF_DIR/agent.json.tmp"; exit 1; }
+  if [ "$(stat -c %s "$CONF_DIR/agent.json.tmp")" -ge 65536 ]; then
+    echo "The enrolled configuration is too large." >&2; rm -f "$CONF_DIR/agent.json.tmp"; exit 1
+  fi
+  chown root:sentinel-agent "$CONF_DIR/agent.json.tmp"
+  chmod 0640 "$CONF_DIR/agent.json.tmp"
+  mv -f "$CONF_DIR/agent.json.tmp" "$CONF_DIR/agent.json"
+  rm -f "$STATE_DIR/agent.json"
+fi
 
 say "Service"
 unit | write_file /etc/systemd/system/sentinel-agent.service 0644

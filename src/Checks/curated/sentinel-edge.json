@@ -1,0 +1,1634 @@
+{
+ "about": "MSP Sentinel's curated edge-device and admin-page checks (1.77): run by the daily external scan and by engagements. Some fingerprints follow the public nuclei-templates library (MIT, see ../pack/LICENSE-nuclei-templates.md).",
+ "templates": [
+  {
+   "id": "sentinel-fortigate-admin",
+   "info": {
+    "name": "Fortinet FortiGate management page",
+    "severity": "high",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Don't publish the management page on the internet: allow it only from a VPN or from named addresses, and keep the device on a supported, patched version.",
+    "description": "Fortinet FortiGate management page (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "admin",
+    "product": "Fortinet FortiGate",
+    "cpe": "cpe:/o:fortinet:fortios"
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/login"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "<html class=\"main-app\">",
+        "ftnt-fortinet-grid"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-fortigate-sslvpn",
+   "info": {
+    "name": "Fortinet FortiGate SSL VPN portal",
+    "severity": "medium",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Keep it on the latest supported version (check the vendor's advisories, especially known-exploited ones), require two-factor authentication, and allow only the users who need it.",
+    "description": "Fortinet FortiGate SSL VPN portal (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "portal",
+    "product": "Fortinet FortiGate SSL VPN",
+    "cpe": "cpe:/o:fortinet:fortios"
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/remote/login"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "/remote/logincheck",
+        "ftnt-fortinet-grid"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-sonicwall-admin",
+   "info": {
+    "name": "SonicWall firewall management page",
+    "severity": "high",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Don't publish the management page on the internet: allow it only from a VPN or from named addresses, and keep the device on a supported, patched version.",
+    "description": "SonicWall firewall management page (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "admin",
+    "product": "SonicWall SonicOS",
+    "cpe": "cpe:/o:sonicwall:sonicos"
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/auth.html"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "<title>SonicWall - Authentication</title>",
+        "<title>SonicWALL - Authentication</title>"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-sonicwall-sma",
+   "info": {
+    "name": "SonicWall SMA (Virtual Office) SSL VPN portal",
+    "severity": "medium",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Keep it on the latest supported version (check the vendor's advisories, especially known-exploited ones), require two-factor authentication, and allow only the users who need it.",
+    "description": "SonicWall SMA (Virtual Office) SSL VPN portal (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "portal",
+    "product": "SonicWall SMA",
+    "cpe": ""
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/cgi-bin/welcome"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "header",
+       "words": [
+        "SonicWALL SSLVPN Web Server",
+        "SonicWALL SSL-VPN Web Server"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-paloalto-globalprotect",
+   "info": {
+    "name": "Palo Alto Networks GlobalProtect portal",
+    "severity": "medium",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Keep it on the latest supported version (check the vendor's advisories, especially known-exploited ones), require two-factor authentication, and allow only the users who need it.",
+    "description": "Palo Alto Networks GlobalProtect portal (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "portal",
+    "product": "Palo Alto Networks GlobalProtect",
+    "cpe": "cpe:/o:paloaltonetworks:pan-os"
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/global-protect/login.esp"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "global-protect/portal/css",
+        "<title>GlobalProtect Portal</title>"
+       ],
+       "condition": "or",
+       "case-insensitive": true
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-citrix-gateway",
+   "info": {
+    "name": "Citrix NetScaler Gateway portal",
+    "severity": "medium",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Keep it on the latest supported version (check the vendor's advisories, especially known-exploited ones), require two-factor authentication, and allow only the users who need it.",
+    "description": "Citrix NetScaler Gateway portal (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "portal",
+    "product": "Citrix NetScaler Gateway",
+    "cpe": "cpe:/a:citrix:netscaler_gateway"
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/logon/LogonPoint/index.html"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "_ctxstxt_CitrixCopyright",
+        "CTXMSAM_LogonFont"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/vpn/index.html"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "<title>Citrix Gateway</title>",
+        "<title>Netscaler Gateway</title>",
+        "<title>NetScaler Gateway</title>"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-ivanti-connect-secure",
+   "info": {
+    "name": "Ivanti Connect Secure (Pulse Secure) VPN portal",
+    "severity": "medium",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Keep it on the latest supported version (check the vendor's advisories, especially known-exploited ones), require two-factor authentication, and allow only the users who need it.",
+    "description": "Ivanti Connect Secure (Pulse Secure) VPN portal (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "portal",
+    "product": "Ivanti Connect Secure",
+    "cpe": ""
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/dana-na/nc/nc_gina_ver.txt"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "NAME=\"ProductVersion\""
+       ],
+       "condition": "or",
+       "case-insensitive": true
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ],
+     "extractors": [
+      {
+       "type": "regex",
+       "name": "version",
+       "part": "body",
+       "group": 1,
+       "regex": [
+        "(?i)NAME=\"ProductVersion\"\\s+VALUE=\"([0-9.]+)"
+       ]
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/dana-na/auth/url_default/welcome.cgi"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "<title>Ivanti Connect Secure</title>",
+        "/dana-na/css/ds",
+        "<title>Pulse Connect Secure</title>"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-cisco-asa",
+   "info": {
+    "name": "Cisco ASA / Secure Firewall AnyConnect VPN portal",
+    "severity": "medium",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Keep it on the latest supported version (check the vendor's advisories, especially known-exploited ones), require two-factor authentication, and allow only the users who need it.",
+    "description": "Cisco ASA / Secure Firewall AnyConnect VPN portal (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "portal",
+    "product": "Cisco ASA",
+    "cpe": "cpe:/o:cisco:adaptive_security_appliance_software"
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/+CSCOE+/logon.html"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "/+CSCOU+/portal.css",
+        "webvpnlogin"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ],
+     "redirects": true,
+     "max-redirects": 2
+    }
+   ]
+  },
+  {
+   "id": "sentinel-checkpoint-sslvpn",
+   "info": {
+    "name": "Check Point SSL VPN portal",
+    "severity": "medium",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Keep it on the latest supported version (check the vendor's advisories, especially known-exploited ones), require two-factor authentication, and allow only the users who need it.",
+    "description": "Check Point SSL VPN portal (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "portal",
+    "product": "Check Point Mobile Access",
+    "cpe": ""
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/sslvpn/Login/Login"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "/Login/images/CompanyLogo.png"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "Check Point Software Technologies"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-watchguard-sslvpn",
+   "info": {
+    "name": "WatchGuard Firebox SSL VPN portal",
+    "severity": "medium",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Keep it on the latest supported version (check the vendor's advisories, especially known-exploited ones), require two-factor authentication, and allow only the users who need it.",
+    "description": "WatchGuard Firebox SSL VPN portal (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "portal",
+    "product": "WatchGuard Firebox",
+    "cpe": ""
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/sslvpn_logon.shtml"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "<title>WatchGuard SSL VPN",
+        "<title>WatchGuard Firebox"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "type=\"password\""
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-sophos-firewall",
+   "info": {
+    "name": "Sophos Firewall web admin console",
+    "severity": "high",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Don't publish the management page on the internet: allow it only from a VPN or from named addresses, and keep the device on a supported, patched version.",
+    "description": "Sophos Firewall web admin console (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "admin",
+    "product": "Sophos Firewall",
+    "cpe": ""
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/webconsole/webpages/login.jsp"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "uiLangToHTMLLangAttributeValueMapping",
+        "<title>Sophos</title>"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ],
+     "extractors": [
+      {
+       "type": "regex",
+       "name": "version",
+       "part": "body",
+       "group": 1,
+       "regex": [
+        "typography\\.css\\?version=[0-9a-z]*?([0-9]{1,3}(?:\\.[0-9]{1,4}){2,3})"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-f5-bigip-tmui",
+   "info": {
+    "name": "F5 BIG-IP Configuration Utility (TMUI)",
+    "severity": "high",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Don't publish the management page on the internet: allow it only from a VPN or from named addresses, and keep the device on a supported, patched version.",
+    "description": "F5 BIG-IP Configuration Utility (TMUI) (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "admin",
+    "product": "F5 BIG-IP",
+    "cpe": "cpe:/a:f5:big-ip_local_traffic_manager"
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/tmui/login.jsp"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "<title>BIG-IP"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "/tmui/"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-juniper-jweb",
+   "info": {
+    "name": "Juniper J-Web device management page",
+    "severity": "high",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Don't publish the management page on the internet: allow it only from a VPN or from named addresses, and keep the device on a supported, patched version.",
+    "description": "Juniper J-Web device management page (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "admin",
+    "product": "Juniper Junos",
+    "cpe": "cpe:/o:juniper:junos"
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "Juniper Web Device Manager</title>"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-zyxel-firewall",
+   "info": {
+    "name": "Zyxel firewall management page",
+    "severity": "high",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Don't publish the management page on the internet: allow it only from a VPN or from named addresses, and keep the device on a supported, patched version.",
+    "description": "Zyxel firewall management page (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "admin",
+    "product": "Zyxel firewall",
+    "cpe": ""
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "<title>ZyWALL",
+        "<title>USG FLEX",
+        "<title>Zyxel"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "type=\"password\""
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-pfsense-admin",
+   "info": {
+    "name": "pfSense firewall management page",
+    "severity": "high",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Don't publish the management page on the internet: allow it only from a VPN or from named addresses, and keep the device on a supported, patched version.",
+    "description": "pfSense firewall management page (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "admin",
+    "product": "pfSense",
+    "cpe": ""
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "<title>pfSense - Login</title>",
+        "pfsense-logo"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "type=\"password\""
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-opnsense-admin",
+   "info": {
+    "name": "OPNsense firewall management page",
+    "severity": "high",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Don't publish the management page on the internet: allow it only from a VPN or from named addresses, and keep the device on a supported, patched version.",
+    "description": "OPNsense firewall management page (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "admin",
+    "product": "OPNsense",
+    "cpe": ""
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "<title>Login | OPNsense</title>"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-mikrotik-routeros",
+   "info": {
+    "name": "MikroTik RouterOS management page",
+    "severity": "high",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Don't publish the management page on the internet: allow it only from a VPN or from named addresses, and keep the device on a supported, patched version.",
+    "description": "MikroTik RouterOS management page (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "admin",
+    "product": "MikroTik RouterOS",
+    "cpe": "cpe:/o:mikrotik:routeros"
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "<title>RouterOS router configuration page</title>",
+        "<h1>RouterOS"
+       ],
+       "condition": "or",
+       "case-insensitive": true
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ],
+     "extractors": [
+      {
+       "type": "regex",
+       "name": "version",
+       "part": "body",
+       "group": 1,
+       "regex": [
+        "<h1>RouterOS v?([0-9.]+)</h1>",
+        "(?i)routeros v?([0-9]+\\.[0-9.]+) configuration page"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-unifi-admin",
+   "info": {
+    "name": "Ubiquiti UniFi management page",
+    "severity": "high",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Don't publish the management page on the internet: allow it only from a VPN or from named addresses, and keep the device on a supported, patched version.",
+    "description": "Ubiquiti UniFi management page (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "admin",
+    "product": "Ubiquiti UniFi",
+    "cpe": ""
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/login"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "<title>UniFi OS</title>",
+        "UNIFI_OS_MANIFEST",
+        "<title>UniFi Network</title>"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-vmware-esxi",
+   "info": {
+    "name": "VMware ESXi host client",
+    "severity": "high",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Don't publish the management page on the internet: allow it only from a VPN or from named addresses, and keep the device on a supported, patched version.",
+    "description": "VMware ESXi host client (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "admin",
+    "product": "VMware ESXi",
+    "cpe": "cpe:/o:vmware:esxi"
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/ui/"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "ng-app=\"esxUiApp\""
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-vmware-vcenter",
+   "info": {
+    "name": "VMware vCenter Server",
+    "severity": "high",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Don't publish the management page on the internet: allow it only from a VPN or from named addresses, and keep the device on a supported, patched version.",
+    "description": "VMware vCenter Server (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "admin",
+    "product": "VMware vCenter Server",
+    "cpe": "cpe:/a:vmware:vcenter_server"
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "ID_VC_Welcome"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-proxmox-ve",
+   "info": {
+    "name": "Proxmox Virtual Environment",
+    "severity": "high",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Don't publish the management page on the internet: allow it only from a VPN or from named addresses, and keep the device on a supported, patched version.",
+    "description": "Proxmox Virtual Environment (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "admin",
+    "product": "Proxmox VE",
+    "cpe": ""
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "/pve2/js/pvemanagerlib.js",
+        "PVE.Utils"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-synology-dsm",
+   "info": {
+    "name": "Synology DiskStation Manager",
+    "severity": "high",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Don't publish the management page on the internet: allow it only from a VPN or from named addresses, and keep the device on a supported, patched version.",
+    "description": "Synology DiskStation Manager (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "admin",
+    "product": "Synology DSM",
+    "cpe": "cpe:/o:synology:diskstation_manager"
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "SYNO.SDS",
+        "Synology&nbsp;DiskStation",
+        "Synology&nbsp;RackStation"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-qnap-qts",
+   "info": {
+    "name": "QNAP QTS management page",
+    "severity": "high",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Don't publish the management page on the internet: allow it only from a VPN or from named addresses, and keep the device on a supported, patched version.",
+    "description": "QNAP QTS management page (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "admin",
+    "product": "QNAP QTS",
+    "cpe": "cpe:/o:qnap:qts"
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/cgi-bin/"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "QNAP Turbo NAS</title>",
+        "qnap_logo"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ],
+     "redirects": true,
+     "max-redirects": 2
+    }
+   ]
+  },
+  {
+   "id": "sentinel-veeam-em",
+   "info": {
+    "name": "Veeam Backup Enterprise Manager",
+    "severity": "high",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Don't publish the management page on the internet: allow it only from a VPN or from named addresses, and keep the device on a supported, patched version.",
+    "description": "Veeam Backup Enterprise Manager (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "admin",
+    "product": "Veeam Backup Enterprise Manager",
+    "cpe": "cpe:/a:veeam:backup_enterprise_manager"
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/login.aspx"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "<title>Veeam Backup Enterprise Manager"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "login.bundle.js",
+        "type=\"password\""
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ],
+     "extractors": [
+      {
+       "type": "regex",
+       "name": "version",
+       "part": "body",
+       "group": 1,
+       "regex": [
+        "login\\.bundle\\.js\\?v=([0-9.]+)"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-screenconnect",
+   "info": {
+    "name": "ConnectWise ScreenConnect server",
+    "severity": "high",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Don't publish the management page on the internet: allow it only from a VPN or from named addresses, and keep the device on a supported, patched version.",
+    "description": "ConnectWise ScreenConnect server (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "admin",
+    "product": "ConnectWise ScreenConnect",
+    "cpe": "cpe:/a:connectwise:screenconnect"
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/Login"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "header",
+       "words": [
+        "ScreenConnect/"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ],
+     "extractors": [
+      {
+       "type": "regex",
+       "name": "version",
+       "part": "header",
+       "group": 1,
+       "regex": [
+        "ScreenConnect/([0-9]+\\.[0-9]+(?:\\.[0-9]+){0,2})"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-simplehelp",
+   "info": {
+    "name": "SimpleHelp remote support server",
+    "severity": "high",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Don't publish the management page on the internet: allow it only from a VPN or from named addresses, and keep the device on a supported, patched version.",
+    "description": "SimpleHelp remote support server (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "admin",
+    "product": "SimpleHelp",
+    "cpe": "cpe:/a:simple-help:simplehelp"
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/welcome"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "<title>Welcome to SimpleHelp</title>"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ],
+     "extractors": [
+      {
+       "type": "regex",
+       "name": "version",
+       "part": "body",
+       "group": 1,
+       "regex": [
+        "SimpleHelp(?: version)? v?([0-9]+\\.[0-9]+(?:\\.[0-9]+)?)"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-kaseya-vsa",
+   "info": {
+    "name": "Kaseya VSA server",
+    "severity": "high",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Don't publish the management page on the internet: allow it only from a VPN or from named addresses, and keep the device on a supported, patched version.",
+    "description": "Kaseya VSA server (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "admin",
+    "product": "Kaseya VSA",
+    "cpe": "cpe:/a:kaseya:vsa"
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "/vsapres/web20/core/login.aspx"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-rdweb",
+   "info": {
+    "name": "Microsoft Remote Desktop Web Access",
+    "severity": "medium",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Keep it on the latest supported version (check the vendor's advisories, especially known-exploited ones), require two-factor authentication, and allow only the users who need it.",
+    "description": "Microsoft Remote Desktop Web Access (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "portal",
+    "product": "Microsoft RD Web Access",
+    "cpe": ""
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/RDWeb/"
+     ],
+     "matchers-condition": "or",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "header",
+       "words": [
+        "TSWAFeatureCheckCookie"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "rdp-client-top-view",
+        "<title>RD Web Access</title>"
+       ],
+       "condition": "or"
+      }
+     ],
+     "redirects": true,
+     "max-redirects": 2
+    }
+   ]
+  },
+  {
+   "id": "sentinel-exchange-owa",
+   "info": {
+    "name": "Microsoft Exchange Outlook on the web",
+    "severity": "medium",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Keep it on the latest supported version (check the vendor's advisories, especially known-exploited ones), require two-factor authentication, and allow only the users who need it.",
+    "description": "Microsoft Exchange Outlook on the web (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "portal",
+    "product": "Microsoft Exchange Server",
+    "cpe": ""
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/owa/auth/logon.aspx"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "header",
+       "words": [
+        "X-OWA-Version",
+        "X-Owa-Version"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "/owa/auth/"
+       ],
+       "condition": "or"
+      }
+     ],
+     "extractors": [
+      {
+       "type": "kval",
+       "name": "version",
+       "kval": [
+        "x_owa_version"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-exchange-eol",
+   "info": {
+    "name": "Microsoft Exchange Server 2019 or older (out of support)",
+    "severity": "high",
+    "tags": "eol,edge,sentinel",
+    "remediation": "Move to a supported version: this product no longer gets security fixes, and internet-facing ones are actively attacked.",
+    "description": "Microsoft Exchange Server 2019 or older (out of support) (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "eol",
+    "product": "Microsoft Exchange Server",
+    "cpe": ""
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/owa/auth/logon.aspx"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "dsl",
+       "dsl": [
+        "compare_versions(x_owa_version, '>= 8.0', '< 15.2.2562')"
+       ]
+      },
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "/owa/auth/"
+       ],
+       "condition": "or"
+      }
+     ],
+     "extractors": [
+      {
+       "type": "kval",
+       "name": "version",
+       "kval": [
+        "x_owa_version"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-moveit-transfer",
+   "info": {
+    "name": "Progress MOVEit Transfer",
+    "severity": "medium",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Keep it on the latest supported version (check the vendor's advisories, especially known-exploited ones), require two-factor authentication, and allow only the users who need it.",
+    "description": "Progress MOVEit Transfer (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "portal",
+    "product": "MOVEit Transfer",
+    "cpe": "cpe:/a:progress:moveit_transfer"
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/human.aspx"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "stylesheet_MOVEit",
+        "MOVEitPopUp"
+       ],
+       "condition": "or",
+       "case-insensitive": true
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-goanywhere-mft",
+   "info": {
+    "name": "Fortra GoAnywhere MFT",
+    "severity": "medium",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Keep it on the latest supported version (check the vendor's advisories, especially known-exploited ones), require two-factor authentication, and allow only the users who need it.",
+    "description": "Fortra GoAnywhere MFT (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "portal",
+    "product": "GoAnywhere MFT",
+    "cpe": "cpe:/a:fortra:goanywhere_managed_file_transfer"
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/goanywhere/auth/Login.xhtml"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "<title>GoAnywhere"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "type=\"password\""
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ],
+     "redirects": true,
+     "max-redirects": 2
+    }
+   ]
+  },
+  {
+   "id": "sentinel-crushftp",
+   "info": {
+    "name": "CrushFTP web interface",
+    "severity": "medium",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Keep it on the latest supported version (check the vendor's advisories, especially known-exploited ones), require two-factor authentication, and allow only the users who need it.",
+    "description": "CrushFTP web interface (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "portal",
+    "product": "CrushFTP",
+    "cpe": "cpe:/a:crushftp:crushftp"
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/WebInterface/login.html"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "<title>CrushFTP WebInterface</title>",
+        "crushftp.customize.js",
+        "<title>CrushFTP - Login</title>"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sentinel-phpmyadmin",
+   "info": {
+    "name": "phpMyAdmin",
+    "severity": "medium",
+    "tags": "panel,edge,sentinel",
+    "remediation": "Restrict the admin page to the people who need it (VPN or named addresses) and keep the application patched.",
+    "description": "phpMyAdmin (identified by Sentinel from what the page publicly shows; no login is tried)."
+   },
+   "sentinel": {
+    "set": "daily",
+    "kind": "app",
+    "product": "phpMyAdmin",
+    "cpe": "cpe:/a:phpmyadmin:phpmyadmin"
+   },
+   "http": [
+    {
+     "method": "GET",
+     "path": [
+      "{{BaseURL}}/phpmyadmin/"
+     ],
+     "matchers-condition": "and",
+     "matchers": [
+      {
+       "type": "word",
+       "part": "body",
+       "words": [
+        "<title>phpMyAdmin",
+        "pma_password"
+       ],
+       "condition": "or"
+      },
+      {
+       "type": "status",
+       "status": [
+        200
+       ]
+      }
+     ],
+     "redirects": true,
+     "max-redirects": 2
+    }
+   ]
+  }
+ ]
+}

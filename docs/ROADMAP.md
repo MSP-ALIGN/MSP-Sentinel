@@ -37,25 +37,28 @@ the way. **Feature freeze: Friday, December 19.** After the freeze, only fixes.
 
 ### Week 1, December 7–12: pen-test detection engine (1.76, 1.77)
 
-- [ ] **1.76: Nuclei-compatible check engine.** Sentinel's own engine (no outside program) reads a vetted, safe subset
-  of the public Nuclei template library (MIT-licensed data; license notice kept). It covers HTTP and network
-  templates: requests, matchers (word, regex, status, size), extractors and the common helper functions. It refuses
-  anything that runs code, drives a browser, fuzzes or brute-forces, or is tagged intrusive or DoS (an allow-list,
-  not a block-list). Templates are updated on a schedule like the vulnerability feeds. It runs in engagements only,
-  inside the signed scope, window and kill switch, and results become findings with evidence.
-- [ ] **1.77: deeper web checks.** A curated set of Sentinel's own templates for what breaches MSP clients: admin and
-  management panels, backup and config files, directory listings, debug and status endpoints, and known-vulnerable
-  paths on edge devices (FortiGate, SonicWall, Citrix, Ivanti, Exchange, VMware, remote-access tools).
+- [x] **1.76: check-template engine** (shipped 2026-12-04). Sentinel's own engine (no outside program) runs a vetted,
+  read-only subset of a public open-source template library (MIT license kept): almost 4,000 HTTP and TCP checks in
+  engagements, from Sentinel and through the agent. The pack ships with each release (rebuilt by the maintainers)
+  rather than updating on a schedule, so every check that runs has passed the rules and the test suite.
+- [x] **1.77: edge devices and deeper web checks** (shipped 2026-12-05). Sentinel's own curated checks: more than 30 edge
+  devices and admin consoles recognized with their versions in the daily external scan (infrastructure management
+  pages Fail, portals Warn, versions matched to vulnerabilities), six more exposed files in the daily website checks,
+  and about 60 exposure paths in engagements. No exploit is ever tried.
 
 ### Week 2, December 12–19: signed-in scans through the agent (1.78, 1.79)
 
-- [ ] **1.78: signed-in Linux scans (SSH).** The agent signs in read-only with credentials sealed in the browser for
-  that agent (like the Active Directory password). It lists installed packages (dpkg, rpm, apk) and the OS release, and
-  Sentinel matches them exactly against the vulnerability feeds, taking distribution builds into account. Only
-  addresses on a per-site allowlist, signed in the job; never sudo; nothing is changed.
-- [ ] **1.79: signed-in Windows scans (WinRM).** For Windows servers not in NinjaOne: installed programs, missing
-  updates and OS build over WinRM (HTTPS preferred), read-only. **Cut line:** if it isn't solid by December 19, it
-  moves to 2.0.1 in January instead of delaying the release.
+- [x] **1.78: signed-in Linux scans (SSH)** (shipped 2026-12-05). The agent signs in read-only with its own SSH key
+  (a password, sealed in the browser for that agent, is optional) to the private addresses admins list per site, pins
+  each host key at first contact and stops on a change until an admin accepts it. It lists installed packages (dpkg,
+  rpm, apk) and the OS release; Sentinel matches them locally against the distributions' own security data (OSV.dev
+  bulk downloads for Debian, Ubuntu, Alpine, Red Hat, AlmaLinux and Rocky Linux), with each package manager's version
+  order. Never sudo; nothing is changed.
+- [x] **1.79: signed-in Windows scans (WinRM)** (shipped 2026-12-05). For Windows servers not in NinjaOne: the agent
+  signs in over HTTPS with NTLM, with a dedicated account in Remote Management Users (no admin rights, password sealed
+  for that agent), pins each listener certificate's public key at first contact and stops on a change until an admin
+  accepts it. One fixed read-only PowerShell script reads the build, updates and installed programs; Sentinel matches
+  the build against Microsoft's MSRC security update data and the programs against the vulnerability feeds.
 
 ### Week 3, December 20–23: hardening
 

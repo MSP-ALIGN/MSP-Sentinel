@@ -42,7 +42,7 @@ return [
     },
     'KEV and EPSS parsing validates every row' => function (TestContext $ctx): void {
         $kev = FeedParser::kev(json_decode((string) file_get_contents($ctx->root . '/tests/fixtures/feeds/kev.json'), true));
-        Assert::same(['CVE-2099-0001', 'CVE-2099-0101', 'CVE-2099-0103'], array_column($kev, 'cve_id'));
+        Assert::same(['CVE-2099-0001', 'CVE-2099-0101', 'CVE-2099-0103', 'CVE-2099-1008'], array_column($kev, 'cve_id'));
         Assert::same('Known', $kev[0]['ransomware']);
         $epss = FeedParser::epss(['data' => [['cve' => 'CVE-2099-0001', 'epss' => '1.7', 'percentile' => '0.5'], ['cve' => 'x', 'epss' => '0.1', 'percentile' => '0.1'], ['cve' => 'CVE-2099-0002', 'epss' => 'abc', 'percentile' => '0.1']]]);
         Assert::same(1, count($epss), 'invalid rows skipped');

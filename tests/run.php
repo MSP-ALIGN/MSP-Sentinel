@@ -198,6 +198,16 @@ try {
         // Check templates (1.76): an intranet with an exposed .git/config, .env and server status, from the internet and inside.
         '203.0.113.12:80' => ['plain', '-', __DIR__ . '/fixtures/sites/tpl-exposed.json'],
         '10.97.0.200:80' => ['plain', '-', __DIR__ . '/fixtures/sites/tpl-exposed.json'],
+        // Edge devices for the daily edge checks (1.77): a FortiGate admin page, an Ivanti Connect Secure portal with a
+        // version, an Exchange 2016 OWA (past end of support) and a shop with the newer exposed files.
+        '203.0.113.140:443' => ['modern', $certs['good'], __DIR__ . '/fixtures/sites/edge-fortigate.json'],
+        '203.0.113.141:443' => ['modern', $certs['good'], __DIR__ . '/fixtures/sites/edge-ivanti.json'],
+        '203.0.113.142:443' => ['modern', $certs['good'], __DIR__ . '/fixtures/sites/edge-exchange.json'],
+        '203.0.113.143:80' => ['plain', '-', __DIR__ . '/fixtures/sites/edge-files.json'],
+        // A ScreenConnect server showing its version, and an IT reseller's site naming products (and answering every
+        // other path with a login page): only the first is a device.
+        '203.0.113.144:443' => ['modern', $certs['good'], __DIR__ . '/fixtures/sites/edge-screenconnect.json'],
+        '203.0.113.145:80' => ['plain', '-', __DIR__ . '/fixtures/sites/edge-reseller.json'],
         // Subdomain takeover: a cloud storage name nobody owns any more (its "no such bucket" page), and a live site.
         '203.0.113.77:443' => ['modern', $certs['good'], $page('nobucket', '<?xml version="1.0"?><Error><Code>NoSuchBucket</Code><Message>The specified bucket does not exist</Message></Error>')],
         '203.0.113.78:443' => ['modern', $certs['good'], $page('livesite', '<html><head><title>Example Docs</title></head><body>Welcome to the docs.</body></html>')],
@@ -258,6 +268,15 @@ try {
             [0 => ['file', '/dev/null', 'r'], 1 => ['file', $outDir . '/mock-smb.log', 'a'], 2 => ['file', $outDir . '/mock-smb.log', 'a']], $pipes);
         $redirects[$target] = $p;
     }
+    // Signed-in Windows inventory (1.79): mock WinRM servers (HTTPS, NTLMv2 checked against one made-up account each). Each
+    // server's requests are logged to winrm-<address>.log (never the password).
+    foreach (['10.90.0.30:5986' => ['good', 'ok', 'server2022'], '10.90.0.20:5986' => ['wrongname', 'ok', 'win11'], '10.90.0.40:5986' => ['prospect', 'noaccess', 'win11']] as $target => [$certName, $winMode, $fixture]) {
+        $p = $freePort();
+        $mocks[] = proc_open([PHP_BINARY, __DIR__ . '/mocks/winrm_server.php', (string) $p, $certs[$certName], $winMode, 'EXAMPLE\\svc-sentinel', 'Win-Svc-Pass-79!',
+            __DIR__ . '/fixtures/winrm/' . $fixture . '.json', $outDir . '/winrm-' . explode(':', $target)[0] . '.log'],
+            [0 => ['file', '/dev/null', 'r'], 1 => ['file', $outDir . '/mock-winrm.log', 'a'], 2 => ['file', $outDir . '/mock-winrm.log', 'a']], $pipes);
+        $redirects[$target] = $p;
+    }
     $cfg['testing']['redirect_connections'] = $redirects;
     // Agent updates: a tiny made-up agent release (version 9.9.9), signed with a release key made for this run only.
     // Sentinel hands it out (testing.release_root); agents check it against the public key (testing.release_key in
@@ -298,6 +317,8 @@ try {
     $cfg['kev'] = ['url' => "http://127.0.0.1:{$feedsPort}/kev.json"];
     $cfg['epss'] = ['base_url' => "http://127.0.0.1:{$feedsPort}"];
     $cfg['eol'] = ['base_url' => "http://127.0.0.1:{$feedsPort}"]; // 1.72: firmware end-of-life (mock endoflife.date)
+    $cfg['osv'] = ['base_url' => "http://127.0.0.1:{$feedsPort}/osv"]; // 1.78: distribution security data (mock OSV.dev downloads)
+    $cfg['msrc'] = ['base_url' => "http://127.0.0.1:{$feedsPort}/msrc"]; // 1.79: Microsoft security update documents (mock)
     $cfg['oui'] = ['url' => "http://127.0.0.1:{$feedsPort}/oui.csv"]; // 1.73: network-card makers (mock IEEE registry)
     $cfg['testing']['oui_min_rows'] = 5; // the mock registry is small
     $cfg['updates'] = ['url' => "http://127.0.0.1:{$feedsPort}/releases/latest", // never the real releases feed in tests

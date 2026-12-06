@@ -36,8 +36,8 @@ $statusBadge = ['met' => ['success', __('Met')], 'partial' => ['warning', __('Pa
         <p class="small"><?= e(__('Link this client to its MSP Align client to see its compliance frameworks here.')) ?></p>
         <?php if ($alignClients['error'] !== ''): ?>
         <div class="alert alert-danger py-2 small"><?= e($alignClients['error']) ?></div>
-        <?php elseif (!can('integrations.link')): ?>
-        <p class="small text-body-secondary mb-0"><?= e(__('Someone whose role can link integrations can link it.')) ?></p>
+        <?php elseif (!can('integrations.link') || \Sentinel\Core\App::auth()->clientIds() !== null): ?>
+        <p class="small text-body-secondary mb-0"><?= e(__('Someone who can link integrations and sees every client can link it.')) ?></p>
         <?php elseif ($archived || (int) ($client['is_demo'] ?? 0) === 1): ?>
         <p class="small text-body-secondary mb-0"><?= e(__('Archived and demo clients can\'t be linked.')) ?></p>
         <?php else: ?>

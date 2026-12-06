@@ -11,6 +11,9 @@ declare(strict_types=1);
  * - GET /kev.json, /kev-broken.json                 CISA KEV catalog / an HTML error page
  * - GET /data/v1/epss?cve=A,B                       FIRST EPSS
  * - GET /api/fortios.json, /api/cisco-ios-xe.json   endoflife.date release lines (1.72)
+ * - GET /osv/<folder>/all.zip                       OSV.dev distribution security data, built from fixtures (1.78)
+ * - GET /msrc/cvrf/v3.0/updates, /msrc/cvrf/v3.0/cvrf/<id>  Microsoft security update documents (1.79, made-up CVEs)
+ * - GET /msrc-next/...                              the same, a month later: January left the list and March is cut short
  * Each request is logged (path, query, whether an apiKey header was present) to $FEEDS_LOG.
  */
 
@@ -61,8 +64,66 @@ if ($path === '/rest/json/cves/2.0') {
     $map = ['cpe:2.3:a:openbsd:openssh:8.9p1' => 'nvd_openssh.json', 'cpe:2.3:a:openbsd:openssh:8' => 'nvd_openssh.json', 'cpe:2.3:a:openbsd:openssh:8.9:p1' => 'nvd_openssh_split.json',
             'cpe:2.3:a:example:webserver' => 'nvd_webserver.json', 'cpe:2.3:a:jquery:jquery:1.12.4' => 'nvd_jquery.json',
             'cpe:2.3:a:google:chrome:120.0.6099.130' => 'nvd_chrome.json',
-            'cpe:2.3:a:wordpress:wordpress:5.0.3' => 'nvd_wordpress.json', 'cpe:2.3:o:fortinet:fortios:7.2.5' => 'nvd_fortios.json'];
+            'cpe:2.3:a:wordpress:wordpress:5.0.3' => 'nvd_wordpress.json', 'cpe:2.3:o:fortinet:fortios:7.2.5' => 'nvd_fortios.json',
+            'cpe:2.3:a:connectwise:screenconnect:23.9.7' => 'nvd_screenconnect.json'];
     echo isset($map[$match]) ? file_get_contents($fixtures . $map[$match]) : json_encode(['totalResults' => 0, 'vulnerabilities' => []]);
+    exit;
+}
+// Microsoft security update data (1.79): the document list and the monthly documents as XML, from tests/fixtures/msrc.
+if ($path === '/msrc/cvrf/v3.0/updates') {
+    readfile($fixtures . '../msrc/updates.json');
+    exit;
+}
+if ($path === '/msrc-next/cvrf/v3.0/updates') {
+    $list = json_decode((string) file_get_contents($fixtures . '../msrc/updates.json'), true);
+    $list['value'] = [$list['value'][1], ['ID' => '2026-Mar', 'DocumentTitle' => 'March 2026 Security Updates',
+        'InitialReleaseDate' => '2026-03-10T08:00:00Z', 'CurrentReleaseDate' => '2026-03-10T08:00:00Z']];
+    echo json_encode($list);
+    exit;
+}
+if ($path === '/msrc-next/cvrf/v3.0/cvrf/2026-Mar') {
+    header('Content-Type: application/xml');
+    $doc = (string) file_get_contents($fixtures . '../msrc/2026-Feb.xml');
+    echo substr($doc, 0, (int) (strlen($doc) * 0.7)); // a download cut short mid-document
+    exit;
+}
+if (preg_match('#^/msrc-next/cvrf/v3\.0/cvrf/(2026-Feb)$#', $path, $m) === 1) {
+    header('Content-Type: application/xml');
+    readfile($fixtures . '../msrc/' . $m[1] . '.xml');
+    exit;
+}
+if (preg_match('#^/msrc/cvrf/v3\.0/cvrf/([A-Za-z0-9-]{3,40})$#', $path, $m) === 1 && is_file($fixtures . '../msrc/' . $m[1] . '.xml')) {
+    header('Content-Type: application/xml');
+    readfile($fixtures . '../msrc/' . $m[1] . '.xml');
+    exit;
+}
+// Distribution security data (1.78): OSV.dev's bulk download for one folder ("/osv/Ubuntu:22.04:LTS/all.zip"), built
+// from tests/fixtures/osv/<folder with : and spaces as _>/*.json (made-up advisories). The ETag is the files' hash, so
+// a second download answers 304; "/osv/<folder>/all.zip" for a folder without fixtures is 404.
+if (preg_match('#^/osv/([^/]{1,60})/all\.zip$#', $path, $m) === 1) {
+    $dir = __DIR__ . '/../fixtures/osv/' . preg_replace('/[^A-Za-z0-9.]+/', '_', rawurldecode($m[1]));
+    $files = is_dir($dir) ? (glob($dir . '/*.json') ?: []) : [];
+    if ($files === []) {
+        http_response_code(404);
+        exit;
+    }
+    sort($files);
+    $etag = '"' . sha1(implode('', array_map('file_get_contents', $files))) . '"';
+    header('ETag: ' . $etag);
+    if (($_SERVER['HTTP_IF_NONE_MATCH'] ?? '') === $etag) {
+        http_response_code(304);
+        exit;
+    }
+    $tmp = tempnam(sys_get_temp_dir(), 'osvmock');
+    $zip = new ZipArchive();
+    $zip->open($tmp, ZipArchive::OVERWRITE);
+    foreach ($files as $f) {
+        $zip->addFromString(basename($f), (string) file_get_contents($f));
+    }
+    $zip->close();
+    header('Content-Type: application/zip');
+    readfile($tmp);
+    unlink($tmp);
     exit;
 }
 // Network-card makers (1.73): a few rows in the IEEE registry's CSV layout.

@@ -209,8 +209,13 @@ final class BreachMonitor
      */
     public static function maskAll(string $text): string
     {
-        return (string) preg_replace_callback('/[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/',
-            static fn (array $m): string => self::masked($m[0]), $text);
+        // The local part is everything back to a space, quote, bracket or comma (1.79.1): addresses with other characters
+        // (ö, an apostrophe, an HTML entity in escaped text) are masked whole, never from part-way through.
+        // The domain takes any letters (an internationalized domain), and a quoted local part ("john doe"@...) counts.
+        $rule = '(?:"[^"\r\n]{1,64}"|[^\s<>"(),:@\[\]]+)@[^\s<>"(),:@\[\]\/]+\.[^\s<>"(),:@\[\]\/.]{2,}';
+        $out = preg_replace_callback('/' . $rule . '/u', static fn (array $m): string => self::masked($m[0]), $text);
+        // Text that isn't valid UTF-8 is masked byte-wise with the same rule rather than returned unmasked.
+        return $out ?? (string) preg_replace_callback('/' . $rule . '/', static fn (array $m): string => self::masked($m[0]), $text);
     }
 
     /**

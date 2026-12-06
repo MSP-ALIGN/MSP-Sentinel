@@ -2,6 +2,78 @@
 
 Earlier releases of MSP Sentinel, newest first. The latest ones are under [What's new](../README.md#whats-new) in the README, and every change is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.78.0 (2026-12-05): Signed-in Linux servers over SSH
+
+- **Missing security updates on Linux servers.** The site agent signs in to the Linux servers an admin lists, reads the
+  OS release and the installed packages (dpkg, rpm or apk), and Sentinel compares them with the distribution's own
+  security data: Debian, Ubuntu, Alpine, Red Hat Enterprise Linux, AlmaLinux and Rocky Linux. Versions are compared the
+  way each package manager does, so distribution builds with backported fixes are not mistaken for vulnerable ones.
+- **One finding per server:** "Security updates missing", graded by the worst fix it lacks. A known-exploited CVE
+  (CISA KEV) or a critical rating is a Fail, a high rating a Warning; medium and low ones are listed with it. The
+  device page shows a Linux server card with each package, its installed and fixed version and the CVEs.
+- **Read-only, with the agent's own key.** The agent makes an SSH key of its own; admins add its public key for a
+  dedicated, unprivileged user on each server (the Agents page shows the `authorized_keys` line, which pins the one
+  command the agent runs). Never sudo, nothing is written on the server. A password is optional (Linux agents),
+  sealed in the browser for that agent like the Active Directory password.
+- **Only listed addresses, and pinned host keys.** Admins list each server's private address per site (inside the
+  site's internal authorization; at most 64 per site). The host key is pinned at first contact; if it changes, the
+  agent stops signing in, admins are alerted, and sign-in resumes only after an admin accepts the new fingerprint.
+- **Package lists never leave Sentinel.** The security data is downloaded in bulk from OSV.dev, once a day with the
+  other feeds and only for the releases your servers run, and matched locally. Agents need 1.78.0.
+
+### 1.77.0 (2026-12-05): Edge devices and admin pages in the daily scan
+
+- **Firewalls, VPNs and admin consoles recognized every day.** The daily external scan now recognizes more than 30
+  products that attackers go after first: firewall and VPN admin pages and portals (Fortinet, SonicWall, Palo Alto
+  Networks, Citrix, Ivanti, Cisco, Check Point, WatchGuard, Sophos, F5, Juniper, Zyxel, pfSense, OPNsense, MikroTik,
+  UniFi), hypervisors (VMware ESXi and vCenter, Proxmox), NAS (Synology, QNAP), backup consoles (Veeam), remote-access
+  and file-transfer tools (ScreenConnect, SimpleHelp, Kaseya VSA, RD Web Access, MOVEit, GoAnywhere,
+  CrushFTP), Exchange Outlook on the web and phpMyAdmin. The finding names the product.
+- **Severity follows what is exposed.** A management page of infrastructure (firewalls, hypervisors, NAS, backup
+  consoles, remote-access tools) reachable from the internet is a Fail. VPN and file-transfer login portals, and
+  application admin pages, are Warnings: they are often meant to be reachable, so keep them patched and use two-factor
+  authentication. An Exchange server past end of support is a Fail.
+- **Versions are matched like any other software.** When the device shows its version (MikroTik, Veeam, ScreenConnect,
+  SimpleHelp), known vulnerabilities for that exact version are found, so a version in a known-exploited range is a
+  Fail. Ivanti Connect Secure, Sophos and Exchange versions are shown but not matched: their build numbers don't line
+  up with how vulnerability data names releases, and a wrong match is worse than none.
+- **Gentle and read-only.** About 27 plain GET requests per web service (at most 8 web services per address), each
+  sent once, at the daily scan's pace. Nothing is signed in to and no exploit is ever tried. Every match needs markup
+  only that product serves (never a product name in a page's text), and one request to a random address first: a site
+  that answers every address with the same page is not mistaken for a device. A check that gets no answer keeps the
+  earlier result.
+- **Six more exposed files in the daily website checks:** a `.git/config`, a Subversion working copy, backup copies of
+  PHP configuration files, `.htpasswd` and a Spring Boot settings page, each reported only when its content proves it.
+- **Pen-test engagements get Sentinel's own exposure checks** too: backups, database dumps, configuration copies,
+  version-control folders, debug consoles, info pages, directory listings and log files (about 60 paths, each proven by
+  content), alongside the edge-device checks and the template pack. Agents need 1.77.0 to run them inside.
+
+Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).
+
+### 1.76.0 (2026-12-04): Check templates for pen-test engagements
+
+- **Almost 4,000 more checks in pen-test engagements.** A new engagement test, **Check templates**, looks for known
+  vulnerabilities (CVEs), exposed files and admin panels (an open `.git/config` or `.env`, a server status page),
+  misconfigurations and products, on every web service and port the port scan found. It runs from Sentinel for
+  internet targets and through the site agent inside (agents need 1.76.0).
+- **Read-only, always.** Each check sends only GET or HEAD requests: no request body, no logins or session tokens, no
+  file reads or path traversal, no access-control bypasses, no exploits, no callbacks to other servers, at most 25
+  requests per check, and only to the host under test (a redirect to another host is not followed). Identical requests are sent once per host. Checks that would need more are left out of the
+  pack, and the rules are applied again every time the pack is loaded, on Sentinel and on the agent.
+- **A vetted pack ships with each release,** built from a public open-source template library (MIT license, included
+  in `src/Checks/pack/`). Sentinel takes the name, severity and fix from its own copy, so an agent can't change what a
+  finding says. Evidence keeps the matched words and version numbers only, never secrets read from an exposed file.
+- **Severity:** critical and high matches are Fails, medium Warnings, and low and informational matches are listed in
+  the evidence only. Fails and Warnings become Pen test findings like the other engagement tests, and appear in the
+  penetration test report.
+
+### 1.75.1 (2026-12-04): Vulnerability feeds on MariaDB 11; automated tests
+
+- **Fixed: vulnerability feeds on MariaDB 11.** Clearing NVD's "wait until" deadline failed on MariaDB 11 in strict
+  mode (the version Debian 13 ships). Found by the new automated test run on every pull request.
+- **Automated tests on every pull request.** The full test suite now runs on GitHub for every pull request and push
+  (PHP 8.4, MariaDB 11). Maintainers have a release checklist in [docs/releasing.md](docs/releasing.md).
+
 ### 1.75.0 (2026-12-04): Admin-side Microsoft sign-in
 
 - **Require Microsoft sign-in.** Under Integrations → Sign in with Microsoft, admins can make everyone sign in with

@@ -20,7 +20,7 @@ return [
         @unlink($ctx->feedsLog);
         [$code, $out] = $ctx->cli('bin/feeds.php');
         Assert::same(0, $code, $out);
-        Assert::contains('KEV: 3 entries', $out);
+        Assert::contains('KEV: 4 entries', $out);
         $id = (int) $ctx->db->query("SELECT id FROM clients WHERE name = 'Scan Example Ltd'")->fetchColumn();
         $rows = $ctx->db->query("SELECT a.ip, s.port, sv.cve_id, sv.confidence FROM service_vulns sv JOIN services s ON s.id = sv.service_id
                                  JOIN assets a ON a.id = s.asset_id WHERE a.client_id = {$id} ORDER BY sv.cve_id")->fetchAll();
@@ -59,7 +59,7 @@ return [
         Assert::contains('Known exploited', $dash);
         Assert::true((bool) preg_match('/\+\d+ possible CVE\(s\), version unknown/', $dash), 'possible KEV matches counted separately');
         $settings = $admin->get('/admin/settings')->body;
-        Assert::contains('3 known exploited vulnerabilities.', $settings);
+        Assert::contains('4 known exploited vulnerabilities.', $settings);
         Assert::contains('An NVD API key is configured', $settings);
         Assert::notContains((string) (require $ctx->configPath)['nvd']['api_key'], $settings, 'the key itself is never shown');
     },

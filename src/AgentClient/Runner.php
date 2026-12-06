@@ -79,6 +79,12 @@ final class Runner
         private readonly ?\Sentinel\Snmp\SnmpClient $snmp = null,
         /** 1.76: makes the check-template engine for a pace (the agent's own copy of the vetted pack). */
         private readonly ?\Closure $checkEngine = null,
+        /** 1.78: signed-in Linux inventory over SSH, and the optional SSH password it holds (sealed, purpose 'ssh'). */
+        private readonly ?SshInventory $ssh = null,
+        private readonly ?Credentials $sshCredentials = null,
+        /** 1.79: signed-in Windows inventory over WinRM, and the Windows account it holds (sealed, purpose 'winrm'). */
+        private readonly ?WinRmInventory $winrm = null,
+        private readonly ?Credentials $winrmCredentials = null,
     ) {
         $this->log = $log;
     }
@@ -118,6 +124,8 @@ final class Runner
             ($this->log)('Sentinel no longer accepts this agent (revoked?). Deleting the directory password and stopping.');
             $this->credentials?->wipe();
             $this->snmpCredentials?->wipe();
+            $this->sshCredentials?->wipe();
+            $this->winrmCredentials?->wipe();
             return -1;
         }
         if ($res['status'] !== 200) {
@@ -211,7 +219,11 @@ final class Runner
             + ($this->updater !== null ? ['release_key_fp' => \Sentinel\System\ReleaseManifest::keyFingerprint($this->updater->releaseKey())] : [])
             + ($this->key !== null ? ['box_public_key' => $this->key->publicKey(), 'holds_directory' => $holds,
                                       'directory_username' => $holds ? $this->credentials?->username() : '',
-                                      'holds_snmp' => $this->snmpCredentials?->holds() ?? false, 'snmp_username' => $this->snmpCredentials?->username() ?? ''] : []);
+                                      'holds_snmp' => $this->snmpCredentials?->holds() ?? false, 'snmp_username' => $this->snmpCredentials?->username() ?? '',
+                                      'holds_ssh' => $this->sshCredentials?->holds() ?? false, 'ssh_username' => $this->sshCredentials?->username() ?? '',
+                                      'holds_winrm' => $this->winrmCredentials?->holds() ?? false, 'winrm_username' => $this->winrmCredentials?->username() ?? ''] : [])
+            // 1.78: the agent's SSH public key, for admins to install on the servers it may sign in to (never the private key).
+            + ($idle && $this->ssh !== null ? ['ssh_public_key' => $this->ssh->publicKey()] : []);
     }
 
     /**
@@ -236,6 +248,14 @@ final class Runner
                 $what = 'SNMP credentials';
                 $r = $this->snmpCredentials->accept($s['payload'], $s['signature']);
             }
+            if ($r === null && $this->sshCredentials !== null) {
+                $what = 'SSH password';
+                $r = $this->sshCredentials->accept($s['payload'], $s['signature']);
+            }
+            if ($r === null && $this->winrmCredentials !== null) {
+                $what = 'Windows sign-in account';
+                $r = $this->winrmCredentials->accept($s['payload'], $s['signature']);
+            }
             if ($r === null) {
                 ($this->log)('Ignored a sealed secret that is not signed for this agent.');
                 continue;
@@ -257,6 +277,14 @@ final class Runner
         $f = $data['forget_snmp'] ?? null;
         if (is_array($f) && is_string($f['payload'] ?? null) && is_string($f['signature'] ?? null) && $this->snmpCredentials?->forget($f['payload'], $f['signature'])) {
             ($this->log)('SNMP credentials deleted, as Sentinel asked.');
+        }
+        $f = $data['forget_ssh'] ?? null;
+        if (is_array($f) && is_string($f['payload'] ?? null) && is_string($f['signature'] ?? null) && $this->sshCredentials?->forget($f['payload'], $f['signature'])) {
+            ($this->log)('SSH password deleted, as Sentinel asked.');
+        }
+        $f = $data['forget_winrm'] ?? null;
+        if (is_array($f) && is_string($f['payload'] ?? null) && is_string($f['signature'] ?? null) && $this->winrmCredentials?->forget($f['payload'], $f['signature'])) {
+            ($this->log)('Windows sign-in account deleted, as Sentinel asked.');
         }
     }
 
@@ -442,6 +470,36 @@ final class Runner
             $password = $this->credentials?->password();
             $extra['directory'] = $this->directory->run($job['directory'], $this->credentials?->username() ?? '', $password);
             $password = null;
+        }
+        // 1.78: signed-in inventory of the Linux servers listed in the signed job (each address, port, user and pinned host
+        // key is in the job). One fixed read-only command per server; the password, if any, is opened only for these.
+        if ($job['kind'] === 'full' && ($job['ssh'] ?? []) !== [] && $this->ssh !== null && !$shouldStop()) {
+            $needsPassword = in_array('password', array_column($job['ssh'], 'auth'), true);
+            $password = $needsPassword ? (string) $this->sshCredentials?->password() : '';
+            $extra['ssh'] = [];
+            foreach ($job['ssh'] as $t) {
+                if ($shouldStop()) {
+                    break;
+                }
+                // The password is bound to one user name: never offered for another (Sentinel filters too).
+                $forUser = $t['auth'] === 'password' && $t['user'] !== (string) $this->sshCredentials?->username() ? '' : $password;
+                $extra['ssh'][] = $this->ssh->collect($t, $forUser, $shouldStop);
+            }
+            $password = '';
+        }
+        // 1.79: signed-in inventory of the Windows servers listed in the signed job (address, port and pinned certificate
+        // key are in the job). The sealed account is opened only here and only sent to a server whose key matches the pin.
+        if ($job['kind'] === 'full' && ($job['winrm'] ?? []) !== [] && $this->winrm !== null && !$shouldStop()) {
+            $password = (string) $this->winrmCredentials?->password();
+            $user = (string) $this->winrmCredentials?->username();
+            $extra['winrm'] = [];
+            foreach ($job['winrm'] as $t) {
+                if ($shouldStop()) {
+                    break;
+                }
+                $extra['winrm'][] = $this->winrm->collect($t, $user, $password, $shouldStop);
+            }
+            $password = '';
         }
         if ($job['kind'] === 'full' && ($job['listen'] ?? 0) > 0 && $this->listener !== null && !$shouldStop()) {
             $extra['names'] = $this->listener->listen($job['listen'], static fn (string $ip): bool => InternalRanges::allWithin([$ip], $job['ranges']), $shouldStop);

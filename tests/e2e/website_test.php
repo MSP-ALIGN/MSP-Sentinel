@@ -111,9 +111,9 @@ return [
         $r = $checker->exposedFiles('203.0.113.191', 443, 'https', null, function () use (&$calls): bool { return ++$calls > 2; });
         Assert::same(false, $r['complete'], 'stopped early');
         Assert::same([], $r['codes'], 'soft-404 site: nothing proven');
-        Assert::same(['exposed_git', 'exposed_env'], $r['checked'], 'only the answered codes are conclusive (backup has more paths)');
+        Assert::same(['exposed_env'], $r['checked'], 'only codes with every path answered are conclusive (.git and backup have more paths)');
         $full = $checker->exposedFiles('203.0.113.190', 80, 'http', null, fn (): bool => false);
-        Assert::true($full['complete'] && in_array('exposed_git', $full['checked'], true) && count($full['checked']) === 6, 'a full run checks every code');
+        Assert::true($full['complete'] && in_array('exposed_git', $full['checked'], true) && count($full['checked']) === count(array_unique(array_column(WebsiteChecker::EXPOSED_PATHS, 0))), 'a full run checks every code');
         // A component whose version changed while its data is pending loses the old version's matches.
         $store = new WebsiteRepository($ctx->db);
         $comp = (int) $ctx->db->query("SELECT wc.id FROM web_components wc JOIN component_vulns cv ON cv.component_id = wc.id JOIN web_pages w ON w.id = wc.web_page_id

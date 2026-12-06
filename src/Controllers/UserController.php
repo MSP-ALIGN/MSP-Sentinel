@@ -38,10 +38,25 @@ use Sentinel\Core\Session;
  */
 final class UserController extends Controller
 {
-    /** GET /users */
+    /** GET /users: someone limited to some clients sees only the users within those clients, and themselves (1.79.1). */
     public function index(Request $request): Response
     {
-        return $this->page('users/index', __('Users'), ['users' => App::users()->all()]);
+        return $this->page('users/index', __('Users'), ['users' => array_values(array_filter(App::users()->all(), fn (array $u): bool => $this->maySee($u)))]);
+    }
+
+    /**
+     * Whether the signed-in user may see this user at all: always themselves, otherwise only a user whose clients are
+     * all among theirs (a user limited to some clients learns nothing about colleagues who see other clients).
+     * Untrusted: nothing (the row comes from the database). Security assumption: every route that takes a user ID goes
+     * through findOr404(), which calls this; a username clash on create and role holder counts still reveal that
+     * hidden users exist, but nothing about them.
+     *
+     * @param array<string,mixed> $target a users row (id, all_clients)
+     */
+    private function maySee(array $target): bool
+    {
+        return (int) $target['id'] === (int) $this->user()['id']
+            || \Sentinel\Auth\ClientAccess::within(App::users()->clientIds($target), $this->myClients());
     }
 
     /** GET /users/new */
@@ -299,6 +314,10 @@ final class UserController extends Controller
      * account must exist in the configured tenant, be enabled, not be a guest, and not be linked to anyone else. The user
      * is told in-app (as when they link it themselves), and it is audited.
      * Untrusted: the object ID (a GUID, looked up at Microsoft before anything is saved) and the password.
+     * Security assumption (1.79.1 review): whoever holds that Microsoft account can then sign in as this user, so this
+     * is as strong as resetting their password. That is why it needs the admin's password, mayManage (no user whose
+     * role holds permissions the admin lacks) and maySee (client-limited admins only reach users within their clients),
+     * and why it is audited and shown to the user; an admin who controls the tenant could otherwise take over accounts.
      */
     public function linkFromDirectory(Request $request, array $params): Response
     {
@@ -571,6 +590,8 @@ final class UserController extends Controller
     /** @return array<string,mixed> */
     private function findOr404(array $params): array
     {
-        return App::users()->find((int) ($params['id'] ?? 0)) ?? throw new HttpException(404);
+        $target = App::users()->find((int) ($params['id'] ?? 0)) ?? throw new HttpException(404);
+        // A user outside the signed-in user's clients doesn't exist for them (1.79.1).
+        return $this->maySee($target) ? $target : throw new HttpException(404);
     }
 }

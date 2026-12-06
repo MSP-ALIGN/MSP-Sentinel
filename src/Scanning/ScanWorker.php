@@ -86,6 +86,11 @@ final class ScanWorker
         private readonly ?SmbShares $smb = null,
         /** 1.76: makes the check-template engine for a pace ('gentle' or 'normal'). */
         private readonly ?\Closure $checkEngine = null,
+        /**
+         * 1.77: makes the engine for the small daily edge-device set (Sentinel's own curated "daily" checks: about 26
+         * GET requests per web service, no login, no exploit). Null leaves the daily scan without them.
+         */
+        private readonly ?\Closure $edgeEngine = null,
     ) {
         $this->log ??= static function (string $line): void {
         };
@@ -300,9 +305,12 @@ final class ScanWorker
                 continue;
             }
             $client = $this->clients->find((int) $job['client_id']);
-            if ($client === null || (int) $client['is_archived'] === 1 || (int) $client['scanning_paused'] === 1 || $this->scope->globallyPaused()) {
+            // Demo clients are refused here too (1.79.1), not only where jobs are created: a job queued by any future path
+            // never runs against made-up data.
+            if ($client === null || (int) $client['is_archived'] === 1 || (int) ($client['is_demo'] ?? 0) === 1 || (int) $client['scanning_paused'] === 1 || $this->scope->globallyPaused()) {
                 $this->scans->cancel((int) $job['id']);
-                $this->scans->finish((int) $job['id'], 'cancelled', ['message' => __('Canceled because scanning was paused or the client was archived.')]);
+                $this->scans->finish((int) $job['id'], 'cancelled', ['message' => (int) ($client['is_demo'] ?? 0) === 1
+                    ? __('Canceled: demo clients are never scanned.') : __('Canceled because scanning was paused or the client was archived.')]);
                 VerifyOutcome::recordAborted($this->db, $job, __('scanning was paused or the client was archived.'));
                 continue;
             }
@@ -877,6 +885,7 @@ final class ScanWorker
         sort($all);
         $names = array_values(array_slice(array_filter($all, fn (string $h): bool => $h !== '' && $this->scope->isInScope($clientId, $h)), 0, 3));
         $checked = ['tls' => 0, 'web' => 0];
+        $edgeRuns = 0; // edge-device runs on this host (at most MAX_EDGE_SERVICES)
         $logId = null;
         $portList = implode(',', array_map(static fn (array $s): string => (string) $s['port'], array_filter($services,
             static fn (array $s): bool => EndpointRepository::isTls((int) $s['port'], (string) $s['service']) || EndpointRepository::isWeb((int) $s['port'], (string) $s['service']))));
@@ -945,6 +954,12 @@ final class ScanWorker
                     // without a conclusive answer this time: a file that now answers "not there" is fixed.
                     $kept = $exposed['complete'] ? [] : array_diff((array) ($this->websiteStore->previousChecks($assetId, $port)['exposed'] ?? []), $exposed['checked']);
                     $checks['exposed'] = array_values(array_unique(array_merge($exposed['codes'], $kept)));
+                    if ($this->edgeEngine !== null) {
+                        // Over the per-host cap, or stopped: the earlier results are kept (edgeChecks with $run false).
+                        $run = $edgeRuns < self::MAX_EDGE_SERVICES && !$shouldStop($ip);
+                        $edgeRuns += $run ? 1 : 0;
+                        $checks = $this->edgeChecks($checks, $ip, $port, $scheme, $assetId, fn (): bool => $shouldStop($ip), $run);
+                    }
                     $this->websiteStore->saveChecks($assetId, $port, $checks);
                     if (isset($summary['verify_probe'])) {
                         $summary['verify_probe'][$ip . ':' . $port]['site_complete'] = $exposed['complete'];
@@ -965,6 +980,83 @@ final class ScanWorker
             $this->scans->logFinish($logId, 'checked', __('{t} certificate check(s), {w} web page(s)', ['t' => $checked['tls'], 'w' => $checked['web']]));
         }
         $summary['endpoints_checked'] = ($summary['endpoints_checked'] ?? 0) + $checked['tls'] + $checked['web'];
+    }
+
+    /** Most web services per host that get the daily edge-device checks in one scan (about 27 requests each). */
+    private const MAX_EDGE_SERVICES = 8;
+
+    /**
+     * The daily edge-device and admin-page checks (1.77) on one web service: adds 'edge' (what was recognized:
+     * template id, product, kind, version) and, for each product with a version and a CPE, a component, so the
+     * usual vulnerability matching (VulnMatcher::matchComponents) finds known-exploited versions.
+     *
+     * Untrusted: everything the service answers. The curated templates were compiled under the pack's safety rules
+     * (GET requests on the target only, content proof required) and the engine drops a match that a random path
+     * would match too (a site answering every address alike). Product, kind and CPE come from Sentinel's own template;
+     * only a version-shaped extracted value is kept (Engine::versionOf).
+     *
+     * Never resolves on doubt: when the run is skipped ($run false: stopped, or over the per-host cap), stopped, or any
+     * request went unanswered, earlier entries not seen this time are kept; and an entry seen without a version keeps
+     * the version read earlier for the same check, so a timeout on the version file can't drop known vulnerabilities.
+     *
+     * @param array<string,mixed> $checks the website checks so far
+     * @return array<string,mixed>
+     */
+    private function edgeChecks(array $checks, string $ip, int $port, string $scheme, int $assetId, callable $stop, bool $run = true): array
+    {
+        $previous = [];
+        foreach ((array) ($this->websiteStore->previousChecks($assetId, $port)['edge'] ?? []) as $old) {
+            if (is_array($old) && is_string($old['id'] ?? null) && is_string($old['product'] ?? null) && is_string($old['kind'] ?? null)) {
+                $previous[$old['id']] = ['id' => $old['id'], 'product' => $old['product'], 'kind' => $old['kind'], 'cpe' => (string) ($old['cpe'] ?? ''),
+                    'version' => \Sentinel\Checks\Engine::versionOf($old['version'] ?? ''), 'severity' => (string) ($old['severity'] ?? '')];
+            }
+        }
+        $edge = [];
+        $complete = false;
+        if ($run) {
+            $result = ($this->edgeEngine)()->run($ip, [['port' => $port, 'scheme' => $scheme]], $stop);
+            // Conclusive only if every request got an answer: a timeout on one device page proves nothing about it.
+            $complete = $result['complete'] && $result['answered'] === $result['requests'];
+            foreach ($result['matches'] as $m) {
+                $meta = $m['sentinel'] ?? null;
+                if (!is_array($meta)) {
+                    continue;
+                }
+                $key = (string) $m['id'];
+                if (isset($edge[$key]) && ($edge[$key]['version'] !== '' || (string) ($m['version'] ?? '') === '')) {
+                    continue; // one entry per check, preferring one with a version
+                }
+                $edge[$key] = ['id' => $key, 'product' => (string) $meta['product'], 'kind' => (string) $meta['kind'], 'cpe' => (string) $meta['cpe'],
+                    'version' => (string) ($m['version'] ?? ''), 'severity' => (string) $m['severity']];
+            }
+        }
+        foreach ($edge as $id => $e) {
+            if ($e['version'] === '' && ($previous[$id]['version'] ?? '') !== '') {
+                $edge[$id]['version'] = $previous[$id]['version'];
+            }
+        }
+        if (!$complete) {
+            $edge += $previous;
+        }
+        // A version read by one check (e.g. the Exchange build from OWA) belongs to every check of the same product.
+        $versions = [];
+        foreach ($edge as $e) {
+            if ($e['version'] !== '') {
+                $versions[$e['product']] ??= $e['version'];
+            }
+        }
+        ksort($edge);
+        $checks['edge'] = array_values($edge);
+        $seen = [];
+        foreach ($edge as $e) {
+            $v = $e['version'] !== '' ? $e['version'] : ($versions[$e['product']] ?? '');
+            if ($v === '' || $e['cpe'] === '' || isset($seen[$e['cpe']])) {
+                continue;
+            }
+            $seen[$e['cpe']] = true;
+            $checks['components'][] = ['kind' => 'edge', 'name' => $e['product'], 'version' => $v, 'cpe' => $e['cpe']];
+        }
+        return $checks;
     }
 
     /**

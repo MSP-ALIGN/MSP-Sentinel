@@ -1,0 +1,17 @@
+{
+ "/": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><head><title>Example Co mail</title></head><body><a href=\"/owa/\">Mail</a></body></html>"
+ },
+ "/owa/auth/logon.aspx": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "text/html",
+   "X-OWA-Version": "15.1.2507.39"
+  },
+  "body": "<!DOCTYPE html><html><head><title>Outlook</title><link rel=\"stylesheet\" href=\"/owa/auth/15.1.2507/themes/resources/logon.css\"></head><body><form action=\"/owa/auth.owa\"><input type=\"password\" name=\"password\"></form></body></html>"
+ }
+}

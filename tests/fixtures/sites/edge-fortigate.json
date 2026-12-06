@@ -1,0 +1,16 @@
+{
+ "/": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<!doctype html><html><head><title>Firewall Administration</title></head><body><form><input type=\"password\" name=\"p\"></form></body></html>"
+ },
+ "/login": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<!doctype html><html class=\"main-app\"><head><title>FORTINET LOGIN</title></head><body><div class=\"ftnt-fortinet-grid\"><form><input type=\"password\" name=\"secretkey\"></form></div></body></html>"
+ }
+}

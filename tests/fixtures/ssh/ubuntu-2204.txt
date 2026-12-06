@@ -1,0 +1,17 @@
+PRETTY_NAME="Ubuntu 22.04.4 LTS"
+NAME="Ubuntu"
+VERSION_ID="22.04"
+VERSION_CODENAME=jammy
+ID=ubuntu
+ID_LIKE=debian
+@@SENTINEL-KERNEL@@
+5.15.0-100-generic
+@@SENTINEL-PACKAGES@@
+dpkg
+openssl	3.0.2-0ubuntu1.10	openssl	3.0.2-0ubuntu1.10	ii 	amd64
+libssl3	3.0.2-0ubuntu1.10	openssl	3.0.2-0ubuntu1.10	ii 	amd64
+sudo	1.9.9-1ubuntu2.4	sudo	1.9.9-1ubuntu2.4	ii 	amd64
+bash	5.1-6ubuntu1.1	bash	5.1-6ubuntu1.1	ii 	amd64
+libexample1	2.4.1-1ubuntu0.3	example-tools	2.4.1-1ubuntu0.3	ii 	amd64
+old-removed	1.0-1	old-removed	1.0-1	rc 	amd64
+@@SENTINEL-END@@

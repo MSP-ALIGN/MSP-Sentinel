@@ -162,7 +162,7 @@ final class ClientController extends Controller
                                  // Choices for linking (unlinked clients only); the exact-name match first.
                                  // Only for someone who may link this client: nobody else needs the list.
                                  if ((int) ($client['align_client_id'] ?? 0) > 0 || App::align() === null || (int) $client['is_archived'] === 1
-                                     || (int) ($client['is_demo'] ?? 0) === 1 || !App::auth()->can('integrations.link')) {
+                                     || (int) ($client['is_demo'] ?? 0) === 1 || !App::auth()->can('integrations.link') || App::auth()->clientIds() !== null) {
                                      return ['list' => [], 'error' => ''];
                                  }
                                  $s = App::settings();
@@ -275,7 +275,9 @@ final class ClientController extends Controller
         foreach (App::clients()->sites((int) $client['id']) as $site) {
             $out[] = ['site' => $site, 'active' => $repo->activeAuthorisation((int) $site['id'], $today), 'authorisations' => $repo->authorisations((int) $site['id']),
                       'agents' => $repo->agents((int) $site['id']), 'jobs' => $repo->recentJobs((int) $site['id'], 5),
-                      'directory' => App::directory()->find((int) $site['id']), 'snmp' => App::snmpSettings()->find((int) $site['id'])];
+                      'directory' => App::directory()->find((int) $site['id']), 'snmp' => App::snmpSettings()->find((int) $site['id']),
+                      'ssh' => App::sshInventory()->settings((int) $site['id']), 'ssh_targets' => App::sshInventory()->targets((int) $site['id']),
+                      'winrm' => App::winrmInventory()->settings((int) $site['id']), 'winrm_targets' => App::winrmInventory()->targets((int) $site['id'])];
         }
         return $out;
     }

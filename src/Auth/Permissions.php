@@ -55,7 +55,7 @@ final class Permissions
         'engagements.approve' => ['engagements', 'Approve pen-test engagements', 'Approve another person\'s engagement (never your own).'],
 
         'agents.manage' => ['agents', 'Manage agents', 'Enroll, approve, update, restart and revoke agents, change site agent settings, run diagnostics and scan a site now.'],
-        'directory.manage' => ['agents', 'Manage directory checks', 'Set, trust and remove the Active Directory account the agents use.'],
+        'directory.manage' => ['agents', 'Manage directory checks', 'Set, trust and remove what the agents sign in with: the Active Directory account, SNMP credentials, and the Linux servers and SSH password (1.78).'],
         'devices.merge' => ['agents', 'Merge devices', 'Merge or split devices that the agent and an inventory source both report.'],
 
         'users.manage' => ['admin', 'Manage users and roles', 'Add users, change roles, reset passwords and two-factor authentication, and edit roles. Never more than you hold yourself.'],

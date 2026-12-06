@@ -315,7 +315,20 @@ final class App
             $dns === null ? null : new \Sentinel\Web\DomainChecker($dns, $connector, new HttpProbe($connector), self::scopeParser()),
             // Vendor default passwords (engagements only): 5 seconds between attempts; the test suite may shorten it.
             new \Sentinel\Scanning\DefaultCredentials($connector, self::webhookTestMode() ? (float) $config->get('testing.creds_spacing', 5.0) : 5.0),
-            new \Sentinel\Scanning\SmbShares($connector), static fn (string $pace): \Sentinel\Checks\Engine => self::checkEngine($pace, $connector));
+            new \Sentinel\Scanning\SmbShares($connector), static fn (string $pace): \Sentinel\Checks\Engine => self::checkEngine($pace, $connector),
+            static fn (): \Sentinel\Checks\Engine => self::edgeEngine($connector));
+    }
+
+    /**
+     * The engine for the daily edge-device set (1.77): only Sentinel's curated "daily" templates, at the gentle pace
+     * (no pauses in test mode, where it connects through the test suite's mocks), with a random-path baseline per service.
+     */
+    public static function edgeEngine(Connector $connector): \Sentinel\Checks\Engine
+    {
+        $t = new \Sentinel\Checks\Transport($connector);
+        // With a baseline: a site that answers every address with the same page is not mistaken for a device.
+        return new \Sentinel\Checks\Engine(self::checkPack()->daily(), \Closure::fromCallable([$t, 'http']), \Closure::fromCallable([$t, 'tcp']),
+            self::webhookTestMode() ? 'test' : 'gentle', true);
     }
 
     private static ?\Sentinel\Checks\TemplatePack $checkPack = null;
@@ -348,6 +361,36 @@ final class App
     {
         $min = self::webhookTestMode() ? (int) self::config()->get('testing.oui_min_rows', \Sentinel\Inventory\MacVendors::MIN_ROWS) : \Sentinel\Inventory\MacVendors::MIN_ROWS;
         return new \Sentinel\Inventory\MacVendors(self::db(), new \Sentinel\Vulns\FeedHttp(120), (string) self::config()->get('oui.url', 'https://standards-oui.ieee.org/oui/oui.csv'), self::vulns(), $min);
+    }
+
+    /**
+     * Microsoft security update data for Windows servers (1.79): MSRC's public CVRF API, or the test suite's mock
+     * (msrc.base_url). Documents go to storage/feeds-tmp and are deleted after reading.
+     */
+    public static function msrcFeed(): \Sentinel\Vulns\MsrcFeed
+    {
+        $tmp = SENTINEL_ROOT . '/storage/feeds-tmp';
+        if (!is_dir($tmp)) {
+            @mkdir($tmp, 0700, true);
+        }
+        $maxMb = (int) self::config()->get('msrc.max_mb', \Sentinel\Vulns\MsrcFeed::MAX_MB);
+        return new \Sentinel\Vulns\MsrcFeed(self::db(), new \Sentinel\Vulns\FeedHttp(60),
+            (string) self::config()->get('msrc.base_url', 'https://api.msrc.microsoft.com'), $tmp, max(10, min(1000, $maxMb)));
+    }
+
+    /**
+     * Distribution security data for Linux servers (1.78): OSV.dev's public bulk downloads, or the test suite's mock
+     * (osv.base_url). Downloads go to storage/feeds-tmp (on disk, not a RAM-backed /tmp) and are deleted after reading.
+     */
+    public static function distroFeed(): \Sentinel\Vulns\DistroFeed
+    {
+        $tmp = SENTINEL_ROOT . '/storage/feeds-tmp';
+        if (!is_dir($tmp)) {
+            @mkdir($tmp, 0700, true);
+        }
+        $maxMb = (int) self::config()->get('osv.max_mb', \Sentinel\Vulns\DistroFeed::MAX_MB);
+        return new \Sentinel\Vulns\DistroFeed(self::db(), new \Sentinel\Vulns\FeedHttp(60),
+            (string) self::config()->get('osv.base_url', 'https://osv-vulnerabilities.storage.googleapis.com'), $tmp, max(10, min(2000, $maxMb)));
     }
 
     /** Firmware end-of-life data (1.72): endoflife.date, or the test suite's mock (eol.base_url). */
@@ -704,6 +747,18 @@ final class App
     public static function snmpSettings(): \Sentinel\Agent\SnmpRepository
     {
         return new \Sentinel\Agent\SnmpRepository(self::db());
+    }
+
+    /** Signed-in Linux inventory over SSH (1.78): listed servers, pinned host keys, packages. */
+    public static function sshInventory(): \Sentinel\Agent\SshRepository
+    {
+        return new \Sentinel\Agent\SshRepository(self::db());
+    }
+
+    /** Signed-in Windows inventory over WinRM (1.79): listed servers, pinned certificate keys, programs and updates. */
+    public static function winrmInventory(): \Sentinel\Agent\WinRmRepository
+    {
+        return new \Sentinel\Agent\WinRmRepository(self::db());
     }
 
     /** Active Directory settings per site and the sealed password relay to agents. */

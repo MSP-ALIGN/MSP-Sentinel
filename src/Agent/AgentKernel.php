@@ -96,7 +96,7 @@ final class AgentKernel
             if ($request->path === '/agent/v1/move/result') {
                 $body = self::body(8192) ?? [];
                 App::agents()->saveMoveResult((int) $agent['id'], self::short($body['server'] ?? '', 255), ($body['ok'] ?? false) === true, self::short($body['message'] ?? '', 300));
-                App::audit()->log('agent.move_reported', null, null, 'agent', (int) $agent['id'], ['client_id' => (int) $agent['client_id'], 'ok' => ($body['ok'] ?? false) === true]);
+                self::auditLimited($agent, 'agent.move_reported', ['client_id' => (int) $agent['client_id'], 'ok' => ($body['ok'] ?? false) === true]);
                 return ApiKernel::json(['ok' => true]);
             }
             if (in_array($request->path, ['/agent/v1/update/manifest', '/agent/v1/update/file', '/agent/v1/update/result'], true)) {
@@ -156,6 +156,12 @@ final class AgentKernel
             // Not used until an admin approves it on the Agents page (compare the fingerprint with the agent's status).
             App::audit()->log('agent.key_change_pending', null, null, 'agent', (int) $agent['id'], ['client_id' => (int) $agent['client_id'],
                 'fingerprint' => \Sentinel\AgentClient\AgentKey::fingerprint($body['box_public_key'])], $request->ip());
+        }
+        // 1.78: the agent's own SSH public key (ed25519), shown to admins to add to the servers' authorized_keys. Only the
+        // public half, checked for shape; an idle check-in sends it.
+        if (is_string($body['ssh_public_key'] ?? null) && $body['ssh_public_key'] !== (string) ($agent['ssh_public_key'] ?? '')
+            && preg_match('~^ssh-ed25519 [A-Za-z0-9+/]{60,100}={0,2}( [\w.@-]{1,64})?$~', $body['ssh_public_key']) === 1) {
+            App::db()->prepare('UPDATE agents SET ssh_public_key = :k WHERE id = :id')->execute(['k' => $body['ssh_public_key'], 'id' => (int) $agent['id']]);
         }
         $paused = (int) $agent['is_archived'] === 1 || (int) $agent['client_paused'] === 1 || (int) $agent['site_paused'] === 1 || App::scope()->globallyPaused();
         $running = array_values(array_filter((array) ($body['running'] ?? []), static fn ($id): bool => is_int($id) && $id > 0));
@@ -224,9 +230,12 @@ final class AgentKernel
         // Move to a new Sentinel address (Administration, System): at an idle check-in, to agents not there yet, unless
         // this agent already failed to move to that address since it was set. Signed: the agent checks it, then asks
         // the new address to prove it holds this Sentinel's key before it switches.
-        if (is_string($body['server'] ?? null) && self::short($body['server'], 255) !== (string) ($agent['server_url'] ?? '')) {
-            App::db()->prepare('UPDATE agents SET server_url = :u WHERE id = :id')->execute(['u' => self::short($body['server'], 255), 'id' => (int) $agent['id']]);
-            App::audit()->log('agent.address_changed', null, null, 'agent', (int) $agent['id'], ['client_id' => (int) $agent['client_id'], 'server' => self::short($body['server'], 255)], $request->ip());
+        // The address the agent says it uses: only a plain http(s) URL is kept (anything else is ignored), and the audit
+        // entry is rate-limited, so an agent that flips between two addresses can't flood the log.
+        $server = is_string($body['server'] ?? null) ? self::short($body['server'], 255) : '';
+        if ($server !== '' && self::isServerUrl($server) && $server !== (string) ($agent['server_url'] ?? '')) {
+            App::db()->prepare('UPDATE agents SET server_url = :u WHERE id = :id')->execute(['u' => $server, 'id' => (int) $agent['id']]);
+            self::auditLimited($agent, 'agent.address_changed', ['client_id' => (int) $agent['client_id'], 'server' => $server], $request->ip());
         }
         $move = null;
         $mv = App::agentMove();
@@ -279,14 +288,19 @@ final class AgentKernel
                         : __('Canceled: the site has no valid internal authorization any more.')]]);
                     continue;
                 }
-                App::agents()->markSent((int) $job['id']);
+                // The Linux servers this job may report on, with the pin each was sent with (read back from what was signed).
+                $payload = json_decode($signed['payload'], true);
+                App::agents()->markSent((int) $job['id'], SshRepository::sentMap(is_array($payload['ssh'] ?? null) ? $payload['ssh'] : []),
+                    \Sentinel\Agent\WinRmRepository::sentMap(is_array($payload['winrm'] ?? null) ? $payload['winrm'] : []));
                 $jobs[] = $signed;
             }
         }
         return ApiKernel::json(['jobs' => $jobs, 'stop' => array_values(array_unique($stop)), 'paused' => $paused,
                                 'poll_seconds' => max(30, min(600, (int) ($agent['agent_poll_seconds'] ?? self::POLL_SECONDS)))] + $requests + ($update !== null ? ['update' => $update] : []) + ($move !== null ? ['move' => $move] : []) + ($keyOffer !== null ? ['release_key' => $keyOffer] : [])
             + self::secrets($agent, ($body['holds_directory'] ?? false) === true, is_string($body['directory_username'] ?? null) ? $body['directory_username'] : null,
-                ($body['holds_snmp'] ?? false) === true, is_string($body['snmp_username'] ?? null) ? $body['snmp_username'] : null));
+                ($body['holds_snmp'] ?? false) === true, is_string($body['snmp_username'] ?? null) ? $body['snmp_username'] : null,
+                ($body['holds_ssh'] ?? false) === true, is_string($body['ssh_username'] ?? null) ? $body['ssh_username'] : null,
+                ($body['holds_winrm'] ?? false) === true, is_string($body['winrm_username'] ?? null) ? $body['winrm_username'] : null));
     }
 
     /**
@@ -325,7 +339,8 @@ final class AgentKernel
      * @param array<string,mixed> $agent
      * @return array<string,mixed>
      */
-    private static function secrets(array $agent, bool $holds, ?string $heldUser, bool $holdsSnmp = false, ?string $snmpUser = null): array
+    private static function secrets(array $agent, bool $holds, ?string $heldUser, bool $holdsSnmp = false, ?string $snmpUser = null,
+                                    bool $holdsSsh = false, ?string $sshUser = null, bool $holdsWinrm = false, ?string $winrmUser = null): array
     {
         $out = [];
         $signer = App::agentSigner();
@@ -341,6 +356,14 @@ final class AgentKernel
         }
         if ($holdsSnmp && !isset($sent['snmp']) && App::snmpSettings()->shouldForget((int) $agent['id'], (int) $agent['site_id'], $snmpUser)) {
             $out['forget_snmp'] = $signer->sign(['v' => 1, 'type' => 'agent_forget', 'purpose' => 'snmp', 'agent_id' => (int) $agent['id'],
+                'site_id' => (int) $agent['site_id'], 'client_id' => (int) $agent['client_id'], 'issued_at' => gmdate('Y-m-d\TH:i:s\Z')]);
+        }
+        if ($holdsSsh && !isset($sent['ssh']) && App::sshInventory()->shouldForget((int) $agent['id'], (int) $agent['site_id'], $sshUser)) {
+            $out['forget_ssh'] = $signer->sign(['v' => 1, 'type' => 'agent_forget', 'purpose' => 'ssh', 'agent_id' => (int) $agent['id'],
+                'site_id' => (int) $agent['site_id'], 'client_id' => (int) $agent['client_id'], 'issued_at' => gmdate('Y-m-d\TH:i:s\Z')]);
+        }
+        if ($holdsWinrm && !isset($sent['winrm']) && App::winrmInventory()->shouldForget((int) $agent['id'], (int) $agent['site_id'], $winrmUser)) {
+            $out['forget_winrm'] = $signer->sign(['v' => 1, 'type' => 'agent_forget', 'purpose' => 'winrm', 'agent_id' => (int) $agent['id'],
                 'site_id' => (int) $agent['site_id'], 'client_id' => (int) $agent['client_id'], 'issued_at' => gmdate('Y-m-d\TH:i:s\Z')]);
         }
         if ($holds && !isset($sent['directory_password']) && App::directory()->shouldForget((int) $agent['id'], (int) $agent['site_id'], $heldUser)) {
@@ -386,7 +409,7 @@ final class AgentKernel
         if ($path === '/agent/v1/update/result') {
             App::agents()->saveUpdateResult((int) $agent['id'], self::short($version, 20), ($body['ok'] ?? false) === true, self::short($body['message'] ?? '', 300),
                 (string) $agent['version'], self::short($body['request'] ?? '', 30));
-            App::audit()->log('agent.update_reported', null, null, 'agent', (int) $agent['id'], ['client_id' => (int) $agent['client_id'], 'version' => self::short($version, 20), 'ok' => ($body['ok'] ?? false) === true]);
+            self::auditLimited($agent, 'agent.update_reported', ['client_id' => (int) $agent['client_id'], 'version' => self::short($version, 20), 'ok' => ($body['ok'] ?? false) === true]);
             return ApiKernel::json(['ok' => true]);
         }
         if ($version === '' || $version !== (string) ($agent['update_to'] ?? '')) {
@@ -414,7 +437,7 @@ final class AgentKernel
         if ($purpose === null) {
             return ApiKernel::error(404, 'Not found.');
         }
-        $what = $purpose === 'snmp' ? 'snmp_credentials' : 'directory_password';
+        $what = match ($purpose) { 'snmp' => 'snmp_credentials', 'ssh' => 'ssh_password', 'winrm' => 'winrm_account', default => 'directory_password' };
         App::audit()->log('agent.' . $what . ($ok ? '_received' : '_refused'), null, null, 'agent', (int) $agent['id'], ['client_id' => (int) $agent['client_id'], 'site_id' => (int) $agent['site_id']]);
         return ApiKernel::json(['ok' => true]);
     }
@@ -436,6 +459,41 @@ final class AgentKernel
             return null;
         }
         return is_array($data) && !array_is_list($data) ? $data : null;
+    }
+
+    /** At most this many audit entries of one kind per agent per hour from agent reports (the state is still saved). */
+    public const AUDIT_PER_HOUR = 20;
+
+    /**
+     * Audit an event an agent reports about itself, at most AUDIT_PER_HOUR times per agent and kind per hour.
+     *
+     * Untrusted: everything in $details came from the agent (already shortened and cleaned by the caller). Security
+     * assumption: a compromised agent could otherwise send these reports in a loop and bury real entries in the audit
+     * log; past the limit the report is still saved on the agent, only the log entry is skipped.
+     *
+     * @param array<string,mixed> $agent
+     * @param array<string,mixed> $details
+     */
+    private static function auditLimited(array $agent, string $action, array $details, ?string $ip = null): void
+    {
+        $limiter = App::limiter();
+        $bucket = 'agent-audit:' . (int) $agent['id'] . ':' . $action;
+        if ($limiter->tooMany($bucket, self::AUDIT_PER_HOUR, 3600)) {
+            return;
+        }
+        $limiter->hit($bucket);
+        App::audit()->log($action, null, null, 'agent', (int) $agent['id'], $details, $ip);
+    }
+
+    /** Whether an address an agent reports looks like a Sentinel address: an http(s) URL with a host and nothing odd. */
+    private static function isServerUrl(string $url): bool
+    {
+        if (filter_var($url, FILTER_VALIDATE_URL) === false) {
+            return false;
+        }
+        $parts = parse_url($url);
+        return is_array($parts) && in_array(strtolower((string) ($parts['scheme'] ?? '')), ['http', 'https'], true)
+            && ($parts['host'] ?? '') !== '' && !isset($parts['user']) && !isset($parts['pass']);
     }
 
     /** A scalar from the body as a short clean string. */

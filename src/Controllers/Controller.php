@@ -99,11 +99,12 @@ abstract class Controller
     {
         $bucket = 'reauth-user:' . (int) $user['id'];
         $limiter = App::limiter();
-        if ($limiter->tooMany($bucket, self::REAUTH_MAX_FAILS, self::REAUTH_WINDOW)) {
+        // Taken before the check and given back only when the password is right, so parallel requests stay inside the limit.
+        $attempt = $limiter->reserve($bucket, self::REAUTH_MAX_FAILS, self::REAUTH_WINDOW);
+        if ($attempt === null) {
             return __('Too many failed attempts. Please wait 15 minutes and try again.');
         }
         if ($password === '' || !\Sentinel\Auth\Passwords::verify($password, (string) ($user['password_hash'] ?? ''))) {
-            $limiter->hit($bucket);
             $this->audit($request, 'auth.reauth_failed', 'user', (int) $user['id']);
             return __('Your current password is not correct.');
         }

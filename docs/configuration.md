@@ -25,6 +25,8 @@ cannot be recovered. Set the path in the `SENTINEL_CONFIG` environment variable 
 | `nvd.api_key` | `''` | Optional NVD API key (free); makes lookups about ten times faster. |
 | `nvd.base_url`, `nvd.max_queries_per_run` | NVD, 500 | NVD API and how many lookups one feeds run may make. |
 | `kev.url` | CISA feed | CISA Known Exploited Vulnerabilities catalog. |
+| `osv.base_url`, `osv.max_mb` | `https://osv-vulnerabilities.storage.googleapis.com`, 400 | Distribution security data for Linux servers read over SSH (1.78), and the largest file accepted (MB). |
+| `msrc.base_url`, `msrc.max_mb` | `https://api.msrc.microsoft.com`, 150 | Microsoft security update data for Windows servers read over WinRM (1.79), and the largest document accepted (MB). |
 | `epss.base_url` | `https://api.first.org` | FIRST EPSS scores. |
 | `discovery.manual_budget` | 25 | Seconds a "Discover now" click may take. |
 | `discovery.crtsh_delay` | 1.0 | Pause between crt.sh requests. |

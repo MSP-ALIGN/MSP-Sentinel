@@ -45,6 +45,76 @@ final class FeedHttp
         return $this->fetch($url, ['Accept: text/csv, text/plain']);
     }
 
+    /**
+     * Download a large public file to $file (1.78: the distribution security data), streaming, with the same TLS,
+     * redirect and timeout rules as fetch() and a size cap of $maxBytes. With $etag, the server may answer 304 (not
+     * changed): nothing is written then. $accept: what to ask for (1.79: MSRC's documents as XML).
+     *
+     * @return array{status:int, etag:string} status 200 (written) or 304 (unchanged)
+     * @throws \RuntimeException on network, HTTP or size errors (the partial file is deleted)
+     */
+    public function download(string $url, string $file, string $etag, int $maxBytes, string $accept = 'application/zip, application/octet-stream'): array
+    {
+        if (!in_array(parse_url($url, PHP_URL_SCHEME), ['https', 'http'], true)) {
+            throw new \RuntimeException('Feed URL must be http(s).');
+        }
+        $out = fopen($file, 'wb');
+        if ($out === false) {
+            throw new \RuntimeException('Cannot write the download.');
+        }
+        $written = 0;
+        $tooBig = false;
+        $newEtag = '';
+        $ch = curl_init($url);
+        $headers = ['Accept: ' . (preg_match('~^[a-z0-9/+.*, -]{1,100}$~', $accept) === 1 ? $accept : 'application/octet-stream')];
+        if ($etag !== '' && preg_match('/^[\x21-\x7e]{1,200}$/', $etag) === 1) {
+            $headers[] = 'If-None-Match: ' . $etag;
+        }
+        curl_setopt_array($ch, [
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_TIMEOUT => max($this->timeout, 1800),
+            CURLOPT_CONNECTTIMEOUT => 15,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | CURLPROTO_HTTP,
+            CURLOPT_USERAGENT => 'MSP-Sentinel (self-hosted)',
+            CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_NOPROXY => 'localhost,127.0.0.1,::1',
+            CURLOPT_HEADERFUNCTION => static function ($ch, string $line) use (&$newEtag): int {
+                if (preg_match('/^etag:\s*([\x21-\x7e]{1,200})\s*$/i', $line, $m) === 1) {
+                    $newEtag = $m[1];
+                }
+                return strlen($line);
+            },
+            CURLOPT_WRITEFUNCTION => static function ($ch, string $chunk) use ($out, &$written, &$tooBig, $maxBytes): int {
+                if ($written + strlen($chunk) > $maxBytes) {
+                    $tooBig = true;
+                    return 0;
+                }
+                $written += strlen($chunk);
+                return (int) fwrite($out, $chunk);
+            },
+        ]);
+        $ok = curl_exec($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        $error = curl_error($ch);
+        curl_close($ch);
+        fclose($out);
+        $fail = match (true) {
+            $tooBig => 'Feed download was larger than ' . (int) ($maxBytes / 1048576) . ' MB.',
+            $ok === false => 'Feed could not be reached: ' . mb_substr($error, 0, 200),
+            !in_array($status, [200, 304], true) => 'Feed returned HTTP ' . $status . '.',
+            default => null,
+        };
+        if ($fail !== null || $status === 304) {
+            @unlink($file);
+        }
+        if ($fail !== null) {
+            throw new \RuntimeException($fail);
+        }
+        return ['status' => $status, 'etag' => $newEtag];
+    }
+
     /** @param list<string> $headers */
     private function fetch(string $url, array $headers): string
     {

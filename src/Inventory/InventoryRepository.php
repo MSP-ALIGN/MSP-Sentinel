@@ -183,6 +183,30 @@ final class InventoryRepository
     }
 
     /**
+     * Replace the installed programs of a device Sentinel found itself (1.79: a Windows server's programs read over
+     * WinRM), so they are matched against vulnerability data like an RMM's software list. Untrusted: names, versions and
+     * publishers (cleaned and cut short by saveSoftware; at most MAX_SOFTWARE kept). An empty list changes nothing (a gap
+     * in the data, never "everything was uninstalled"). Returns how many were kept.
+     *
+     * @param list<array{name:string, version:string, publisher:string}> $software
+     */
+    public function replaceSoftware(int $deviceId, array $software): int
+    {
+        if ($software === []) {
+            return 0;
+        }
+        $this->db->beginTransaction();
+        try {
+            $n = $this->saveSoftware($deviceId, $software);
+            $this->db->commit();
+        } catch (\Throwable $ex) {
+            $this->db->rollBack();
+            throw $ex;
+        }
+        return $n;
+    }
+
+    /**
      * Replace a device's missing-patch list.
      *
      * @param list<mixed> $patches

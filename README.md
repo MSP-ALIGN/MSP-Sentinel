@@ -28,8 +28,8 @@ check proves them. Its companion product, **MSP Align**, plans, reports and prov
 
 ## Features
 
-- **External exposure:** forgotten hostnames (DNS, certificate logs), gentle port scans, exposed admin pages, VPN
-  portals and remote access, TLS certificates.
+- **External exposure:** forgotten hostnames (DNS, certificate logs), gentle port scans, more than 30 firewall, VPN,
+  hypervisor, NAS, backup and remote-access products recognized with their versions, TLS certificates.
 - **Website and email:** HTTPS and security headers, cookies, exposed `.git`/`.env`/backups, CMS versions, SPF, DMARC
   and DKIM, DNS zone transfers and subdomain takeover.
 - **Vulnerabilities:** matched with NVD, CISA's known-exploited list (KEV) and EPSS; "confirmed" and "possible" kept
@@ -38,6 +38,10 @@ check proves them. Its companion product, **MSP Align**, plans, reports and prov
   and Active Directory weaknesses; NinjaOne adds installed software, updates, antivirus and encryption.
 - **Firewalls and switches:** read-only SNMP reads of Fortinet, SonicWall, UniFi and Cisco/Meraki devices: model,
   firmware, uptime, firmware vulnerabilities and end-of-life.
+- **Linux servers:** the agent signs in read-only over SSH (its own key, pinned host keys) and Sentinel lists missing
+  security updates from Debian, Ubuntu, Alpine, Red Hat, AlmaLinux and Rocky Linux data; package lists stay local.
+- **Windows servers:** the agent signs in read-only over WinRM (HTTPS, pinned certificates, no admin rights) and
+  Sentinel lists missing Windows updates from Microsoft's security data, plus vulnerable installed programs.
 - **Windows, Mac and Linux:** computers the RMM doesn't manage are flagged, with Macs and Linux desktops recognized
   from the network (only when two signs agree).
 - **Change tracking:** new Domain Admins, newly exposed ports and changed email records, with before and after.
@@ -135,31 +139,47 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
-### 1.76.0 (2026-12-04): Check templates for pen-test engagements
+### 1.79.1 (2026-12-05): Security review fixes
 
-- **Almost 4,000 more checks in pen-test engagements.** A new engagement test, **Check templates**, looks for known
-  vulnerabilities (CVEs), exposed files and admin panels (an open `.git/config` or `.env`, a server status page),
-  misconfigurations and products, on every web service and port the port scan found. It runs from Sentinel for
-  internet targets and through the site agent inside (agents need 1.76.0).
-- **Read-only, always.** Each check sends only GET or HEAD requests: no request body, no logins or session tokens, no
-  file reads or path traversal, no access-control bypasses, no exploits, no callbacks to other servers, at most 25
-  requests per check, and only to the host under test (a redirect to another host is not followed). Identical requests are sent once per host. Checks that would need more are left out of the
-  pack, and the rules are applied again every time the pack is loaded, on Sentinel and on the agent.
-- **A vetted pack ships with each release,** built from a public open-source template library (MIT license, included
-  in `src/Checks/pack/`). Sentinel takes the name, severity and fix from its own copy, so an agent can't change what a
-  finding says. Evidence keeps the matched words and version numbers only, never secrets read from an exposed file.
-- **Severity:** critical and high matches are Fails, medium Warnings, and low and informational matches are listed in
-  the evidence only. Fails and Warnings become Pen test findings like the other engagement tests, and appear in the
-  penetration test report.
+- **Sign-in limits can't be raced.** Each password or two-factor attempt is counted before it is checked, so many
+  attempts sent at once no longer slip past the limit. A correct attempt is not counted.
+- **Admins limited to some clients stay within them.** They no longer see or open users of other clients, can't change
+  a role held by someone who sees more clients, and can't link a client to a NinjaOne organization or an MSP Align
+  client (those lists span every client). Adding an address or domain that is already in another client's scope is
+  refused for them, without naming that client; admins who see every client still get the warning.
+- **Verify fix no longer runs outside the scan window by default.** An admin's recheck now waits for the window like
+  everyone's; tick **Now, even outside the scan window** to run it at once. Bulk rechecks always wait.
+- **Safer check templates.** Eight templates that could change something on the tested server (database resets,
+  plugin disconnects, installer steps) were removed from the pack (3,970 checks now), and templates that name such
+  actions in their title or query are refused when the pack loads.
+- **Smaller fixes.** Prospect scans stop while all scanning is paused; the worker cancels any job for a demo client;
+  breach results mask addresses with accents or apostrophes in full; agents refuse an internal authorization larger
+  than the agent allows; an agent can't flood the audit log with reports, and an address it reports is kept only when
+  it is a plain web address; the agent installer copies its settings file without following links; the API no longer
+  runs a query for a page past the end.
+- No migrations. Agents don't need updating for the server-side fixes; the authorization size check and the installer
+  fix come with agent 1.79.1.
 
-### 1.75.1 (2026-12-04): Vulnerability feeds on MariaDB 11; automated tests
+### 1.79.0 (2026-12-05): Signed-in Windows servers over WinRM
 
-- **Fixed: vulnerability feeds on MariaDB 11.** Clearing NVD's "wait until" deadline failed on MariaDB 11 in strict
-  mode (the version Debian 13 ships). Found by the new automated test run on every pull request.
-- **Automated tests on every pull request.** The full test suite now runs on GitHub for every pull request and push
-  (PHP 8.4, MariaDB 11). Maintainers have a release checklist in [docs/releasing.md](docs/releasing.md).
-
-Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).
+- **Missing Windows updates on servers that aren't in the RMM.** The site agent signs in to the Windows servers an admin
+  lists and reads the Windows build and update revision, the installed updates and the installed programs. Sentinel
+  compares the build with Microsoft's own security update data (the public MSRC feed, the last 12 monthly releases)
+  and lists every fix the server is missing, with its KB number, CVE, severity and the build that fixes it.
+- **One finding per server:** "Windows updates missing", graded by the worst missing fix. A CVE Microsoft marks as
+  exploited, one on CISA's known-exploited list, a critical rating, or two or more monthly updates missing is a Fail;
+  an important rating is a Warning. Moderate and low ones are listed with it. Installed programs are matched against
+  the vulnerability feeds like NinjaOne software.
+- **Read-only, with a dedicated account.** HTTPS (port 5986) and NTLM only. The account is a member of Remote
+  Management Users and needs no admin rights; the agent runs one fixed PowerShell script that only reads the registry
+  and two WMI classes, and changes nothing. The password is sealed in your browser for the site's agent, like the
+  Active Directory password.
+- **Only listed addresses, and pinned certificates.** Admins list each server's private address per site (inside the
+  site's internal authorization; at most 64 per site). The listener certificate's public key is pinned at first
+  contact; if it changes, the agent stops signing in before sending any credentials, admins are alerted, and sign-in
+  resumes only after an admin accepts the new certificate.
+- **Server data never leaves Sentinel.** Microsoft's update data is downloaded once a day with the other feeds (only
+  once a Windows server has been read) and matched locally. Agents need 1.79.0.
 
 ## Contributing
 

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<cvrf:cvrfdoc xmlns:vuln="http://www.icasi.org/CVRF/schema/vuln/1.1" xmlns:prod="http://www.icasi.org/CVRF/schema/prod/1.1" xmlns:cvrf="http://www.icasi.org/CVRF/schema/cvrf/1.1">
+  <cvrf:DocumentTitle>February 2026 Security Updates</cvrf:DocumentTitle>
+  <prod:ProductTree>
+    <prod:Branch Type="Vendor" Name="Microsoft">
+      <prod:FullProductName
+        ProductID="11923">Windows Server 2022</prod:FullProductName>
+      <prod:FullProductName ProductID="11924">Windows Server 2022 (Server Core installation)</prod:FullProductName>
+      <prod:FullProductName ProductID="12390">Windows 11 Version 24H2 for x64-based Systems</prod:FullProductName>
+      <prod:FullProductName ProductID="11655">Microsoft Office 2019 for 64-bit editions</prod:FullProductName>
+    </prod:Branch>
+  </prod:ProductTree>
+  <vuln:Vulnerability Ordinal="1">
+    <vuln:Title>Example Win32k Elevation of Privilege Vulnerability</vuln:Title>
+    <vuln:Notes><vuln:Note Title="Description" Type="Description">Made-up test entry.</vuln:Note></vuln:Notes>
+    <vuln:CVE>CVE-2099-21003</vuln:CVE>
+    <vuln:Threats><vuln:Threat Type="Severity"><vuln:Description>Important</vuln:Description><vuln:ProductID>11923</vuln:ProductID></vuln:Threat><vuln:Threat Type="Severity"><vuln:Description>Important</vuln:Description><vuln:ProductID>11924</vuln:ProductID></vuln:Threat><vuln:Threat Type="Severity"><vuln:Description>Important</vuln:Description><vuln:ProductID>12390</vuln:ProductID></vuln:Threat><vuln:Threat Type="Exploit Status"><vuln:Description>Publicly Disclosed:No;Exploited:Yes;Latest Software Release:Exploitation Detected</vuln:Description></vuln:Threat></vuln:Threats>
+    <vuln:CVSSScoreSets><vuln:ScoreSet><vuln:BaseScore>7.8</vuln:BaseScore><vuln:TemporalScore>6.8</vuln:TemporalScore><vuln:Vector>CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H</vuln:Vector><vuln:ProductID>11923</vuln:ProductID></vuln:ScoreSet><vuln:ScoreSet><vuln:BaseScore>7.8</vuln:BaseScore><vuln:TemporalScore>6.8</vuln:TemporalScore><vuln:Vector>CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H</vuln:Vector><vuln:ProductID>11924</vuln:ProductID></vuln:ScoreSet><vuln:ScoreSet><vuln:BaseScore>7.8</vuln:BaseScore><vuln:TemporalScore>6.8</vuln:TemporalScore><vuln:Vector>CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H</vuln:Vector><vuln:ProductID>12390</vuln:ProductID></vuln:ScoreSet></vuln:CVSSScoreSets>
+    <vuln:Remediations><vuln:Remediation Type="Vendor Fix"><vuln:Description>5099021</vuln:Description><vuln:URL>https://catalog.update.example/5099021</vuln:URL><vuln:ProductID>11923</vuln:ProductID><vuln:ProductID>11924</vuln:ProductID><vuln:SubType>Security Update</vuln:SubType><vuln:FixedBuild>10.0.20348.2900</vuln:FixedBuild></vuln:Remediation><vuln:Remediation Type="Vendor Fix"><vuln:Description>5099022</vuln:Description><vuln:URL>https://catalog.update.example/5099022</vuln:URL><vuln:ProductID>11923</vuln:ProductID><vuln:ProductID>11924</vuln:ProductID><vuln:SubType>Security Hotpatch Update</vuln:SubType><vuln:FixedBuild>10.0.20348.2901</vuln:FixedBuild></vuln:Remediation><vuln:Remediation Type="Vendor Fix"><vuln:Description>5099031</vuln:Description><vuln:URL>https://catalog.update.example/5099031</vuln:URL><vuln:ProductID>12390</vuln:ProductID><vuln:SubType>Security Update</vuln:SubType><vuln:FixedBuild>10.0.26100.5000</vuln:FixedBuild></vuln:Remediation></vuln:Remediations>
+  </vuln:Vulnerability>
+  <vuln:Vulnerability Ordinal="1">
+    <vuln:Title>Example Print Spooler Information Disclosure Vulnerability</vuln:Title>
+    <vuln:Notes><vuln:Note Title="Description" Type="Description">Made-up test entry.</vuln:Note></vuln:Notes>
+    <vuln:CVE>CVE-2099-21004</vuln:CVE>
+    <vuln:Threats><vuln:Threat Type="Severity"><vuln:Description>Moderate</vuln:Description><vuln:ProductID>11923</vuln:ProductID></vuln:Threat><vuln:Threat Type="Severity"><vuln:Description>Moderate</vuln:Description><vuln:ProductID>11924</vuln:ProductID></vuln:Threat><vuln:Threat Type="Exploit Status"><vuln:Description>Publicly Disclosed:No;Exploited:No;Latest Software Release:Exploitation Detected</vuln:Description></vuln:Threat></vuln:Threats>
+    <vuln:CVSSScoreSets><vuln:ScoreSet><vuln:BaseScore>5.5</vuln:BaseScore><vuln:TemporalScore>6.8</vuln:TemporalScore><vuln:Vector>CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H</vuln:Vector><vuln:ProductID>11923</vuln:ProductID></vuln:ScoreSet><vuln:ScoreSet><vuln:BaseScore>5.5</vuln:BaseScore><vuln:TemporalScore>6.8</vuln:TemporalScore><vuln:Vector>CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H</vuln:Vector><vuln:ProductID>11924</vuln:ProductID></vuln:ScoreSet></vuln:CVSSScoreSets>
+    <vuln:Remediations><vuln:Remediation Type="Vendor Fix"><vuln:Description>5099021</vuln:Description><vuln:URL>https://catalog.update.example/5099021</vuln:URL><vuln:ProductID>11923</vuln:ProductID><vuln:ProductID>11924</vuln:ProductID><vuln:SubType>Security Update</vuln:SubType><vuln:FixedBuild>10.0.20348.2900</vuln:FixedBuild></vuln:Remediation></vuln:Remediations>
+  </vuln:Vulnerability>
+</cvrf:cvrfdoc>

@@ -38,13 +38,18 @@ final class Engine
     private int $answered = 0;
     private bool $halted = false;
     private float $started;
+    /** @var array<string,Response|null> base URL => its answer to a random path (when $baseline is on) */
+    private array $baselines = [];
 
     /**
      * @param list<array<string,mixed>> $templates compiled (TemplatePack)
      * @param \Closure(string, string, array<string,string>, int): ?Response $http method, URL, headers, max redirects
      * @param \Closure(string, int, list<string>, int): ?string $tcp host, port, inputs (raw bytes), read size → answer
+     * @param bool $baseline 1.77: first ask each web service for a random path; a match whose request would also match
+     *        that answer is dropped (a site answering every address with the same page proves nothing)
      */
-    public function __construct(private readonly array $templates, private readonly \Closure $http, private readonly \Closure $tcp, private readonly string $pace = 'gentle')
+    public function __construct(private readonly array $templates, private readonly \Closure $http, private readonly \Closure $tcp, private readonly string $pace = 'gentle',
+        private readonly bool $baseline = false)
     {
         $this->started = microtime(true);
     }
@@ -54,7 +59,7 @@ final class Engine
      *
      * @param list<array{port:int, service?:string, tunnel?:string}> $openPorts what nmap found open
      * @param callable(): bool $stop true when the run must stop now
-     * @return array{matches:list<array<string,mixed>>, requests:int, stopped:bool, complete:bool, web:list<string>}
+     * @return array{matches:list<array<string,mixed>>, requests:int, answered:int, stopped:bool, complete:bool, web:list<string>}
      *         complete: ran to the end (not stopped) and either some service answered or there was nothing to test, so
      *         a match that is missing now really is gone (a host that didn't answer at all proves nothing)
      */
@@ -65,6 +70,16 @@ final class Engine
         $bases = self::webBases($host, $openPorts);
         $open = array_map(static fn (array $p): int => (int) $p['port'], $openPorts);
         $tcpTargets = false;
+        if ($this->baseline) {
+            foreach ($bases as $base) {
+                if ($stop() || $this->overBudget()) {
+                    $stopped = true;
+                    break;
+                }
+                // Not a guessable name (a site can't special-case it), and not something any check asks for.
+                $this->baselines[$base] = $this->fetch('GET', $base . '/sentinel-' . bin2hex(random_bytes(6)), [], 0);
+            }
+        }
         foreach ($this->templates as $t) {
             if ($stopped = $stopped || $this->halted || $this->overBudget() || $stop()) {
                 break;
@@ -95,7 +110,7 @@ final class Engine
         // A stop or the budget can also end the run inside the last template.
         $stopped = $stopped || $this->halted;
         $complete = !$stopped && ($this->answered > 0 || ($bases === [] && !$tcpTargets));
-        return ['matches' => $matches, 'requests' => $this->sent, 'stopped' => $stopped, 'complete' => $complete, 'web' => $bases];
+        return ['matches' => $matches, 'requests' => $this->sent, 'answered' => $this->answered, 'stopped' => $stopped, 'complete' => $complete, 'web' => $bases];
     }
 
     /**
@@ -111,6 +126,10 @@ final class Engine
         foreach ($ports as $p) {
             $port = (int) ($p['port'] ?? 0);
             $svc = strtolower((string) ($p['service'] ?? ''));
+            if (in_array($p['scheme'] ?? null, ['http', 'https'], true)) { // known for sure (the daily scan's own fetch)
+                $out[] = $p['scheme'] . '://' . $h . (($p['scheme'] === 'https' && $port === 443) || ($p['scheme'] === 'http' && $port === 80) ? '' : ':' . $port);
+                continue;
+            }
             $tls = str_contains($svc, 'https') || str_contains($svc, 'ssl') || strtolower((string) ($p['tunnel'] ?? '')) === 'ssl' || in_array($port, [443, 8443, 9443, 4443, 10443], true);
             if (str_contains($svc, 'http') || in_array($port, [80, 443, 8080, 8443, 8000, 8888, 9443, 10443], true)) {
                 $out[] = ($tls ? 'https' : 'http') . '://' . $h . (($tls && $port === 443) || (!$tls && $port === 80) ? '' : ':' . $port);
@@ -155,8 +174,14 @@ final class Engine
                     continue;
                 }
                 $evidence = self::evaluateRequest($req, $res->vars() + $vars + $fill, $vars);
+                if ($evidence !== null && ($this->baselines[$base] ?? null) !== null) {
+                    $ignored = [];
+                    if (self::evaluateRequest($req, $this->baselines[$base]->vars() + $fill, $ignored) !== null) {
+                        $evidence = null; // the same proof on a random path: the site answers everything alike
+                    }
+                }
                 if ($evidence !== null) {
-                    return self::result($t, $url, $evidence);
+                    return self::result($t, $url, $evidence, self::versionOf($vars['version'] ?? null));
                 }
             }
         }
@@ -345,10 +370,22 @@ final class Engine
      * @param array<string,mixed> $t
      * @return array<string,mixed>
      */
-    private static function result(array $t, string $target, string $evidence): array
+    private static function result(array $t, string $target, string $evidence, string $version = ''): array
     {
         return ['id' => $t['id'], 'name' => $t['name'], 'severity' => $t['severity'], 'cve' => $t['cve'], 'target' => mb_substr($target, 0, 300),
-            'evidence' => $evidence, 'tags' => array_slice($t['tags'], 0, 8), 'remediation' => $t['remediation'], 'references' => $t['references']];
+            'evidence' => $evidence, 'tags' => array_slice($t['tags'], 0, 8), 'remediation' => $t['remediation'], 'references' => $t['references'],
+            'version' => $version, 'sentinel' => $t['sentinel'] ?? null];
+    }
+
+    /**
+     * A product version read by a check's extractor named "version" (1.77), when it looks like one ("9.1.18.2", "7.2.4",
+     * "15.2.1544.4"); otherwise ''. It is matched against vulnerability data, so nothing else may pass.
+     */
+    public static function versionOf(mixed $v): string
+    {
+        // Anything after the numbers ("9.1R18", "7.0-build123") is left out entirely rather than cut off: "9.1" alone
+        // would look precise and confirm every 9.1 vulnerability on a device that has the fixes.
+        return is_string($v) && preg_match('/^v?(\d{1,6}(?:\.\d{1,6}){1,4})$/i', trim($v), $m) === 1 ? $m[1] : '';
     }
 
     /**
@@ -374,7 +411,7 @@ final class Engine
                 continue;
             }
             $target = self::targetOn($clean($r['target'] ?? '', 300), $ip);
-            $out[$id . '|' . $target] = self::result($byId[$id], $target, $clean($r['evidence'] ?? '', 300));
+            $out[$id . '|' . $target] = self::result($byId[$id], $target, $clean($r['evidence'] ?? '', 300), self::versionOf($r['version'] ?? null));
         }
         return array_values($out);
     }

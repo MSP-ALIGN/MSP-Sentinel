@@ -134,7 +134,8 @@ final class RoleController extends Controller
 
     /**
      * Why the signed-in user can't change or delete this role, or null when they can: built-in roles never change,
-     * your own role is off limits, and so is a role with permissions you don't hold.
+     * your own role is off limits, and so is a role with permissions you don't hold or held by a user who sees clients
+     * you don't.
      *
      * @param array<string,mixed> $role
      */
@@ -148,6 +149,19 @@ final class RoleController extends Controller
         }
         if (array_diff($role['permissions'], $this->held()) !== []) {
             return __('This role has permissions you don\'t hold, so you can\'t change it.');
+        }
+        // A role changes what every user holding it can do, so it is yours to change only when you could manage each of
+        // them (1.79.1, the 1.41 rule): someone limited to some clients can't widen or narrow the role of a user who
+        // sees clients they don't.
+        $mine = $this->user()['client_ids'] ?? null;
+        if ($mine !== null) {
+            $holders = App::db()->prepare('SELECT id, all_clients FROM users WHERE role_id = :r');
+            $holders->execute(['r' => (int) $role['id']]);
+            foreach ($holders->fetchAll() as $h) {
+                if (!\Sentinel\Auth\ClientAccess::within(App::users()->clientIds($h), $mine)) {
+                    return __('Users with this role see clients you don\'t, so you can\'t change it.');
+                }
+            }
         }
         return null;
     }

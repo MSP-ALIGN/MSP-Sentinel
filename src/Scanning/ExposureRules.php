@@ -110,6 +110,26 @@ final class ExposureRules
     }
 
     /**
+     * Grade and wording for an edge device or admin page the daily scan recognized (1.77), by the kind its curated
+     * check declares: infrastructure management pages (firewalls, hypervisors, NAS, backup consoles, remote-access
+     * tools) and end-of-life products fail; VPN and file-transfer portals and application admin pages are warnings.
+     * $product comes from Sentinel's own template (never from the scanned host); $version is version-shaped only.
+     *
+     * @return array{severity:string, text:string}|null null for an unknown kind
+     */
+    public static function edgeIssue(string $kind, string $product, string $version = ''): ?array
+    {
+        $name = trim($product . ' ' . $version);
+        return match ($kind) {
+            'admin' => ['severity' => 'fail', 'text' => __('{product} management page reachable from the internet', ['product' => $name])],
+            'portal' => ['severity' => 'warn', 'text' => __('{product} login portal exposed: keep it patched and require two-factor authentication', ['product' => $name])],
+            'app' => ['severity' => 'warn', 'text' => __('{product} admin page reachable from the internet', ['product' => $name])],
+            'eol' => ['severity' => 'fail', 'text' => __('{product} is past end of support: it no longer gets security fixes', ['product' => $name])],
+            default => null,
+        };
+    }
+
+    /**
      * Grade and wording of a website check code (balanced defaults). Info-only
      * codes (advice such as missing Referrer-Policy) return severity 'info'.
      *
@@ -125,6 +145,10 @@ final class ExposureRules
             'exposed_phpinfo' => ['severity' => 'fail', 'text' => __('PHP configuration page exposed (phpinfo)')],
             'exposed_status' => ['severity' => 'warn', 'text' => __('Web server status page exposed')],
             'exposed_dsstore' => ['severity' => 'warn', 'text' => __('Folder listing file exposed (.DS_Store)')],
+            'exposed_svn' => ['severity' => 'fail', 'text' => __('Website source code exposed (.svn folder)')],
+            'exposed_config' => ['severity' => 'fail', 'text' => __('Backup copy of a configuration file with passwords downloadable')],
+            'exposed_htpasswd' => ['severity' => 'fail', 'text' => __('Password file exposed (.htpasswd)')],
+            'exposed_actuator' => ['severity' => 'fail', 'text' => __('Application settings exposed (Spring Boot actuator)')],
             'directory_listing' => ['severity' => 'warn', 'text' => __('Directory listing turned on')],
             'no_https_redirect' => ['severity' => 'warn', 'text' => __('Website served without HTTPS (no redirect to HTTPS)')],
             'missing_hsts' => ['severity' => 'warn', 'text' => __('HTTPS site without HSTS')],

@@ -1,0 +1,32 @@
+{
+ "schema_version": "1.6.0",
+ "id": "RLSA-2099:1102",
+ "published": "2099-01-01T00:00:00Z",
+ "modified": "2099-01-02T00:00:00Z",
+ "upstream": [
+  "CVE-2099-1102"
+ ],
+ "summary": "Moderate: openssh security update",
+ "details": "Made-up test advisory. Not a real vulnerability.",
+ "affected": [
+  {
+   "package": {
+    "name": "openssh-server",
+    "ecosystem": "Rocky Linux:9"
+   },
+   "ranges": [
+    {
+     "type": "ECOSYSTEM",
+     "events": [
+      {
+       "introduced": "0"
+      },
+      {
+       "fixed": "8.7p1-34.el9"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -33,6 +33,16 @@
    "knownRansomwareCampaignUse": "Unknown"
   },
   {
+   "cveID": "CVE-2099-1008",
+   "vendorProject": "Example",
+   "product": "Test shell",
+   "vulnerabilityName": "Made-up shell flaw",
+   "dateAdded": "2099-04-01",
+   "requiredAction": "Apply updates.",
+   "dueDate": "2099-04-22",
+   "knownRansomwareCampaignUse": "Unknown"
+  },
+  {
    "cveID": "bogus"
   }
  ]

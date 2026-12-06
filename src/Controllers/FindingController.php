@@ -276,8 +276,9 @@ final class FindingController extends Controller
             $names = array_values(array_filter(explode(',', (string) $stmt->fetchColumn())));
             $payload = ['finding_id' => $id, 'ips' => [$target['ip']], 'hostnames' => [], 'ports' => [$target['port']], 'names' => [$target['ip'] => array_slice($names, 0, 20)]];
         }
-        // Outside the client's scan window only with that permission (as for manual scans); otherwise it waits for the window.
-        $outside = App::auth()->can('scans.outside_window');
+        // Outside the client's scan window only when asked for, with that permission (as for manual scans; 1.79.1: no
+        // longer by default); otherwise it waits for the window. Bulk rechecks always wait.
+        $outside = App::auth()->can('scans.outside_window') && $request->input('outside_window') === '1';
         $jobId = App::scans()->queue($clientId, 'manual', (int) $this->user()['id'], $outside, __('Verify fix for finding #{id}', ['id' => $id]), $payload, 'verify');
         $db->prepare('UPDATE findings SET verify_requested_at = UTC_TIMESTAMP(), verify_job_id = :j WHERE id = :id')->execute(['j' => $jobId, 'id' => $id]);
         $db->prepare("INSERT INTO finding_events (finding_id, event, user_id, note, created_at) VALUES (:f, 'verify_requested', :u, :n, UTC_TIMESTAMP())")

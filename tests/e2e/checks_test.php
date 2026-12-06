@@ -225,6 +225,8 @@ return [
         foreach (['laravel-env', 'git-config', 'apache-server-status'] as $want) {
             Assert::true(in_array($want, $ids, true), $want . ' found: ' . implode(', ', $ids));
         }
+        // 1.77: Sentinel's own curated exposure checks run in engagements too (the .git folder, proven by content).
+        Assert::true(in_array('sentinel-vcs-folder', $ids, true), 'curated check found: ' . implode(', ', $ids));
         $f = $findings($id);
         Assert::same('fail', $f['tpl:laravel-env']['severity'] ?? null, 'high is Fail');
         Assert::same('templates', $f['tpl:laravel-env']['test']);

@@ -147,14 +147,27 @@ $router->add('POST', '/clients/{id}/sites/{site}/directory/remove', [\Sentinel\C
 // SNMP reads of network devices (1.71): settings and sealed credentials per site, like the directory password.
 $router->add('POST', '/clients/{id}/sites/{site}/snmp', [\Sentinel\Controllers\DirectoryController::class, 'saveSnmp'], ['perm' => 'directory.manage']);
 $router->add('POST', '/clients/{id}/sites/{site}/snmp/remove', [\Sentinel\Controllers\DirectoryController::class, 'removeSnmp'], ['perm' => 'directory.manage']);
+// Signed-in Linux inventory over SSH (1.78): the servers listed per site, their host keys, and the optional sealed password.
+$router->add('POST', '/clients/{id}/sites/{site}/ssh/targets', [\Sentinel\Controllers\DirectoryController::class, 'addSshTarget'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/ssh/targets/{target}/remove', [\Sentinel\Controllers\DirectoryController::class, 'removeSshTarget'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/ssh/targets/{target}/accept-key', [\Sentinel\Controllers\DirectoryController::class, 'acceptSshKey'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/ssh/targets/{target}/reset-key', [\Sentinel\Controllers\DirectoryController::class, 'resetSshKey'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/ssh/password', [\Sentinel\Controllers\DirectoryController::class, 'saveSshPassword'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/ssh/password/remove', [\Sentinel\Controllers\DirectoryController::class, 'removeSshPassword'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/winrm/targets', [\Sentinel\Controllers\DirectoryController::class, 'addWinRmTarget'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/winrm/targets/{target}/remove', [\Sentinel\Controllers\DirectoryController::class, 'removeWinRmTarget'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/winrm/targets/{target}/accept-pin', [\Sentinel\Controllers\DirectoryController::class, 'acceptWinRmPin'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/winrm/targets/{target}/reset-pin', [\Sentinel\Controllers\DirectoryController::class, 'resetWinRmPin'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/winrm/account', [\Sentinel\Controllers\DirectoryController::class, 'saveWinRmAccount'], ['perm' => 'directory.manage']);
+$router->add('POST', '/clients/{id}/sites/{site}/winrm/account/remove', [\Sentinel\Controllers\DirectoryController::class, 'removeWinRmAccount'], ['perm' => 'directory.manage']);
 // Internal devices (inventory sources): everyone views; technicians ask for a sync; admins link and unlink.
 $router->add('GET', '/clients/{id}/devices/{device}', [InventoryController::class, 'device']);
 $router->add('POST', '/clients/{id}/devices/{device}/merge', [InventoryController::class, 'merge'], ['perm' => 'devices.merge']);
 // 1.66: computers not in the RMM by design (one from its page, several from the Devices page), and undoing it.
 $router->add('POST', '/clients/{id}/devices/rmm-exempt', [InventoryController::class, 'rmmExempt'], ['perm' => 'findings.triage']);
 $router->add('POST', '/clients/{id}/devices/rmm-exempt/undo', [InventoryController::class, 'rmmExemptUndo'], ['perm' => 'findings.triage']);
-$router->add('GET', '/clients/{id}/inventory/link', [InventoryController::class, 'linkForm'], ['perm' => 'integrations.link']);
-$router->add('POST', '/clients/{id}/inventory/link', [InventoryController::class, 'link'], ['perm' => 'integrations.link']);
+$router->add('GET', '/clients/{id}/inventory/link', [InventoryController::class, 'linkForm'], ['perm' => 'integrations.link', 'all_clients' => true]);
+$router->add('POST', '/clients/{id}/inventory/link', [InventoryController::class, 'link'], ['perm' => 'integrations.link', 'all_clients' => true]);
 $router->add('POST', '/clients/{id}/inventory/unlink', [InventoryController::class, 'unlink'], ['perm' => 'integrations.link']);
 $router->add('POST', '/clients/{id}/inventory/sync', [InventoryController::class, 'sync'], ['perm' => 'scans.run']);
 $router->add('POST', '/scans/{id}/cancel', [ScanController::class, 'cancel'], ['perm' => 'scans.run', 'client' => 'scan']);
@@ -228,7 +241,7 @@ $router->add('POST', '/admin/integrations/sso/connect/check', [IntegrationsContr
 $router->add('POST', '/admin/integrations/sso/connect/cancel', [IntegrationsController::class, 'ssoConnectCancel'], ['perm' => 'integrations.manage', 'all_clients' => true]);
 $router->add('POST', '/admin/integrations/breach', [IntegrationsController::class, 'saveBreach'], ['perm' => 'integrations.manage', 'all_clients' => true]);
 $router->add('POST', '/admin/integrations/breach/check', [IntegrationsController::class, 'checkBreach'], ['perm' => 'integrations.manage', 'all_clients' => true]);
-$router->add('POST', '/clients/{id}/compliance/link', [ComplianceController::class, 'link'], ['perm' => 'integrations.link']);
+$router->add('POST', '/clients/{id}/compliance/link', [ComplianceController::class, 'link'], ['perm' => 'integrations.link', 'all_clients' => true]);
 $router->add('POST', '/clients/{id}/compliance/unlink', [ComplianceController::class, 'unlink'], ['perm' => 'integrations.link']);
 $router->add('POST', '/clients/{id}/compliance/refresh', [ComplianceController::class, 'refresh'], ['perm' => 'scans.run']);
 $router->add('GET', '/admin/settings', [AdminController::class, 'settings'], ['perm' => 'settings.manage', 'all_clients' => true]);

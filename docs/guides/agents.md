@@ -98,6 +98,103 @@ and the device page shows **Vendor support**. For other firmware the support sta
 versions are matched: UniFi, classic Cisco IOS, Cisco ASA and NX-OS firmware, or a version that couldn't be read in
 full, is shown but not matched against vulnerabilities, and the device page says so.
 
+## Read Linux servers over SSH
+
+Since 1.78 the agent can sign in to your Linux servers during full scans and list their installed packages, so
+Sentinel can tell which security updates are missing. Supported: Debian, Ubuntu, Alpine, Red Hat Enterprise Linux,
+AlmaLinux and Rocky Linux. Other distributions are read and shown, but not matched. The agent needs version 1.78 or
+newer, with the OpenSSH client: the installer and the Docker image include it from 1.78; on a Linux agent installed
+earlier, run `sudo apt install openssh-client` if `ssh -V` isn't found; on Windows, the built-in **OpenSSH Client**
+feature (Settings → Optional features). Without it, the Agents page says the agent hasn't sent its SSH key yet.
+
+1. On each server, create a dedicated, unprivileged account (for example `sentinel`). It needs no sudo and no group
+   memberships: reading the package list works for any user.
+2. On the client's **Agents** page, open **Linux servers (signed in over SSH)** for the site and copy the
+   `authorized_keys` line into that account's `~/.ssh/authorized_keys`. It holds the agent's own public key with
+   `restrict,command="..."`, so the key can run only the one read-only command (the OS release, the running kernel
+   and the package list) with no terminal, forwarding or other commands. The private key never leaves the agent.
+3. Add the server: its private address (inside the site's internal authorization), the SSH port and the user name.
+   Up to 64 servers per site. Sign-in uses the agent's key; a password is possible on Linux agents (your browser seals
+   it for the site's agent, like the Active Directory password), but the key is safer.
+
+**Host keys are pinned.** At the first full scan the agent reads the server's strongest host key (ed25519, then
+ECDSA, then RSA) without signing in, signs in allowing only that key type, and Sentinel pins it. If the key ever changes, the agent stops signing in to that server, admins with the Manage
+directory checks permission are alerted, and a **SSH host key changed** Warning opens. Compare the new fingerprint
+with the server (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) before you click **Accept new key**. A key
+nobody expected can mean something is intercepting the connection. **Forget pinned key** (for a server you rebuilt) makes the agent
+pin whatever key the server presents next.
+
+**How matching works.** The package lists stay in Sentinel. Once a day, with the other feeds, Sentinel downloads the
+distribution security data from OSV.dev (public bulk files; nothing about your clients is sent), only for the
+releases your servers run, and compares each installed version with the fixed one the way the package manager does
+(dpkg, rpm or apk), so a distribution's own patched build is not mistaken for a vulnerable one. Debian, Ubuntu and
+Alpine are matched by source package, Red Hat, AlmaLinux and Rocky Linux by package name.
+
+Each server gets one **Security updates missing** finding, graded by the worst missing fix: a CVE on CISA's
+known-exploited list or a critical rating is a Fail, a high rating a Warning. Medium, low and unrated fixes are
+listed with it but never open a finding alone. The device page shows a **Linux server** card with each package's
+installed and fixed version and the CVEs. Vulnerabilities without a published fix are not reported. Kernels are
+installed side by side, so only the newest installed kernel is compared (restart the server to run it). A read that
+was cut short (a timeout, a stopped scan, a dropped connection) keeps the previous package list.
+
+**Download size.** Ubuntu's data is about 150 MB per release, Debian's and Red Hat's a few tens of MB, the others
+less. Each file is downloaded again only when it changed (most days it hasn't), and at most 400 MB per file.
+
+**Remove** stops signing in to a server and deletes its package list and findings. Removing the password tells the
+agent to delete it.
+
+## Read Windows servers over WinRM
+
+Since 1.79 the agent can sign in to your Windows servers during full scans, for servers that NinjaOne doesn't manage.
+It reads the Windows build and update revision, the installed updates and the installed programs, so Sentinel can tell
+which Microsoft security updates are missing and which programs have known vulnerabilities. Covered: Windows Server
+2012 to 2025 (also Server Core) and supported Windows 10 and 11 releases. The agent needs version 1.79 or newer.
+
+1. On each server, turn on the WinRM HTTPS listener (port 5986) and add a dedicated account to the local **Remote
+   Management Users** group. It needs no admin rights. The Agents page shows the PowerShell to run in an elevated
+   window on the server (a self-signed certificate is fine: the agent pins it rather than trusting a CA). Use a
+   domain account or a local one; never a domain admin.
+2. On the client's **Agents** page, open **Windows servers (signed in over WinRM)** for the site and add each server:
+   its private address (inside the site's internal authorization) and the HTTPS port. Up to 64 servers per site.
+3. Enter the account (`DOMAIN\user`, `user@domain` or a local name) and its password. Your browser seals the password
+   for the site's agent, like the Active Directory password: Sentinel never sees it in clear text.
+
+**Read-only.** Only HTTPS and NTLM are used, never plain HTTP, Basic or CredSSP, and the account's password is never
+delegated. The agent runs one fixed PowerShell script (the same every time; Sentinel can't send another) that reads
+the registry and two WMI classes. Nothing is installed or changed on the server.
+
+**Certificates are pinned.** At the first full scan the agent reads the listener's certificate without signing in,
+then signs in only to a server presenting that same public key, and Sentinel pins it. If the key ever changes, the
+agent stops before sending the password, admins with the Manage directory checks permission are alerted, and a
+**WinRM certificate changed** Warning opens. Compare the new thumbprint with the server (`Get-ChildItem
+WSMan:\localhost\Listener` and the certificate in `Cert:\LocalMachine\My`) before you click **Accept new
+certificate**. A certificate nobody replaced can mean something is intercepting the connection. **Forget pinned
+certificate** (for a server you rebuilt) makes the agent pin whatever certificate the server presents next.
+
+**The first contact is trusted as it comes.** NTLM has no channel binding here, so whoever answers at the first full
+scan gets the sign-in. Add servers while you trust the network path to them, and check that the thumbprint the Agents
+page shows matches the server (`Get-ChildItem WSMan:\localhost\Listener`) after the first scan. A thumbprint you
+don't recognize: remove the server, change the account's password and find out why.
+
+**How matching works.** Once a Windows server has been read, Sentinel downloads Microsoft's public security update
+data (the MSRC feed: the last 12 monthly releases, about 35 MB each, downloaded again only when Microsoft revises one;
+nothing about your clients is sent) with the other daily feeds. A fix is missing when it is for the same Windows
+product and build and brings a higher update revision than the server has. The device page shows a **Windows server**
+card with each missing fix (CVE, KB, severity, fixed build) and the installed programs, which are matched against the
+vulnerability feeds like NinjaOne software. Programs need the device the full scan found at that address.
+
+Each server gets one **Windows updates missing** finding, graded by the worst missing fix: a CVE Microsoft marks as
+exploited or one on CISA's known-exploited list, a critical rating, or two or more monthly updates missing is a Fail;
+an important rating is a Warning. Moderate and low fixes are listed with it but never open a finding alone. Install the
+latest cumulative update to clear it. A read that was cut short (a timeout, a stopped scan) keeps the previous data.
+When Microsoft's data can't be compared fully (a monthly document failed to download, no updates listed for the
+server's build, an update revision the server didn't report), the device page says so, and the fixes already known
+to be missing stay listed until the server's build has them: a download problem never makes a server look patched.
+A broken or partial document is refused, and the previous data kept.
+
+**Remove** stops signing in to a server and deletes its programs, updates and findings. Removing the account tells the
+agent to delete the password.
+
 ## Devices the agent finds
 
 Since 1.73 each device's page says how its operating system was worked out (for example "Apple network card and

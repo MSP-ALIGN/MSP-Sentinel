@@ -122,9 +122,10 @@ return [
         Assert::redirect('/users', $m->submit('/users/new', '/users', ['username' => 'visibleuser', 'clients[0]' => (string) $mine] + $form));
         $vu = (int) $ctx->db->query("SELECT id FROM users WHERE username = 'visibleuser'")->fetchColumn();
         Assert::same([$mine], App::users()->clientIds(App::users()->find($vu)));
-        // A viewer who sees every client is beyond them: read-only.
+        // A viewer who sees every client is beyond them: hidden (1.79.1: 404, not even read-only).
         $wide = $ctx->createUser('wideviewer', 'viewer', 'Wideviewer-Pass-0001!');
-        Assert::status(403, $m->post('/users/' . $wide, ['_csrf' => $m->get('/users')->csrf(), 'display_name' => 'Changed', 'email' => '', 'role_id' => $viewer, 'is_active' => '1']));
+        Assert::status(404, $m->get('/users/' . $wide), 'not shown');
+        Assert::status(404, $m->post('/users/' . $wide, ['_csrf' => $m->get('/users')->csrf(), 'display_name' => 'Changed', 'email' => '', 'role_id' => $viewer, 'is_active' => '1']));
         // A client they add becomes one of theirs.
         $m->submit('/clients/new', '/clients', ['name' => 'Added By Manager Example', 'itflow_client_id' => '', 'timezone' => 'UTC', 'scan_window_start' => '00:00',
             'scan_window_end' => '23:59', 'notes' => '', 'ports_extra' => '', 'ports_excluded' => '']);
