@@ -12,12 +12,34 @@ declare(strict_types=1);
  * reopened (400). Like ITFlow, create answers ticket_url as the guest link with a secret url_key (Sentinel must not
  * keep it). itflow-fail.json makes it misbehave on purpose: {"refuse_clients":[id]} answers 400 to creates for those
  * clients; {"create_502": true} saves the ticket but answers 502 (an unclear answer).
+ * ITFlow 26.12 refusals (1.79.2): {"boards_403": true} answers board calls as an endpoint missing from ITFlow's
+ * permission table; {"boards_role_403": true} refuses them for the role (an error, not "no boards");
+ * {"tickets_403": true} answers ticket reads as a role without Support; {"user_inactive": true}
+ * answers every call as a key whose user is archived (the messages are ITFlow's wording, enforce_api_rbac.php).
  */
 
 $sub = substr($path, strlen('/itflow'));
 if (($_SERVER['HTTP_X_API_KEY'] ?? '') !== 'itflow-test-key-0123456789abcdef') {
     http_response_code(401);
     exit;
+}
+$failEarly = json_decode((string) @file_get_contents(dirname((string) getenv('FEEDS_LOG')) . '/itflow-fail.json'), true) ?: [];
+$deny = static function (string $msg): never {
+    http_response_code(403);
+    echo json_encode(['success' => 'False', 'message' => $msg]);
+    exit;
+};
+if (($failEarly['user_inactive'] ?? false) === true) {
+    $deny('The user linked to this API key is inactive, archived, or invalid.');
+}
+if (($failEarly['boards_403'] ?? false) === true && str_starts_with($sub, '/api/v1/mit_boards/')) {
+    $deny('This API resource is not mapped to a permission module.');
+}
+if (($failEarly['boards_role_403'] ?? false) === true && str_starts_with($sub, '/api/v1/mit_boards/')) {
+    $deny('This needs Read on Support - the key\'s user has no access.');
+}
+if (($failEarly['tickets_403'] ?? false) === true && $sub === '/api/v1/tickets/read.php') {
+    $deny('This needs Read on Support - the key\'s user, Sam Example (Billing), has no access. An admin can change their role in Admin > Users > Roles.');
 }
 if ($sub === '/api/v1/clients/read.php') {
     $file = dirname((string) getenv('FEEDS_LOG')) . '/itflow-clients.json';

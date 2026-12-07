@@ -249,7 +249,7 @@ return [
             'title' => 'Integrations',
             'paragraphs' => [
                 'Connect other systems under Administration → Integrations. Sentinel only reads from them, except ITFlow tickets. Changing an integration\'s address clears its saved key: enter the key again for the new address.',
-                'ITFlow: every 15 minutes Sentinel adds new ITFlow clients, applies renames, and archives or restores clients archived or unarchived in ITFlow (a client you archived in Sentinel stays archived; changes show in the audit log as itflow-sync). With ticketing on, Sentinel opens, updates and closes ITFlow tickets for findings: see "ITFlow tickets in detail". On ITFlow builds with service boards, new tickets are moved to the board chosen under Integrations (by default the one named Alerts), unassigned so the board\'s own rules pick them up; on stock ITFlow they stay where ITFlow puts them.',
+                'ITFlow: every 15 minutes Sentinel adds new ITFlow clients, applies renames, and archives or restores clients archived or unarchived in ITFlow (a client you archived in Sentinel stays archived; changes show in the audit log as itflow-sync). With ticketing on, Sentinel opens, updates and closes ITFlow tickets for findings: see "ITFlow tickets in detail". On ITFlow builds with service boards, new tickets are moved to the board chosen under Integrations (by default the one named Alerts), unassigned so the board\'s own rules pick them up; on stock ITFlow, or when ITFlow refuses the board API, they stay where ITFlow puts them. The ITFlow API key\'s user needs Clients at Read and Support at Modify, with ticketing switched on; Test connection reads the clients and one ticket and shows ITFlow\'s reason when it refuses (1.79.2).',
                 'ITFlow ticket priority and category (1.56): under Integrations → ITFlow, choose one priority for every Sentinel ticket (or Automatic: High, Urgent when exploited, Medium weekly). ITFlow sets SLAs from the priority, so pick one without an SLA to keep SLAs off these tickets. For the category, enter the number of an ITFlow ticket template (Admin → Ticket Templates) that has it.',
                 'Decide findings from ITFlow (1.68): under Integrations → ITFlow, type the names of two of your own ITFlow statuses (Admin → Ticket Statuses), one for false positive and one for accept the risk. When a Sentinel ticket is moved to one, Sentinel marks every open finding on the ticket within a few minutes, adds a note and resolves the ticket. Optionally, tick the reply tags box: a ticket resolved with a reply starting "False positive:" or "Accept risk:" does the same, and the rest of the reply is the reason. Only the reply written when the ticket is resolved counts, by an ITFlow user, never a client\'s email. The history says which ticket decided it; reopen the finding in Sentinel to undo it.',
                 'Only some ITFlow clients: tick "Only sync ITFlow clients with this tag" under Integrations and tag those clients in ITFlow (default tag Sentinel, any case). Untagged clients are not added, and ones already here are archived (restored when the tag comes back). Tag the clients first: the first sync archives every linked client without the tag. If the tags can\'t be read, no client tag has that name, or no client has it, the sync stops and changes nothing; only client tags count. To leave one client out entirely, tick "Don\'t sync with ITFlow" on its Edit page: no renames, archives, restores, MSP Align linking by ITFlow ID or ITFlow tickets for it, and an ITFlow client of the same name is not added. Tickets already open in ITFlow are no longer followed; when the switch is turned off again, only findings from then on get tickets.',
@@ -434,6 +434,15 @@ return [
         ],
     ],
     'releases' => [
+        [
+            'version' => '1.79.2',
+            'date' => '2026-12-07',
+            'items' => [
+                'Works with ITFlow\'s latest API (26.12): when ITFlow refuses, Sentinel shows ITFlow\'s own reason (such as Support at Modify needed, or ticketing switched off).',
+                'Test connection also reads one ticket (nothing is written). The ITFlow key\'s user needs Clients at Read and Support at Modify.',
+                'A ticket already resolved or reopened in ITFlow by someone else no longer counts as a failure. A board API newer ITFlow refuses is treated as no boards: tickets stay on ITFlow\'s default board.',
+            ],
+        ],
         [
             'version' => '1.79.1',
             'date' => '2026-12-05',

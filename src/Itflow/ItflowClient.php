@@ -34,7 +34,13 @@ namespace Sentinel\Itflow;
  *   ticket_reply (HTML), ticket_reply_type (Internal, Public, or Client: from the client's email) and
  *   ticket_reply_created_at; "No resource" when there are none (1.68).
  * - POST /api/v1/tickets/resolve.php and reopen.php (client_id, ticket_id) -> {"success":"True","count":1}.
- *   A closed ticket can't be reopened ("start a new one instead").
+ *   A closed ticket can't be reopened ("start a new one instead"). Resolving a resolved ticket answers success False,
+ *   and (ITFlow 26.12) reopening an open one answers 400 "is open already": both are checked by reading the ticket back.
+ * - Permissions (ITFlow 26.12, api/v1/enforce_api_rbac.php): every call runs as the key's user, with that user's role
+ *   and client access. A refusal is HTTP 403 with a message saying what is missing ("This needs Modify on Support ...",
+ *   a switched-off module, or "This API resource is not mapped to a permission module." for an endpoint ITFlow doesn't
+ *   know, such as a custom one). Sentinel needs Clients at Read (client sync) and Support at Modify (tickets), with
+ *   ticketing switched on.
  *
  * Security assumptions:
  * - The address is ITFlow's, entered by an admin (it may be an internal host: both are self-hosted). Only https,
@@ -209,22 +215,31 @@ final class ItflowClient
 
     /**
      * The service boards of an ITFlow build with board support (1.44: the MountaineerIT build's
-     * GET /api/v1/mit_boards/read.php), or null when this ITFlow has none (stock ITFlow answers 404 there).
+     * GET /api/v1/mit_boards/read.php), or null when this ITFlow has none (stock ITFlow answers 404 there; ITFlow 26.12
+     * answers 403 "not mapped to a permission module" when the build doesn't map the board API).
      *
      * @return list<array{id:int, name:string, is_default:bool}>|null
      */
     public function boards(): ?array
     {
         [$status, $body] = $this->request('/api/v1/mit_boards/read.php', ['limit' => 1000], null);
+        // No board support here (stock ITFlow: 404), or switched off (503).
         if ($status === 404 || $status === 503) {
-            return null; // no board support here (stock ITFlow), or switched off
+            return null;
         }
         if ($status === 401) {
             throw new ItflowException('ITFlow refused the API key (wrong or expired).', ItflowException::KIND_AUTH);
         }
         $data = json_decode($body, true);
         if ($status === 403) {
-            throw self::denied(is_array($data) && is_string($data['message'] ?? null) ? mb_substr((string) preg_replace('/[^\P{C}]/u', '', $data['message']), 0, 200) : '');
+            $msg = is_array($data) && is_string($data['message'] ?? null) ? mb_substr((string) preg_replace('/[^\P{C}]/u', '', $data['message']), 0, 200) : '';
+            // ITFlow 26.12 refuses any endpoint missing from its permission table (1.79.2): a board build that doesn't map
+            // its board API is a build without boards. Any other 403 (a role without access, a proxy's page) is an error
+            // for this call only, so the last good board list is kept and the run says why.
+            if (str_starts_with($msg, 'This API resource is not mapped')) {
+                return null;
+            }
+            throw new ItflowException('ITFlow refused the board list' . ($msg !== '' ? ': ' . $msg : ' (HTTP 403).'), ItflowException::KIND_REFUSED);
         }
         if ($status !== 200 || !is_array($data) || ($data['success'] ?? '') !== 'True') {
             throw new ItflowException('ITFlow did not list its boards (HTTP ' . $status . ').', ItflowException::KIND_REFUSED);
@@ -446,29 +461,77 @@ final class ItflowClient
         return trim(mb_substr((string) preg_replace('/[^\P{C}\n]/u', '', $text), 0, 4000));
     }
 
-    /** Resolve a ticket. */
+    /** Resolve a ticket. Already resolved or closed (a technician got there first) counts as done (1.79.2). */
     public function resolveTicket(int $clientId, int $ticketId): void
     {
-        $this->post('/api/v1/tickets/resolve.php', ['client_id' => $clientId, 'ticket_id' => $ticketId]);
+        $this->changeTicket('/api/v1/tickets/resolve.php', $clientId, $ticketId, ['resolved', 'closed']);
     }
 
-    /** Reopen a resolved ticket (ITFlow refuses closed ones). */
+    /** Reopen a resolved ticket (ITFlow refuses closed ones). Already open counts as done (1.79.2). */
     public function reopenTicket(int $clientId, int $ticketId): void
     {
-        $this->post('/api/v1/tickets/reopen.php', ['client_id' => $clientId, 'ticket_id' => $ticketId]);
+        $this->changeTicket('/api/v1/tickets/reopen.php', $clientId, $ticketId, ['open']);
+    }
+
+    /**
+     * Resolve or reopen, and when ITFlow refuses, read the ticket back: if it is already in a state asked for, someone
+     * else did it and the change counts as done; otherwise the refusal stands.
+     *
+     * Untrusted: ITFlow's answers (the state is read with ticketStatus(), which casts every value). Security assumption:
+     * only a refusal (KIND_REFUSED: ITFlow answered and did nothing) is checked this way; a refused key, a timeout or an
+     * unclear answer is passed on as it was, so "unknown" is never turned into "done".
+     *
+     * @param list<string> $done the ticketStatus() values that mean the change is in place
+     */
+    private function changeTicket(string $path, int $clientId, int $ticketId, array $done): void
+    {
+        $this->lastTicket = null; // the cached row is about to be out of date
+        try {
+            $this->post($path, ['client_id' => $clientId, 'ticket_id' => $ticketId]);
+        } catch (ItflowException $ex) {
+            if ($ex->kind !== ItflowException::KIND_REFUSED) {
+                throw $ex;
+            }
+            try {
+                $now = $this->ticketStatus($ticketId);
+            } catch (ItflowException) {
+                throw $ex; // can't tell: ITFlow's refusal stands, with its own reason
+            }
+            if (!in_array($now, $done, true)) {
+                throw $ex;
+            }
+        } finally {
+            $this->lastTicket = null;
+        }
+    }
+
+    /**
+     * Whether the key may read tickets (1.79.2, for Test connection): one ticket is read, nothing is written. Returns
+     * normally when it may (with or without tickets to show); throws ITFlow's reason otherwise, such as ticketing
+     * switched off or a role without the Support module.
+     */
+    public function checkTickets(): void
+    {
+        $this->read('/api/v1/tickets/read.php', ['limit' => 1, 'offset' => 0]);
     }
 
     /**
      * ITFlow's 403 (apiDeny). Only "no access to the target client" is about one item; everything else (the key's user
-     * inactive or archived, a key without a user, a role without the Support module) is about the key, so every
-     * later call fails too and the run stops.
+     * inactive or archived, a key without a user, a role missing a module, ticketing switched off) is about the key, so
+     * every later call fails too and the run stops.
+     *
+     * Untrusted: $msg is ITFlow's text, already stripped of control characters and shortened by the caller. Since
+     * ITFlow 26.12 it names what is missing ("This needs Modify on Support ..."), so it is shown as it is; without one,
+     * Sentinel says what the key's user needs.
      */
     private static function denied(string $msg): ItflowException
     {
-        $perClient = str_contains($msg, 'does not have access to the target client');
-        return new ItflowException(($perClient ? 'The ITFlow API key\'s user has no access to this client: '
-            : 'ITFlow refused the API key\'s user (check that user is active and its role has the Support module at write level): ') . $msg,
-            $perClient ? ItflowException::KIND_REFUSED : ItflowException::KIND_AUTH);
+        if (str_contains($msg, 'does not have access to the target client')) {
+            return new ItflowException('The ITFlow API key\'s user has no access to this client: ' . $msg, ItflowException::KIND_REFUSED);
+        }
+        return new ItflowException($msg !== '' ? 'ITFlow refused the API key\'s user: ' . $msg
+            : 'ITFlow refused the API key\'s user. Check that the user is active, that its role has Clients at Read and Support at Modify, and that ticketing is switched on.',
+            ItflowException::KIND_AUTH);
     }
 
     /**
