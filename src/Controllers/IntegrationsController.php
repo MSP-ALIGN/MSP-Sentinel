@@ -739,7 +739,7 @@ final class IntegrationsController extends Controller
         return $back;
     }
 
-    /** POST /admin/integrations/itflow/test: read ITFlow's clients (nothing is changed). */
+    /** POST /admin/integrations/itflow/test: read ITFlow's clients and one ticket (nothing is changed). */
     public function testItflow(Request $request): Response
     {
         $back = Response::redirect('/admin/integrations/itflow');
@@ -755,6 +755,15 @@ final class IntegrationsController extends Controller
             $active = count(array_filter($clients, static fn (array $c): bool => !$c['archived']));
             $result = __('Connected: the key can see {n} client(s) in ITFlow ({a} active).', ['n' => count($clients), 'a' => $active]);
             $ok = true;
+            // Tickets too (1.79.2): one ticket is read, nothing written. ITFlow 26.12 checks the key's user's role on every
+            // call, so a key that reads clients may still be refused tickets (no Support access, ticketing switched off).
+            try {
+                $itflow->checkTickets();
+                $result .= ' ' . __('It can read tickets; to open and update them its user needs Support at Modify.');
+            } catch (\Sentinel\Itflow\ItflowException $ex) {
+                $result .= ' ' . __('Tickets: {e}', ['e' => $ex->getMessage()]);
+                $ok = App::settings()->get('tickets_enabled') !== '1'; // a problem only when Sentinel opens tickets
+            }
             try {
                 $boards = $itflow->refreshBoards(App::settings()); // also refresh the board list for the drop-down (1.44.1)
                 if ($boards !== null) {

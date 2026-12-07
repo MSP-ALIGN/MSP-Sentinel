@@ -13,16 +13,19 @@ these are set up by an **admin** under **Administration → Integrations**.
 
 Keeps Sentinel's clients in step with ITFlow and puts security work on the ITFlow ticket board.
 
-1. In ITFlow, add an agent named MSP Sentinel with a role that can read clients and work tickets (the Support module
-   at write level), with access to all clients. Under **Admin → API Keys**, create a key for it (with an expiry date).
+1. In ITFlow, add an agent named MSP Sentinel with a role that has **Clients** at Read and **Support** at Modify, with
+   access to all clients and ticketing switched on. Create an API key for it (with an expiry date): **Admin → API
+   Keys**, or **Admin → Users → API Keys** in ITFlow 26.12. ITFlow checks this role on every call.
 2. In Sentinel, under **ITFlow**, enter ITFlow's address and the key, tick **Sync clients from ITFlow**, save, then
-   click **Test connection** and **Sync now**.
+   click **Test connection** and **Sync now**. **Test connection** reads the clients and one ticket (nothing is
+   written); when ITFlow refuses, it shows ITFlow's reason, such as the access the key's user is missing.
 3. To open tickets, tick **Open ITFlow tickets for findings** and save. **Also open tickets for existing Fail
    findings** catches up on findings from before (20 at a time).
 4. **Service boards** (ITFlow builds with board support, such as the MountaineerIT build): choose the **Board for new
    tickets**. By default it is the board named **Alerts**. Sentinel moves each new ticket there right after opening
    it, unassigned, so the board's auto-assign and notifications pick it up. Choose **Leave on ITFlow's default board**
-   to skip the move. On stock ITFlow (no boards), tickets stay where ITFlow puts them. If a move is refused, the
+   to skip the move. On stock ITFlow (no boards), or when ITFlow refuses the board API (ITFlow 26.12 refuses API calls that have no
+   permission rule), tickets stay where ITFlow puts them. If a move is refused, the
    ticket stays on ITFlow's default board and the last ticket run says so. The ITFlow agent needs the Support role at
    edit level to move tickets. The board list is read by **Test connection**, the sync and ticket runs, so the page
    never waits on ITFlow; click **Test connection** after adding or renaming a board.
