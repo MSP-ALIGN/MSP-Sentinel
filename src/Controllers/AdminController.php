@@ -47,7 +47,43 @@ final class AdminController extends Controller
             'warnings' => count(array_filter($checks, static fn (array $c): bool => $c['status'] === 'warn')),
             'newer' => App::updates()->newer(),
             'audit' => (int) $db->query('SELECT COUNT(*) FROM audit_log WHERE created_at > UTC_TIMESTAMP() - INTERVAL 1 DAY')->fetchColumn(),
+            'finishSetup' => self::finishSetup($checks),
         ]);
+    }
+
+    /**
+     * "Finish setup" (1.80): what a new install still needs, from the health checks and settings, each with where to do
+     * it. Only for users who see every client and manage settings or the system; [] when everything is done.
+     * Read-only; no input is used.
+     *
+     * @param list<array{key:string,label:string,status:string,detail:string}> $checks HealthCheck::run()
+     * @return list<array{label:string,detail:string,url:string,done:bool}> url '' when this user can't open the page
+     */
+    private static function finishSetup(array $checks): array
+    {
+        if (App::auth()->clientIds() !== null || (!App::auth()->can('settings.manage') && !App::auth()->can('system.manage'))) {
+            return [];
+        }
+        $status = [];
+        foreach ($checks as $c) {
+            $status[$c['key']] = $c['status'];
+        }
+        $items = [
+            ['label' => __('The scan worker runs every minute'), 'detail' => __('A cron job runs the worker; without it nothing is scanned.'),
+             'url' => '/admin/system', 'perm' => 'system.manage', 'done' => ($status['worker'] ?? 'fail') === 'ok'],
+            ['label' => __('Email is on'), 'detail' => __('For alerts, reminders and reports.'), 'url' => '/admin/settings#alerts', 'perm' => 'settings.manage', 'done' => App::settings()->get('email_enabled') === '1'],
+            ['label' => __('A second admin exists'), 'detail' => __('A backup if you can\'t sign in, and a second approver for pen-test engagements.'),
+             'url' => '/users/new', 'perm' => 'users.manage', 'done' => App::roles()->completeHoldersAfter() >= 2],
+            ['label' => __('Backups are working'), 'detail' => __('Nightly backups, checked by Sentinel.'), 'url' => '/admin/system', 'perm' => 'system.manage', 'done' => ($status['backups'] ?? 'warn') === 'ok'],
+            ['label' => __('HTTPS and the public address are set'), 'detail' => __('Agents and links in emails use the public address.'), 'url' => '/admin/system', 'perm' => 'system.manage', 'done' => ($status['https'] ?? 'warn') === 'ok'],
+        ];
+        // A step links to its page only for those who may open it (the route checks again); others see plain text.
+        foreach ($items as &$item) {
+            $item['url'] = App::auth()->can($item['perm']) ? $item['url'] : '';
+            unset($item['perm']);
+        }
+        unset($item);
+        return array_filter($items, static fn (array $i): bool => !$i['done']) === [] ? [] : $items;
     }
 
     /** GET /admin/audit */

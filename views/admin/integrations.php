@@ -104,7 +104,9 @@ $words = ['on' => [__('On'), 'text-bg-success', 'bi-check-circle'], 'attention' 
                     <?php if ($it['sync_off'] > 0): ?><?= e(__('{n} client(s) are set to "Don\'t sync with ITFlow" on their Edit page.', ['n' => $it['sync_off']])) ?><?php endif; ?></div></div>
             <div class="form-check"><input class="form-check-input" type="checkbox" id="itflow-tickets" name="tickets" value="1" <?= $it['tickets'] ? 'checked' : '' ?>>
                 <label class="form-check-label" for="itflow-tickets"><?= e(__('Open ITFlow tickets for findings')) ?></label>
-                <div class="form-text"><?= e(__('Each Fail, and anything known to be exploited, gets its own ticket (High; Urgent when exploited, unless you choose one priority below) with how to fix it. Warnings get one ticket per client a week when there are new ones. Tickets are internal: ITFlow does not email the client. Status goes both ways: fixed in Sentinel resolves the ticket; resolved or closed in ITFlow makes Sentinel check again, and the ticket is reopened (or replaced, if closed) when the problem is still there. Only findings that appear after this is turned on get tickets, unless you open them for the existing ones below.')) ?></div></div>
+                <div class="form-text"><?= e(__('Each Fail, and anything known to be exploited, gets its own ticket with how to fix it; Warnings get one ticket per client a week. Tickets are internal (ITFlow does not email the client). Fixed in Sentinel resolves the ticket; resolved in ITFlow makes Sentinel check again and reopen it if the problem is still there. Only new findings get tickets, unless you open them for existing ones below.')) ?></div></div>
+            <?php // 1.80: board, priority, template and ticket decisions only show while tickets are on (sentinel.js data-show-when). ?>
+            <div id="itflow-ticket-options" data-show-when="itflow-tickets">
             <div class="mt-3">
                 <label class="form-label" for="itflow-board"><?= e(__('Board for new tickets')) ?></label>
                 <?php $alerts = \Sentinel\Itflow\ItflowClient::alertsBoard($it['boards'] ?? []); ?>
@@ -161,6 +163,7 @@ $words = ['on' => [__('On'), 'text-bg-success', 'bi-check-circle'], 'attention' 
                     <div class="form-text"><?= e(__('The rest of the reply becomes the reason. Only replies written by ITFlow users count, never a client\'s emailed reply. Without a tag, a resolved ticket is checked again as before.')) ?></div>
                 </div>
             </fieldset>
+            </div>
             <button type="submit" class="btn btn-primary btn-sm mt-3"><?= e(__('Save ITFlow')) ?></button>
         </form>
         <hr>
@@ -404,8 +407,11 @@ $words = ['on' => [__('On'), 'text-bg-success', 'bi-check-circle'], 'attention' 
                 <li><?= e(__('Recommended: in Conditional Access, require MFA for this app, so Sentinel can skip its own code.')) ?></li>
             </ol>
         </details>
+        <?php // 1.80: one heading for the saved settings, and the app IDs labeled as filled in by the setup or by hand. ?>
+        <h3 class="h6 mt-3"><?= e(__('Sign-in settings')) ?></h3>
         <form method="post" action="<?= e(url('/admin/integrations/sso')) ?>" autocomplete="off" novalidate>
             <?= Csrf::field() ?>
+            <p class="small text-body-secondary mb-2"><?= e(__('App details: filled in by the setup above, or typed here when you set it up by hand.')) ?></p>
             <div class="row g-3">
                 <div class="col-md-4"><label class="form-label" for="sso-tenant"><?= e(__('Directory (tenant) ID')) ?></label>
                     <input class="form-control font-monospace" id="sso-tenant" name="tenant_id" value="<?= e($so['tenant']) ?>" maxlength="36" spellcheck="false"></div>
@@ -423,7 +429,7 @@ $words = ['on' => [__('On'), 'text-bg-success', 'bi-check-circle'], 'attention' 
             <div class="mt-3"><label class="form-label" for="sso-mine"><?= e(__('Your own password (to confirm)')) ?></label>
                 <input class="form-control sn-w-20" type="password" id="sso-mine" name="my_password" required autocomplete="current-password"></div>
             <div class="form-text"><?= e(__('Only an Admin who sees every client can change this. Changing the tenant clears every user\'s Microsoft link.')) ?></div>
-            <button class="btn btn-primary mt-3" type="submit"><?= e(__('Save sign-in settings')) ?></button>
+            <button class="btn btn-primary btn-sm mt-3" type="submit"><?= e(__('Save sign-in settings')) ?></button>
         </form>
     </div>
 </div>
@@ -473,7 +479,20 @@ $words = ['on' => [__('On'), 'text-bg-success', 'bi-check-circle'], 'attention' 
             <input type="hidden" name="required" value="<?= $so['required'] ? '0' : '1' ?>">
             <div class="mt-2"><label class="form-label" for="sso-req-mine"><?= e(__('Your own password (to confirm)')) ?></label>
                 <input class="form-control sn-w-20" type="password" id="sso-req-mine" name="my_password" required autocomplete="current-password"></div>
-            <button class="btn <?= $so['required'] ? 'btn-outline-secondary' : 'btn-primary' ?> mt-3" type="submit"><?= e($so['required'] ? __('Stop requiring Microsoft sign-in') : __('Require Microsoft sign-in')) ?></button>
+            <?php
+            // 1.80: requiring Microsoft sign-in is the most drastic switch here, so it is a red button, and it stays disabled
+            // (with the reason) until it could work. The server refuses it in the same cases (IntegrationsController).
+            $ssoNotReady = null;
+            if (!$so['required']) {
+                $ssoNotReady = match (true) {
+                    !$so['enabled'] => __('Turn on Sign in with Microsoft first (above).'),
+                    $so['working_break_glass'] < 1 => __('Mark at least one working emergency account first (Users → edit an Admin who sees every client).'),
+                    default => null,
+                };
+            }
+            ?>
+            <?php if ($ssoNotReady !== null): ?><p class="small text-body-secondary mt-3 mb-0" data-testid="sso-required-not-ready"><i class="bi bi-lock me-1" aria-hidden="true"></i><?= e($ssoNotReady) ?></p><?php endif; ?>
+            <button class="btn <?= $so['required'] ? 'btn-outline-secondary' : 'btn-outline-danger' ?> mt-3" type="submit"<?= $ssoNotReady !== null ? ' disabled' : '' ?>><?= e($so['required'] ? __('Stop requiring Microsoft sign-in') : __('Require Microsoft sign-in')) ?></button>
         </form>
     </div>
 </div>

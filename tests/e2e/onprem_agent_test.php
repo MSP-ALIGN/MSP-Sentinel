@@ -169,7 +169,7 @@ return [
         [$code, $out] = $runAgent($ctx, ['run', '--once']);
         Assert::same('done', (string) $ctx->db->query("SELECT status FROM agent_jobs WHERE id = {$job}")->fetchColumn(), 'light job: ' . $out);
         $note = $ctx->db->query("SELECT title, body FROM notifications WHERE kind = 'new_device' ORDER BY id DESC LIMIT 1")->fetch();
-        Assert::true($note !== false && str_contains($note['title'], '1 new device(s)') && str_contains($note['body'], '10.90.0.30'), 'new device alert');
+        Assert::true($note !== false && str_contains($note['title'], '1 new device') && str_contains($note['body'], '10.90.0.30'), 'new device alert');
         Assert::contains('02:00:00:00:00:30', (string) $note['body'], 'MAC from the agent\'s ARP table');
         // The same job handed out again (e.g. re-queued in the database: a replay) is refused by the agent.
         $ctx->db->exec("UPDATE agent_jobs SET status = 'queued', expires_at = UTC_TIMESTAMP() + INTERVAL 1 HOUR WHERE id = {$job}");

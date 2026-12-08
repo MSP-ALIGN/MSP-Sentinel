@@ -8,7 +8,8 @@ use Sentinel\Core\Csrf;
 
 $now = time();
 ?>
-<div class="d-flex justify-content-end mb-2"><a class="btn btn-sm btn-outline-primary" href="<?= e(url('/admin/api/docs')) ?>"><i class="bi bi-book me-1" aria-hidden="true"></i><?= e(__('API reference')) ?></a></div>
+<?php // 1.80: the reference link sits in the page header with the other page actions. ?>
+<?php ob_start(); ?><a class="btn btn-sm btn-outline-primary" href="<?= e(url('/admin/api/docs')) ?>"><i class="bi bi-book me-1" aria-hidden="true"></i><?= e(__('API reference')) ?></a><?php \Sentinel\Core\View::setActions((string) ob_get_clean()); ?>
 <?php if ($newToken !== null): ?>
 <div class="alert alert-warning" role="alert">
     <h2 class="h5"><i class="bi bi-key me-1" aria-hidden="true"></i><?= e(__('Your new API token')) ?></h2>
@@ -76,10 +77,13 @@ $now = time();
             <button type="submit" class="btn btn-primary btn-sm"><?= e(__('Save outbound events')) ?></button>
         </div>
     </form>
-    <div class="card-body pt-0 d-flex flex-wrap gap-2">
+    <?php // 1.80: test and new-secret only once events are on (both need the saved address and secret). ?>
+    <?php if ($events['enabled'] === '1'): ?>
+    <div class="card-body pt-0 d-flex flex-wrap gap-2" data-testid="event-actions">
         <form method="post" data-confirm="<?= e(__('Send a test event to the configured webhook address now?')) ?>" action="<?= e(url('/admin/api/events/test')) ?>"><?= Csrf::field() ?><button type="submit" class="btn btn-outline-secondary btn-sm"><?= e(__('Send test event')) ?></button></form>
         <form method="post" action="<?= e(url('/admin/api/events/secret')) ?>" data-confirm="<?= e(__('Create a new signing secret? The receiving system must be updated, or it will reject events.')) ?>"><?= Csrf::field() ?><button type="submit" class="btn btn-outline-warning btn-sm"><?= e(__('New signing secret')) ?></button></form>
     </div>
+    <?php endif; ?>
     <?php if ($events['recent'] !== []): ?>
     <div class="card-body p-0 table-responsive border-top">
         <table class="table table-sm mb-0 small">
@@ -111,7 +115,8 @@ $now = time();
                 <label class="visually-hidden" for="token-clients"><?= e(__('Chosen clients')) ?></label>
                 <select class="form-select form-select-sm mt-1" id="token-clients" name="clients[]" multiple size="5">
                     <?php foreach ($clients as $c): ?><option value="<?= e($c['id']) ?>"><?= e($c['name']) ?></option><?php endforeach; ?>
-                </select></fieldset>
+                </select>
+                <div class="form-text"><?= e(__('Hold Ctrl (Cmd on a Mac) to choose several.')) ?></div></fieldset>
             <fieldset class="mb-2"><legend class="form-label small mb-0"><?= e(__('Permissions')) ?></legend>
                 <div class="small text-body-secondary"><?= e(__('Every token can read. Changes are opt-in:')) ?></div>
                 <div class="form-check"><input class="form-check-input" type="checkbox" id="can_triage" name="can_triage" value="1"<?= can('findings.triage') ? '' : ' disabled' ?>><label class="form-check-label small" for="can_triage"><?= e(__('Triage findings (accept or mark false positive, with a note)')) ?> <span class="text-body-secondary"><?= e(__('needs your "Triage findings" permission')) ?></span></label></div>

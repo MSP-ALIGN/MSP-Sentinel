@@ -20,7 +20,7 @@ return [
         foreach (['PHP version', 'Database migrations', 'nmap', 'Scan worker (cron)', 'Storage folder'] as $label) {
             Assert::contains($label, $page);
         }
-        Assert::true((bool) preg_match('/Scan worker \(cron\)<\/th><td>Last run 0 minute/', $page), 'heartbeat seen');
+        Assert::true((bool) preg_match('/Scan worker \(cron\)<div class="row-sub fw-normal">Last run 0 minute/', $page), 'heartbeat seen');
         if ((int) $ctx->db->query("SELECT COUNT(*) FROM users WHERE username = 'systech'")->fetchColumn() === 0) {
             $ctx->createUser('systech', 'technician', 'Systech-Pass-01!');
         }
@@ -75,10 +75,10 @@ return [
             file_put_contents($build, "branch=develop\ncommit=" . str_repeat('a', 40) . "\nrepo=MSP-ALIGN/MSP-Sentinel\n");
             $admin->submit('/admin/system', '/admin/system/updates', ['action' => 'check']);
             $page = $admin->get('/admin/system')->body;
-            Assert::contains('the develop branch has 3 new commit(s) since this install (newest abcdef012345)', $page);
+            Assert::contains('the develop branch has 3 new commits since this install (newest abcdef012345)', $page);
             Assert::notContains('javascript:alert', $page, 'nothing but a count and a commit ID is kept from the answer');
             file_put_contents($build, "branch=develop\ncommit=" . str_repeat('c', 40) . "\nrepo=MSP-ALIGN/MSP-Sentinel\n");
-            Assert::notContains('new commit(s)', $admin->get('/admin/system')->body, 'an answer for another commit is never shown');
+            Assert::notContains('new commit', $admin->get('/admin/system')->body, 'an answer for another commit is never shown');
             $admin->submit('/admin/system', '/admin/system/updates', ['action' => 'check']);
             Assert::contains('Up to date with the develop branch', $admin->get('/admin/system')->body);
 

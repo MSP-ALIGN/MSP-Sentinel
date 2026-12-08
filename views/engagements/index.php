@@ -52,7 +52,10 @@ $isAdmin = can('engagements.approve');
             ? __('A different admin approves each engagement before anything runs.')
             : __('Each engagement is approved before anything runs.')) ?></p>
         <?php if ($engagements === []): ?>
-        <p class="text-body-secondary mb-0"><?= e(__('No engagements yet.')) ?> <a href="<?= e(url('/clients')) ?>"><?= e(__('Open a client to create one')) ?></a></p>
+        <?php $emptyText = __('No engagements yet.'); $emptyIcon = 'bi-bullseye';
+        $emptyHint = __('A pen-test engagement is created from a client: open the client, then Manage → Pen-test engagements.');
+        $emptyAction = ['url' => '/clients', 'label' => __('Choose a client')];
+        require __DIR__ . '/../partials/empty.php'; ?>
         <?php else: ?>
         <div class="table-responsive"><table class="table table-sm align-middle mb-0" id="engagements-table">
             <thead><tr><th><?= e(__('Engagement')) ?></th><th><?= e(__('Client')) ?></th><th><?= e(__('Window')) ?></th><th><?= e(__('State')) ?></th><th><?= e(__('Created / approved by')) ?></th></tr></thead>

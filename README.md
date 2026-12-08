@@ -139,6 +139,29 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
+### 1.80.0 (2026-12-08): Polish: clearer workflows, cleaner pages, better on phones
+
+- **A clear first day.** Administration → Overview shows a **Finish setup** list (scan worker running, email on, a
+  second admin, backups, HTTPS) until it is done. A new client shows **Get started with this client**: record the
+  authorization, run the first scan, add an agent, send a report. After the first authorization you go straight back
+  to the client, where **Scan now** is next.
+- **A work queue on the dashboard:** findings assigned to you, plus overdue, due soon and unassigned across your
+  clients, one click each. The Getting started checklist folds away once you have begun.
+- **Email a report** from its page: up to five recipients, prefilled from the client's report recipients, with the
+  report attached. Same permission as creating reports; demo and archived clients never email, and each person can
+  send 10 an hour.
+- **Findings are easier to work through.** Overdue findings come first within each grade; due dates read "Due in 3
+  days" or "2 days overdue"; owners show by name; a finding's page is titled with the finding, with Fix above Triage.
+- **One look everywhere.** Page buttons (Add client, Add user, Add role, API reference) sit in the page header;
+  buttons are in normal case; destructive buttons are red and the confirm dialog repeats the button's own words;
+  messages have an icon and can be closed; empty pages say what to do next.
+- **Better on phones.** Lists show the key columns with the rest on a second line, tabs scroll instead of wrapping,
+  the permission table keeps its first column in view, and buttons are easier to tap.
+- **Plain wording.** Counts read "1 problem needs attention", not "1 problem(s) need(s)"; the audit log says "Signed
+  in" and "Two-factor set up"; Help shows numbered steps with search first; long settings (ITFlow tickets, Microsoft
+  sign-in, outbound events) show only what applies.
+- No migrations; agents don't need updating.
+
 ### 1.79.2 (2026-12-07): Works with ITFlow's latest API
 
 - **Clear reasons when ITFlow refuses.** The newest ITFlow (26.12) checks the API key's user's role on every call and
@@ -153,27 +176,6 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
   board build's own board API until that build adds one. Sentinel treats that as "no boards": tickets stay on ITFlow's
   default board and nothing else fails.
 - Works with ITFlow 26.12 and earlier releases. No migrations; agents don't need updating.
-
-### 1.79.1 (2026-12-05): Security review fixes
-
-- **Sign-in limits can't be raced.** Each password or two-factor attempt is counted before it is checked, so many
-  attempts sent at once no longer slip past the limit. A correct attempt is not counted.
-- **Admins limited to some clients stay within them.** They no longer see or open users of other clients, can't change
-  a role held by someone who sees more clients, and can't link a client to a NinjaOne organization or an MSP Align
-  client (those lists span every client). Adding an address or domain that is already in another client's scope is
-  refused for them, without naming that client; admins who see every client still get the warning.
-- **Verify fix no longer runs outside the scan window by default.** An admin's recheck now waits for the window like
-  everyone's; tick **Now, even outside the scan window** to run it at once. Bulk rechecks always wait.
-- **Safer check templates.** Eight templates that could change something on the tested server (database resets,
-  plugin disconnects, installer steps) were removed from the pack (3,970 checks now), and templates that name such
-  actions in their title or query are refused when the pack loads.
-- **Smaller fixes.** Prospect scans stop while all scanning is paused; the worker cancels any job for a demo client;
-  breach results mask addresses with accents or apostrophes in full; agents refuse an internal authorization larger
-  than the agent allows; an agent can't flood the audit log with reports, and an address it reports is kept only when
-  it is a plain web address; the agent installer copies its settings file without following links; the API no longer
-  runs a query for a page past the end.
-- No migrations. Agents don't need updating for the server-side fixes; the authorization size check and the installer
-  fix come with agent 1.79.1.
 
 ## Contributing
 

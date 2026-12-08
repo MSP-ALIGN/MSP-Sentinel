@@ -15,12 +15,14 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
 };
 ?>
 <div class="card mb-3" id="agents">
-    <div class="card-header"><h2 class="card-title h5 mb-0"><?= e(__('On-premises agents (internal scans)')) ?></h2></div>
+    <div class="card-header"><h2 class="card-title h5 mb-0"><?= e(__('Agents at each site')) ?></h2></div>
     <div class="card-body">
         <?php $hasAgents = array_filter($agentSites, static fn (array $s): bool => $s['agents'] !== []) !== []; ?>
         <?php if (can('agents.manage') && $agentRelease !== null && $hasAgents): ?>
-        <form method="post" action="<?= e(url('/clients/' . $cid . '/agents-update')) ?>" class="float-end ms-2" data-confirm="<?= e(__('Update every agent of this client that runs an older version to {v}?', ['v' => $agentRelease])) ?>"><?= Csrf::field() ?>
+        <?php ob_start(); // 1.80: a page action, right of the heading, instead of floating inside the text ?>
+        <form method="post" action="<?= e(url('/clients/' . $cid . '/agents-update')) ?>" data-confirm="<?= e(__('Update every agent of this client that runs an older version to {v}?', ['v' => $agentRelease])) ?>"><?= Csrf::field() ?>
             <button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-cloud-arrow-down me-1" aria-hidden="true"></i><?= e(__('Update all agents to {v}', ['v' => $agentRelease])) ?></button></form>
+        <?php \Sentinel\Core\View::setActions((string) ob_get_clean()); ?>
         <?php endif; ?>
         <p class="small text-body-secondary"><?= e(__('An agent is a small Linux or Windows machine (or VM) at the client\'s site. It connects out to Sentinel, scans only the internal networks approved in a signed internal authorization, and reports devices, open services and certificates. A full scan runs weekly and a light sweep daily, inside the scan window.')) ?></p>
         <?php $anyAgent = array_filter($agentSites, static fn (array $s): bool => $s['agents'] !== []) !== []; ?>
@@ -56,13 +58,13 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                     <span class="text-body-secondary">· <?= e(__('approved by {name}, valid until {date}', ['name' => $s['active']['approved_by_name'], 'date' => $s['active']['valid_until']])) ?></span>
                     <i class="bi bi-patch-check text-success" aria-hidden="true"></i><span class="visually-hidden"><?= e(__('signed')) ?></span>
                     <?php if (can('authorisations.manage')): ?>
-                    <details class="d-inline-block ms-2"><summary class="text-danger"><?= e(__('Revoke')) ?></summary>
+                    <details class="d-inline-block ms-2"><summary class="text-danger"><?= e(__('Revoke authorization')) ?></summary>
                         <form method="post" data-confirm="<?= e(__('Revoke this internal authorization? The site\'s agent stops scanning straight away and nothing internal is scanned until a new one is recorded.')) ?>" action="<?= e(url('/clients/' . $cid . '/internal-authorisations/' . (int) $s['active']['id'] . '/revoke')) ?>" class="d-flex gap-2 mt-1"><?= Csrf::field() ?>
                             <input class="form-control form-control-sm" name="reason" maxlength="500" placeholder="<?= e(__('Reason (required)')) ?>" required aria-label="<?= e(__('Reason')) ?>">
-                            <button class="btn btn-sm btn-danger" type="submit"><?= e(__('Revoke')) ?></button></form></details>
+                            <button class="btn btn-sm btn-outline-danger" type="submit"><?= e(__('Revoke authorization')) ?></button></form></details>
                     <?php endif; ?>
                 <?php endif; ?>
-                <?php if (can('authorisations.manage')): ?> <a class="ms-2" href="<?= e(url('/clients/' . $cid . '/sites/' . $sid . '/internal-authorisations/new')) ?>"><?= e(__('Record a new internal authorization')) ?></a><?php endif; ?>
+                <?php if (can('authorisations.manage')): ?><div class="mt-1"><a href="<?= e(url('/clients/' . $cid . '/sites/' . $sid . '/internal-authorisations/new')) ?>"><i class="bi bi-file-earmark-plus me-1" aria-hidden="true"></i><?= e(__('Record a new internal authorization')) ?></a></div><?php endif; ?>
             </div>
             <div class="table-responsive">
             <table class="table table-sm small align-middle mb-2">
@@ -98,7 +100,7 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                         <?php endif; ?>
                         <form method="post" action="<?= e(url('/clients/' . $cid . '/agents/' . (int) $a['id'] . '/diagnostics')) ?>" data-confirm="<?= e(__('Ask this agent for a diagnostics report at its next check-in? It reports its version, settings and health, never passwords.')) ?>"><?= Csrf::field() ?><button class="btn btn-sm btn-outline-secondary" type="submit"><i class="bi bi-clipboard-pulse me-1" aria-hidden="true"></i><?= e(__('Diagnostics')) ?></button></form>
                         <form method="post" action="<?= e(url('/clients/' . $cid . '/agents/' . (int) $a['id'] . '/restart')) ?>" data-confirm="<?= e(__('Restart this agent at its next check-in? A running scan finishes first.')) ?>"><?= Csrf::field() ?><button class="btn btn-sm btn-outline-secondary" type="submit"><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i><?= e(__('Restart')) ?></button></form>
-                        <form method="post" action="<?= e(url('/clients/' . $cid . '/agents/' . (int) $a['id'] . '/revoke')) ?>" data-confirm="<?= e(__('Revoke this agent? Its token stops working immediately.')) ?>"><?= Csrf::field() ?><button class="btn btn-sm btn-outline-secondary" type="submit"><?= e(__('Revoke')) ?></button></form>
+                        <form method="post" action="<?= e(url('/clients/' . $cid . '/agents/' . (int) $a['id'] . '/revoke')) ?>" data-confirm="<?= e(__('Revoke this agent? Its token stops working immediately.')) ?>"><?= Csrf::field() ?><button class="btn btn-sm btn-outline-danger" type="submit"><?= e(__('Revoke agent')) ?></button></form>
                         </div>
                         <?php if ((int) ($a['restart_requested'] ?? 0) === 1): ?><div class="small text-body-secondary"><?= e(__('restart requested')) ?></div><?php endif; ?>
                         <?php if ((int) ($a['diagnostics_requested'] ?? 0) === 1): ?><div class="small text-body-secondary"><?= e(__('diagnostics requested')) ?></div><?php endif; ?>
@@ -137,7 +139,7 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                         <?php foreach (\Sentinel\Controllers\AgentController::POLL_CHOICES as $sec): ?>
                         <option value="<?= $sec ?>" <?= (int) ($site['agent_poll_seconds'] ?? 60) === $sec ? 'selected' : '' ?>><?= e($sec < 60 ? __('{n} seconds', ['n' => $sec]) : __('{n} minute(s)', ['n' => intdiv($sec, 60)])) ?></option>
                         <?php endforeach; ?></select></div>
-                <button class="btn btn-sm btn-outline-primary" type="submit"><?= e(__('Save agent settings')) ?></button>
+                <button class="btn btn-sm btn-primary" type="submit"><?= e(__('Save agent settings')) ?></button>
             </form>
             <div class="d-flex flex-wrap gap-2 mb-2">
                 <?php if ($s['active'] === null): ?>
@@ -335,7 +337,7 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                             <?php endif; ?>
                             <?php if ((string) $t['pending_key'] !== '' || (string) $t['host_key'] !== ''): ?>
                             <form method="post" action="<?= e(url('/clients/' . $cid . '/sites/' . $sid . '/ssh/targets/' . $tid . '/reset-key')) ?>" class="d-inline" data-confirm="<?= e(__('Forget the pinned key? The agent pins whatever key the server presents at the next full scan.')) ?>"><?= Csrf::field() ?>
-                                <button class="btn btn-sm btn-outline-secondary" type="submit"><?= e(__('Forget pinned key')) ?></button></form>
+                                <button class="btn btn-sm btn-outline-danger" type="submit"><?= e(__('Forget pinned key')) ?></button></form>
                             <?php endif; ?>
                             <form method="post" action="<?= e(url('/clients/' . $cid . '/sites/' . $sid . '/ssh/targets/' . $tid . '/remove')) ?>" class="d-inline" data-confirm="<?= e(__('Stop signing in to this server? Its package list and findings are removed.')) ?>"><?= Csrf::field() ?>
                                 <button class="btn btn-sm btn-outline-danger" type="submit" aria-label="<?= e(__('Remove {ip}', ['ip' => $t['ip']])) ?>"><i class="bi bi-x-lg" aria-hidden="true"></i></button></form>
@@ -397,7 +399,7 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                         <input class="form-control form-control-sm font-monospace" id="ssh-pwuser-<?= $sid ?>" name="username" maxlength="32" required value="<?= e($sshPw['username'] ?? '') ?>"></div>
                     <div class="col-md-5"><label class="form-label" for="ssh-pass-<?= $sid ?>"><?= e($sshPw !== null && $sshPw['cred_state'] !== 'none' ? __('New password (leave empty to keep the current one)') : __('Password')) ?></label>
                         <input class="form-control form-control-sm" id="ssh-pass-<?= $sid ?>" type="password" data-seal-password autocomplete="new-password"></div>
-                    <div class="col-md-3 d-flex align-items-end"><button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-lock me-1" aria-hidden="true"></i><?= e(__('Save password')) ?></button></div>
+                    <div class="col-md-3 d-flex align-items-end"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-lock me-1" aria-hidden="true"></i><?= e(__('Save password')) ?></button></div>
                     <div class="col-12 form-text"><?= e(__('Sealed in your browser for this site\'s agent before it is sent. Sentinel only relays it and cannot read it.')) ?></div>
                     <div class="col-12"><div class="alert alert-warning py-1 px-2 mb-0 d-none" data-seal-note role="status"></div></div>
                 </form>
@@ -445,7 +447,7 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                             <?php endif; ?>
                             <?php if ($pending !== '' || (string) $t['cert_pin'] !== ''): ?>
                             <form method="post" action="<?= e(url('/clients/' . $cid . '/sites/' . $sid . '/winrm/targets/' . $tid . '/reset-pin')) ?>" class="d-inline" data-confirm="<?= e(__('Forget the pinned certificate? The agent pins whatever certificate the server presents at the next full scan.')) ?>"><?= Csrf::field() ?>
-                                <button class="btn btn-sm btn-outline-secondary" type="submit"><?= e(__('Forget pinned certificate')) ?></button></form>
+                                <button class="btn btn-sm btn-outline-danger" type="submit"><?= e(__('Forget pinned certificate')) ?></button></form>
                             <?php endif; ?>
                             <form method="post" action="<?= e(url('/clients/' . $cid . '/sites/' . $sid . '/winrm/targets/' . $tid . '/remove')) ?>" class="d-inline" data-confirm="<?= e(__('Stop signing in to this server? Its program list and findings are removed.')) ?>"><?= Csrf::field() ?>
                                 <button class="btn btn-sm btn-outline-danger" type="submit" aria-label="<?= e(__('Remove {ip}', ['ip' => $t['ip']])) ?>"><i class="bi bi-x-lg" aria-hidden="true"></i></button></form>
@@ -499,7 +501,7 @@ Add-LocalGroupMember -Group 'Remote Management Users' -Member 'EXAMPLE\svc-senti
                         <input class="form-control form-control-sm font-monospace" id="winrm-user-<?= $sid ?>" name="username" maxlength="104" required placeholder="EXAMPLE\svc-sentinel" value="<?= e($winAcct['username'] ?? '') ?>"></div>
                     <div class="col-md-5"><label class="form-label" for="winrm-pass-<?= $sid ?>"><?= e($winAcct !== null && $winAcct['cred_state'] !== 'none' ? __('New password (leave empty to keep the current one)') : __('Password')) ?></label>
                         <input class="form-control form-control-sm" id="winrm-pass-<?= $sid ?>" type="password" data-seal-password autocomplete="new-password"></div>
-                    <div class="col-md-3 d-flex align-items-end"><button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-lock me-1" aria-hidden="true"></i><?= e(__('Save account')) ?></button></div>
+                    <div class="col-md-3 d-flex align-items-end"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-lock me-1" aria-hidden="true"></i><?= e(__('Save account')) ?></button></div>
                     <div class="col-12 form-text"><?= e(__('Sealed in your browser for this site\'s agent before it is sent. Sentinel only relays it and cannot read it.')) ?></div>
                     <div class="col-12"><div class="alert alert-warning py-1 px-2 mb-0 d-none" data-seal-note role="status"></div></div>
                 </form>

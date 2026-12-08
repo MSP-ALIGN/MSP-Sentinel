@@ -63,7 +63,7 @@ return [
         Assert::contains('branch.example, unrelated.example', $page, 'verified domains in no register are listed, and ignored');
         $alice = $finding($ctx, $cid, 'alice@breachco.example');
         Assert::true($alice !== false && $alice['severity'] === 'fail', 'a breach in the last 12 months: Fail');
-        Assert::contains('appeared in 2 data breach(es) (latest: RecentLeak, ' . gmdate('Y-m', strtotime('-2 months')), (string) $alice['title']);
+        Assert::contains('appeared in 2 data breaches (latest: RecentLeak, ' . gmdate('Y-m', strtotime('-2 months')), (string) $alice['title']);
         Assert::contains('Passwords', (string) $alice['detail'], 'what was exposed');
         Assert::contains('a***@breachco.example appeared', (string) $alice['title'], 'masked in the title (alerts, chat)');
         Assert::notContains('alice@', (string) $alice['title']);

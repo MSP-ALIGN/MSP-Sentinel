@@ -47,7 +47,7 @@ return [
         Assert::true($raw !== '' && !str_contains($raw, $goodKey), 'key stored encrypted');
         $admin->submit('/admin/integrations/mspalign', '/admin/integrations/mspalign/test', []);
         $page = $admin->get('/admin/integrations/mspalign')->body;
-        Assert::contains('Connected to MSP Align 2.41.0 as &quot;MSP Sentinel&quot;; the key can see 5 client(s)', $page);
+        Assert::contains('Connected to MSP Align 2.41.0 as &quot;MSP Sentinel&quot;; the key can see 5 clients', $page);
         Assert::notContains($goodKey, $page, 'key never shown');
         Assert::notContains($goodKey, implode("\n", $ctx->db->query('SELECT details FROM audit_log')->fetchAll(PDO::FETCH_COLUMN)), 'key never audited');
     },
@@ -81,14 +81,14 @@ return [
             $i = strpos($page, '>' . $ref . '</span>');
             return $i === false ? '' : substr($page, $i, (int) strpos($page, '</tr>', $i) - $i);
         };
-        Assert::contains('1 open finding(s)', $row($page, '4.4'));
+        Assert::contains('1 open finding', $row($page, '4.4'));
         Assert::contains('Remote Desktop open to the internet', $row($page, '4.4'));
         Assert::contains('No findings', $row($page, '3.11'));
         Assert::contains('Checked: external scan', $row($page, '3.11'));
         Assert::contains('Not checked yet', $row($page, '9.5'));
         Assert::contains('Not checked yet', $row($page, '10.1'));
         Assert::contains('Not met', $row($page, '3.11'), 'MSP Align\'s own status is shown as it is');
-        Assert::contains('1 other control(s) are about things Sentinel doesn', $page, 'awareness training counted, not listed');
+        Assert::contains('1 other control is about things Sentinel doesn', $page, 'awareness training counted, not listed');
         Assert::notContains('<script>x', $page, 'escaped');
         Assert::contains('/align/clients/501/compliance/7"', $page, 'link into the configured MSP Align');
         Assert::contains('Not checked yet', $row($page, '6.4'), 'an external scan never vouches for MFA');

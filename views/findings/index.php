@@ -32,22 +32,30 @@ $typeLabels = ['port' => __('Exposed service'), 'tls' => __('Certificate'), 'web
 // Picking findings for a bulk action (1.37): in the one-row-per-target view, technicians and admins tick rows; the
 // boxes belong to the form "sel-bulk" above the table (HTML form attribute), which posts to /findings/bulk.
 $selectable = $canAct && !$grouped;
-$flatRow = static function (array $f) use ($findingSeverityBadge, $findingStatusBadge, $findingDueBadge, $typeLabels, $selectable): string {
+// 1.80: owners by display name (the username when none is set), as on a finding's own page.
+$ownerName = static fn (array $r): string => ($r['assignee_display'] ?? '') !== '' ? (string) $r['assignee_display'] : (string) ($r['assignee_username'] ?? '');
+// The first-seen date (time in the tooltip): the full timestamp made the column wide and squeezed the client names.
+$seenCell = static fn (?string $at): string => '<td class="small text-nowrap d-none d-lg-table-cell" title="' . e(when($at)) . '">' . e(substr(when($at), 0, 10)) . '</td>';
+$flatRow = static function (array $f) use ($findingSeverityBadge, $findingStatusBadge, $findingDueBadge, $typeLabels, $selectable, $ownerName, $seenCell): string {
+    $owner = $f['assignee_username'] !== null ? e($ownerName($f)) : '<span class="text-body-secondary">' . e(__('Unassigned')) . '</span>';
     return '<tr>' . ($selectable ? '<td><input class="form-check-input" type="checkbox" name="ids[]" value="' . e((int) $f['id']) . '" form="sel-bulk" aria-label="' . e(__('Select finding #{id}', ['id' => (int) $f['id']])) . '"></td>' : '')
         . '<td>' . $findingSeverityBadge((string) $f['severity']) . '</td>'
-        . '<td><a href="' . e(url('/findings/' . (int) $f['id'])) . '">' . e($f['title']) . '</a><div class="small text-body-secondary">' . e($typeLabels[$f['finding_type']] ?? '') . ' · <code>' . e($f['target']) . '</code></div></td>'
-        . '<td><a href="' . e(url('/clients/' . (int) $f['client_id'])) . '">' . e($f['client_name']) . '</a></td>'
-        . '<td>' . $findingStatusBadge((string) $f['status'], (int) $f['reappeared'] === 1) . '</td>'
-        . '<td class="small">' . ($f['assignee_username'] !== null ? e($f['assignee_username']) : '<span class="text-body-secondary">' . e(__('Unassigned')) . '</span>') . '</td>'
-        . '<td class="text-nowrap">' . $findingDueBadge($f) . '</td>'
-        . '<td class="small text-nowrap">' . e(when($f['first_seen'])) . '</td></tr>';
+        . '<td><a href="' . e(url('/findings/' . (int) $f['id'])) . '">' . e($f['title']) . '</a><div class="small text-body-secondary">' . e($typeLabels[$f['finding_type']] ?? '') . ' · <code>' . e($f['target']) . '</code></div>'
+        // Phones: the hidden columns (client, owner, due) on a second line.
+        . '<span class="row-sub">' . e($f['client_name']) . ' · ' . $owner . ' ' . $findingDueBadge($f) . '</span></td>'
+        . '<td class="d-none d-md-table-cell sn-client-cell"><a href="' . e(url('/clients/' . (int) $f['client_id'])) . '">' . e($f['client_name']) . '</a></td>'
+        . '<td class="d-none d-md-table-cell">' . $findingStatusBadge((string) $f['status'], (int) $f['reappeared'] === 1) . '</td>'
+        . '<td class="small d-none d-md-table-cell">' . $owner . '</td>'
+        . '<td class="text-nowrap d-none d-md-table-cell">' . $findingDueBadge($f) . '</td>'
+        . $seenCell($f['first_seen']) . '</tr>';
 };
 ?>
-<div class="row g-3 mb-3">
-    <div class="col-6 col-md-3"><div class="small-box <?= $counts['fail'] > 0 ? 'text-bg-danger' : 'text-bg-secondary' ?>"><div class="inner"><h3><?= e($counts['fail']) ?></h3><p><?= e(__('Open Fail')) ?></p></div><i class="small-box-icon bi bi-x-octagon" aria-hidden="true"></i></div></div>
-    <div class="col-6 col-md-3"><div class="small-box <?= $counts['warn'] > 0 ? 'text-bg-warning' : 'text-bg-secondary' ?>"><div class="inner"><h3><?= e($counts['warn']) ?></h3><p><?= e(__('Open Warning')) ?></p></div><i class="small-box-icon bi bi-exclamation-triangle" aria-hidden="true"></i></div></div>
-    <div class="col-6 col-md-3"><div class="small-box text-bg-info"><div class="inner"><h3><?= e($counts['accepted']) ?></h3><p><?= e(__('Accepted risks')) ?></p></div><i class="small-box-icon bi bi-hand-thumbs-up" aria-hidden="true"></i></div></div>
-    <div class="col-6 col-md-3"><div class="small-box text-bg-secondary"><div class="inner"><h3><?= e($counts['false_positive']) ?></h3><p><?= e(__('False positives')) ?></p></div><i class="small-box-icon bi bi-slash-circle" aria-hidden="true"></i></div></div>
+<?php // 1.80: the totals are links to their lists, in the same compact style as the dashboard's. ?>
+<div class="findings-kpis mb-3">
+    <a class="kpi kpi-fail" href="<?= e(url('/findings', ['severity' => 'fail', 'status' => 'open'])) ?>"><span class="kpi-n"><?= e($counts['fail']) ?></span><span class="kpi-l"><i class="bi bi-x-octagon me-1" aria-hidden="true"></i><?= e(__('Open Fail')) ?></span></a>
+    <a class="kpi kpi-warn" href="<?= e(url('/findings', ['severity' => 'warn', 'status' => 'open'])) ?>"><span class="kpi-n"><?= e($counts['warn']) ?></span><span class="kpi-l"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i><?= e(__('Open Warning')) ?></span></a>
+    <a class="kpi kpi-cert" href="<?= e(url('/findings', ['status' => 'accepted'])) ?>"><span class="kpi-n"><?= e($counts['accepted']) ?></span><span class="kpi-l"><i class="bi bi-hand-thumbs-up me-1" aria-hidden="true"></i><?= e(__('Accepted risks')) ?></span></a>
+    <a class="kpi" href="<?= e(url('/findings', ['status' => 'false_positive'])) ?>"><span class="kpi-n"><?= e($counts['false_positive']) ?></span><span class="kpi-l"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i><?= e(__('False positives')) ?></span></a>
 </div>
 <nav class="d-flex flex-wrap gap-2 mb-3" aria-label="<?= e(__('Fix workflow')) ?>">
     <?php foreach ($quick as $item): ?>
@@ -119,12 +127,13 @@ $flatRow = static function (array $f) use ($findingSeverityBadge, $findingStatus
                 </select>
             </div>
             <?php if (!$grouped): ?><input type="hidden" name="view" value="flat"><?php endif; ?>
-            <div class="col-6 col-md-3"><button type="submit" class="btn btn-primary btn-sm w-100"><?= e(__('Filter')) ?></button></div>
+            <div class="col-6 col-md-3"><button type="submit" class="btn btn-outline-primary btn-sm w-100"><?= e(__('Filter')) ?></button></div>
         </form>
         <div class="d-flex flex-wrap gap-2 align-items-center mt-2 small" role="group" aria-label="<?= e(__('How to list findings')) ?>">
             <span class="text-body-secondary"><?= e(__('Show:')) ?></span>
             <a class="btn btn-sm <?= $grouped ? 'btn-primary' : 'btn-outline-secondary' ?>" href="<?= e(url('/findings', $q(['view' => null, 'group' => null, 'page' => null]))) ?>"<?= $grouped ? ' aria-current="page"' : '' ?>><i class="bi bi-collection me-1" aria-hidden="true"></i><?= e(__('Grouped by type')) ?></a>
             <a class="btn btn-sm <?= !$grouped ? 'btn-primary' : 'btn-outline-secondary' ?>" href="<?= e(url('/findings', $q(['view' => 'flat', 'page' => null]))) ?>"<?= !$grouped ? ' aria-current="page"' : '' ?>><i class="bi bi-list-ul me-1" aria-hidden="true"></i><?= e(__('One row per target')) ?></a>
+            <?php if ($grouped && $canAct): ?><span class="text-body-secondary"><i class="bi bi-info-circle me-1" aria-hidden="true"></i><?= e(__('To act on many findings at once, open a group or choose One row per target.')) ?></span><?php endif; ?>
             <?php if ($filters['group'] !== ''): ?><span class="badge text-bg-info"><?= e(__('One type')) ?> <a class="link-light ms-1" href="<?= e(url('/findings', $q(['group' => null, 'view' => null]))) ?>"><?= e(__('clear')) ?></a></span><?php endif; ?>
         </div>
     </div>
@@ -156,8 +165,8 @@ $flatRow = static function (array $f) use ($findingSeverityBadge, $findingStatus
         <table class="table table-hover align-middle mb-0">
             <thead><tr>
                 <?php if ($selectable): ?><th scope="col"><input class="form-check-input" type="checkbox" data-select-all="sel-bulk" aria-label="<?= e(__('Select all findings on this page')) ?>"></th><?php endif; ?>
-                <th scope="col"><?= e(__('Grade')) ?></th><th scope="col"><?= e(__('Finding')) ?></th><th scope="col"><?= e(__('Client')) ?></th>
-                <th scope="col"><?= e(__('Status')) ?></th><th scope="col"><?= e(__('Owner')) ?></th><th scope="col"><?= e(__('Due')) ?></th><th scope="col"><?= e(__('First seen')) ?></th>
+                <th scope="col"><?= e(__('Grade')) ?></th><th scope="col"><?= e(__('Finding')) ?></th><th scope="col" class="d-none d-md-table-cell"><?= e(__('Client')) ?></th>
+                <th scope="col" class="d-none d-md-table-cell"><?= e(__('Status')) ?></th><th scope="col" class="d-none d-md-table-cell"><?= e(__('Owner')) ?></th><th scope="col" class="d-none d-md-table-cell"><?= e(__('Due')) ?></th><th scope="col" class="d-none d-lg-table-cell"><?= e(__('First seen')) ?></th>
             </tr></thead>
             <tbody>
             <?php if ($rows === [] && $groups === []): ?>
@@ -169,7 +178,7 @@ $flatRow = static function (array $f) use ($findingSeverityBadge, $findingStatus
                 $ids = array_map(static fn (array $m): string => (string) (int) $m['id'], $members);
                 $statusText = (int) $g['statuses'] === 1 ? $findingStatusBadge((string) $members[0]['status'], (int) $g['reappeared'] === 1)
                     : e(__('{o} open of {n}', ['o' => (int) $g['open_n'], 'n' => (int) $g['n']]));
-                $owner = (int) $g['owners'] === 1 ? ($members[0]['assignee_username'] !== null ? e($members[0]['assignee_username']) : '<span class="text-body-secondary">' . e(__('Unassigned')) . '</span>')
+                $owner = (int) $g['owners'] === 1 ? ($members[0]['assignee_username'] !== null ? e($ownerName($members[0])) : '<span class="text-body-secondary">' . e(__('Unassigned')) . '</span>')
                     : '<span class="text-body-secondary">' . e(__('Several')) . '</span>';
                 $bulkHidden = static function (string $action) use ($ids, $returnTo): string {
                     $h = Csrf::field() . '<input type="hidden" name="action" value="' . e($action) . '"><input type="hidden" name="return" value="' . e($returnTo) . '">';
@@ -183,14 +192,16 @@ $flatRow = static function (array $f) use ($findingSeverityBadge, $findingStatus
                     <details>
                         <summary><span class="fw-semibold"><?= e($g['title']) ?></span>
                             <div class="small text-body-secondary"><?= e($typeLabels[$g['finding_type']] ?? '') ?> · <?= e(__('on {n} targets', ['n' => (int) $g['n']])) ?>:
-                                <code><?= e(implode(', ', array_slice(array_map(static fn (array $m): string => (string) $m['target'], $members), 0, 3))) ?></code><?= (int) $g['n'] > 3 ? ' …' : '' ?></div></summary>
+                                <code><?= e(implode(', ', array_slice(array_map(static fn (array $m): string => (string) $m['target'], $members), 0, 3))) ?></code><?= (int) $g['n'] > 3 ? ' …' : '' ?></div>
+                            <?php $groupDue = $findingDueBadge(['status' => (int) $g['open_n'] > 0 ? 'open' : '', 'due_at' => $g['due_at']]); ?>
+                            <span class="row-sub"><?= e($g['client_name']) ?> · <?= $owner ?> <?= $groupDue ?></span></summary>
                         <table class="table table-sm small mt-2 mb-2">
                             <thead><tr><th scope="col"><?= e(__('Target')) ?></th><th scope="col"><?= e(__('Status')) ?></th><th scope="col"><?= e(__('Owner')) ?></th><th scope="col"><?= e(__('Due')) ?></th></tr></thead>
                             <tbody>
                             <?php foreach ($members as $m): ?>
                             <tr><td><a href="<?= e(url('/findings/' . (int) $m['id'])) ?>"><code><?= e($m['target']) ?></code></a> <?= $findingSeverityBadge((string) $m['severity']) ?></td>
                                 <td><?= $findingStatusBadge((string) $m['status'], (int) $m['reappeared'] === 1) ?></td>
-                                <td><?= $m['assignee_username'] !== null ? e($m['assignee_username']) : '<span class="text-body-secondary">' . e(__('Unassigned')) . '</span>' ?></td>
+                                <td><?= $m['assignee_username'] !== null ? e($ownerName($m)) : '<span class="text-body-secondary">' . e(__('Unassigned')) . '</span>' ?></td>
                                 <td class="text-nowrap"><?= $findingDueBadge($m) ?></td></tr>
                             <?php endforeach; ?>
                             </tbody>
@@ -240,11 +251,11 @@ $flatRow = static function (array $f) use ($findingSeverityBadge, $findingStatus
                         <?php endif; ?>
                     </details>
                 </td>
-                <td><a href="<?= e(url('/clients/' . (int) $g['client_id'])) ?>"><?= e($g['client_name']) ?></a></td>
-                <td><?= $statusText ?></td>
-                <td class="small"><?= $owner ?></td>
-                <td class="text-nowrap"><?= $findingDueBadge(['status' => (int) $g['open_n'] > 0 ? 'open' : '', 'due_at' => $g['due_at']]) ?></td>
-                <td class="small text-nowrap"><?= e(when($g['first_seen'])) ?></td>
+                <td class="d-none d-md-table-cell sn-client-cell"><a href="<?= e(url('/clients/' . (int) $g['client_id'])) ?>"><?= e($g['client_name']) ?></a></td>
+                <td class="d-none d-md-table-cell"><?= $statusText ?></td>
+                <td class="small d-none d-md-table-cell"><?= $owner ?></td>
+                <td class="text-nowrap d-none d-md-table-cell"><?= $groupDue ?></td>
+                <?= $seenCell($g['first_seen']) ?>
             </tr>
             <?php endforeach; ?>
             <?php foreach ($rows as $f) { echo $flatRow($f); } ?>

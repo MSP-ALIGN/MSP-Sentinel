@@ -150,7 +150,7 @@ return [
         $overdue = $tech->get('/findings?due=overdue')->body;
         Assert::contains('/findings/' . $late . '"', $overdue);
         Assert::notContains('/findings/' . $soon . '"', $overdue);
-        Assert::true(preg_match('/Overdue [56] day\(s\)/', $overdue) === 1, 'overdue badge');
+        Assert::true(preg_match('/[56] days overdue/', $overdue) === 1, 'overdue badge');
         Assert::contains('/findings/' . $soon . '"', $tech->get('/findings?due=soon')->body);
 
         $wf = App::fixWorkflow();

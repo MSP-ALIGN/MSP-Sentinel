@@ -241,8 +241,12 @@
     // happen, with Cancel focused first; the browser's own confirm() where Bootstrap isn't loaded. The message is
     // set as text (never HTML). Runs in the capture phase and stops the event until confirmed, so a form's own submit
     // handler (release key, sealed passwords) only runs after "Yes".
+    // 1.80: the "Yes" button takes the color and wording of the button that was pressed: a red "Revoke" asks with a
+    // red "Revoke", not a neutral "Yes, continue". The label is read as text (textContent) and set as text, never HTML;
+    // long or empty labels fall back to the page's "Yes, continue".
     var confirmModal = null;
-    function askConfirm(message, onYes) {
+    function askConfirm(message, onYes, opts) {
+        opts = opts || {};
         if (!window.bootstrap || !window.bootstrap.Modal) {
             if (window.confirm(message)) { onYes(); }
             return;
@@ -276,6 +280,9 @@
             });
         }
         confirmModal.el.querySelector('#sn-confirm-text').textContent = message;
+        var yes = confirmModal.el.querySelector('#sn-confirm-yes');
+        yes.className = 'btn ' + (opts.danger ? 'btn-danger' : 'btn-primary');
+        yes.textContent = opts.label || document.documentElement.getAttribute('data-confirm-yes') || 'Yes, continue';
         confirmModal.onYes = onYes;
         confirmModal.modal.show();
     }
@@ -293,6 +300,10 @@
         event.preventDefault();
         event.stopImmediatePropagation();
         var submitter = event.submitter || null;
+        // Which button the wording comes from: the one pressed, else (Enter in a field) the form's first submit button.
+        var shown = submitter && submitter.form === form ? submitter : form.querySelector('button[type=submit], button:not([type]), input[type=submit]');
+        var label = shown ? (shown.textContent || shown.value || '').replace(/\s+/g, ' ').trim() : '';
+        var danger = !!(shown && /(^|\s)btn-(outline-)?danger(\s|$)/.test(shown.className));
         askConfirm(message, function () {
             form.setAttribute('data-confirmed', '1');
             if (typeof form.requestSubmit === 'function') {
@@ -300,6 +311,17 @@
             } else {
                 form.submit();
             }
-        });
+        }, { danger: danger, label: label !== '' && label.length <= 40 ? label : '' });
     }, true);
+
+    // 1.80: [data-show-when="<checkbox id>"] is shown only while that checkbox is ticked, so options that only matter
+    // when a feature is on stay out of the way. Hidden fields are still submitted (the server keeps their values),
+    // and without JavaScript everything is simply shown.
+    document.querySelectorAll('[data-show-when]').forEach(function (el) {
+        var box = document.getElementById(el.getAttribute('data-show-when'));
+        if (!box || box.type !== 'checkbox') { return; }
+        var sync = function () { el.classList.toggle('d-none', !box.checked); };
+        box.addEventListener('change', sync);
+        sync();
+    });
 })();

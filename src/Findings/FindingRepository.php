@@ -38,11 +38,12 @@ final class FindingRepository
     public function search(array $f, int $page = 1): array
     {
         [$sqlWhere, $params] = $this->filterSql($f);
-        $order = ($f['due'] ?? '') !== '' ? 'f.due_at, f.id' : "f.status = 'open' DESC, f.severity = 'fail' DESC, f.reappeared DESC, f.first_seen DESC, f.id DESC";
+        // 1.80: within each grade, overdue work comes first.
+        $order = ($f['due'] ?? '') !== '' ? 'f.due_at, f.id' : "f.status = 'open' DESC, f.severity = 'fail' DESC, (f.status = 'open' AND f.due_at < UTC_TIMESTAMP()) DESC, f.reappeared DESC, f.first_seen DESC, f.id DESC";
         $count = $this->db->prepare("SELECT COUNT(*) FROM findings f JOIN clients c ON c.id = f.client_id WHERE {$sqlWhere}");
         $count->execute($params);
         $stmt = $this->db->prepare(
-            "SELECT f.*, c.name AS client_name, u.username AS triaged_by_username, au.username AS assignee_username, " . self::GROUP_KEY_SQL . " AS group_key FROM findings f
+            "SELECT f.*, c.name AS client_name, u.username AS triaged_by_username, au.username AS assignee_username, au.display_name AS assignee_display, " . self::GROUP_KEY_SQL . " AS group_key FROM findings f
              JOIN clients c ON c.id = f.client_id LEFT JOIN users u ON u.id = f.triaged_by LEFT JOIN users au ON au.id = f.assigned_to
              WHERE {$sqlWhere} ORDER BY {$order}
              LIMIT :lim OFFSET :off"
@@ -87,7 +88,7 @@ final class FindingRepository
         // Due filters: the nearest deadline first (as the flat list); otherwise the most important first.
         $order = ($f['due'] ?? '') !== ''
             ? "MIN(CASE WHEN f.status = 'open' THEN f.due_at END), group_key"
-            : "SUM(f.status = 'open') > 0 DESC, MAX(f.severity = 'fail') DESC, COUNT(*) DESC, MIN(f.first_seen) DESC, group_key";
+            : "SUM(f.status = 'open') > 0 DESC, MAX(f.severity = 'fail') DESC, MAX(f.status = 'open' AND f.due_at < UTC_TIMESTAMP()) DESC, COUNT(*) DESC, MIN(f.first_seen) DESC, group_key";
         $count = $this->db->prepare("SELECT COUNT(DISTINCT {$key}) FROM findings f JOIN clients c ON c.id = f.client_id WHERE {$sqlWhere}");
         $count->execute($params);
         $stmt = $this->db->prepare(
@@ -114,7 +115,7 @@ final class FindingRepository
             // At most MEMBERS_SHOWN per group, capped in SQL (a port open on thousands of hosts stays one small page).
             $m = $this->db->prepare(
                 "SELECT * FROM (
-                    SELECT f.*, {$key} AS group_key, au.username AS assignee_username,
+                    SELECT f.*, {$key} AS group_key, au.username AS assignee_username, au.display_name AS assignee_display,
                            ROW_NUMBER() OVER (PARTITION BY {$key} ORDER BY f.status = 'open' DESC, f.severity = 'fail' DESC, f.target, f.id) AS member_rank
                     FROM findings f JOIN clients c ON c.id = f.client_id LEFT JOIN users au ON au.id = f.assigned_to
                     WHERE {$sqlWhere} AND {$key} IN ({$in})
@@ -199,7 +200,8 @@ final class FindingRepository
     public function find(int $id): ?array
     {
         $stmt = $this->db->prepare('SELECT f.*, c.name AS client_name, c.is_archived AS client_archived, u.username AS triaged_by_username, a.last_scanned AS asset_last_scanned,
-                                           au.username AS assignee_username, au.is_active AS assignee_active, ab.username AS assigned_by_username,
+                                           au.username AS assignee_username, au.display_name AS assignee_display, au.is_active AS assignee_active,
+                                           ab.username AS assigned_by_username, ab.display_name AS assigned_by_display,
                                            vj.status AS verify_status, vj.summary AS verify_summary, vj.finished_at AS verify_finished_at
                                     FROM findings f JOIN clients c ON c.id = f.client_id LEFT JOIN users u ON u.id = f.triaged_by
                                     LEFT JOIN assets a ON a.id = f.asset_id LEFT JOIN users au ON au.id = f.assigned_to LEFT JOIN users ab ON ab.id = f.assigned_by

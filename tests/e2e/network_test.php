@@ -162,7 +162,7 @@ return [
         $sonic = $dev('10.93.0.51');
         Assert::same(['SonicWall', 'TZ 370', 'SonicOS 7.0.1-5145'], [$sonic['vendor'] ?? '', $sonic['model'] ?? '', $sonic['firmware'] ?? '']);
         Assert::same([], $dev('10.93.0.52'), 'the UniFi switch only speaks SNMPv2c: no answer to SNMPv3');
-        Assert::contains('2 device(s) answered, 1 did not', (string) App::snmpSettings()->find($site)['last_result']);
+        Assert::contains('2 devices answered, 1 did not', (string) App::snmpSettings()->find($site)['last_result']);
         // Findings: the SonicWall has run for 400 days.
         App::findingsEngine()->refreshClient($cid);
         $titles = $ctx->db->query("SELECT title FROM findings WHERE client_id = {$cid} AND status = 'open'")->fetchAll(PDO::FETCH_COLUMN);
@@ -219,7 +219,7 @@ return [
         $mockLog = (string) @file_get_contents(dirname($ctx->feedsLog) . '/mock-snmp.log');
         Assert::notContains('Made-Up-Community-3', $mockLog);
         Assert::same(1, substr_count((string) App::snmpSettings()->find($site)['last_result'], 'answered'), 'one read: ' . App::snmpSettings()->find($site)['last_result']);
-        Assert::contains('1 device(s) answered.', (string) App::snmpSettings()->find($site)['last_result'], 'only the listed switch was read');
+        Assert::contains('1 device answered.', (string) App::snmpSettings()->find($site)['last_result'], 'only the listed switch was read');
         // Off: settings and what devices reported go; the agent deletes what it holds.
         $admin->submit('/clients/' . $cid . '/agents', '/clients/' . $cid . '/sites/' . $site . '/snmp/remove', []);
         Assert::same(null, App::snmpSettings()->find($site));

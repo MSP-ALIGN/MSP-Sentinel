@@ -116,7 +116,7 @@ return [
         Assert::notContains('test-secret-value', $audit, 'secret never audited');
 
         $admin->submit('/admin/integrations/ninjaone', '/admin/integrations/ninjaone/test', []);
-        Assert::contains('Connected: the API app can see 3 organization(s)', $admin->get('/admin/integrations/ninjaone')->body);
+        Assert::contains('Connected: the API app can see 3 organizations', $admin->get('/admin/integrations/ninjaone')->body);
         // Saving again with the secret field empty keeps the saved secret.
         $admin->submit('/admin/integrations/ninjaone', '/admin/integrations/ninjaone', ['host' => 'app.ninjarmm.com', 'client_id' => 'test-client', 'client_secret' => '', 'enabled' => '1']);
         Assert::same('test-secret-value', App::settings()->getSecret('ninjaone_client_secret'));

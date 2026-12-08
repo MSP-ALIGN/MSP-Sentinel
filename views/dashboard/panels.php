@@ -15,8 +15,23 @@ $feedOk = static fn (?int $age): bool => $age !== null && $age <= 2 * 86400;
 ?>
 <div class="ops-strip" role="status">
     <span class="ops-chip <?= $o['paused'] ? 'is-bad' : 'is-ok' ?>"><i class="bi <?= $o['paused'] ? 'bi-pause-circle' : 'bi-broadcast' ?>" aria-hidden="true"></i><?= e($o['paused'] ? __('Scanning PAUSED') : __('Scanning armed')) ?></span>
-    <span class="ops-chip <?= $o['worker_age'] !== null && $o['worker_age'] <= 300 ? 'is-ok' : 'is-bad' ?>"><i class="bi bi-cpu" aria-hidden="true"></i><?= e(__('Worker')) ?> <b><?= e($ago($o['worker_age'])) ?></b></span>
-    <span class="ops-chip <?= $feedOk($o['feed_age']['kev']) && $feedOk($o['feed_age']['epss']) ? 'is-ok' : 'is-warn' ?>"><i class="bi bi-database-down" aria-hidden="true"></i><?= e(__('Threat feeds')) ?> <b><?= e($ago($o['feed_age']['kev'])) ?></b></span>
+    <?php
+    // 1.80: a red or amber chip says what is wrong (tooltip) and, for admins, links to where it is fixed.
+    $workerOk = $o['worker_age'] !== null && $o['worker_age'] <= 300;
+    $feedsOk = $feedOk($o['feed_age']['kev']) && $feedOk($o['feed_age']['epss']);
+    $chip = static function (string $cls, string $icon, string $text, string $tip, ?string $href): string {
+        $inner = '<i class="bi ' . e($icon) . '" aria-hidden="true"></i>' . $text;
+        return $href !== null
+            ? '<a class="ops-chip ' . e($cls) . '" href="' . e(url($href)) . '" title="' . e($tip) . '">' . $inner . '</a>'
+            : '<span class="ops-chip ' . e($cls) . '" title="' . e($tip) . '">' . $inner . '</span>';
+    };
+    ?>
+    <?= $chip($workerOk ? 'is-ok' : 'is-bad', 'bi-cpu', e(__('Worker')) . ' <b>' . e($ago($o['worker_age'])) . '</b>',
+        $workerOk ? __('The background worker is running.') : (can('system.manage') ? __('The background worker (cron job) is not running, so nothing is scanned. Open System to check it.') : __('The background worker (cron job) is not running, so nothing is scanned. Tell an admin.')),
+        !$workerOk && can('system.manage') ? '/admin/system' : null) ?>
+    <?= $chip($feedsOk ? 'is-ok' : 'is-warn', 'bi-database-down', e(__('Threat feeds')) . ' <b>' . e($ago($o['feed_age']['kev'])) . '</b>',
+        $feedsOk ? __('The known-exploited and exploit-likelihood feeds are up to date.') : (can('settings.manage') ? __('The threat feeds have not been fetched in the last two days. Open Settings → Vulnerability data to fetch them.') : __('The threat feeds have not been fetched in the last two days. Tell an admin.')),
+        !$feedsOk && can('settings.manage') ? '/admin/settings#feeds' : null) ?>
     <span class="ops-chip <?= $o['running'] > 0 ? 'is-live' : '' ?>"><i class="bi bi-radar" aria-hidden="true"></i><?= e(__('{r} running · {q} queued', ['r' => $o['running'], 'q' => $o['queued']])) ?></span>
     <span class="ops-chip"><i class="bi bi-clock" aria-hidden="true"></i><?= e($o['paused'] ? __('Scan windows on hold (paused)') : ($o['windows_open'] > 0 ? __('{n} scan window(s) open', ['n' => $o['windows_open']]) : ($o['next_window'] !== null ? __('Next window: {c} in {t}', ['c' => $o['next_window']['client'], 't' => $duration($o['next_window']['in'])]) : __('No scan windows')))) ?></span>
     <span class="ops-chip <?= $d['authorisations']['ending'] > 0 ? 'is-warn' : '' ?>"><i class="bi bi-file-earmark-check" aria-hidden="true"></i><?= e(__('{a} active scan authorizations', ['a' => $d['authorisations']['active']])) ?><?= $d['authorisations']['ending'] > 0 ? ' · ' . e(__('{n} ending within 30 days', ['n' => $d['authorisations']['ending']])) : '' ?></span>
@@ -45,7 +60,7 @@ $feedOk = static fn (?int $age): bool => $age !== null && $age <= 2 * 86400;
         <a class="kpi kpi-fail" href="<?= e(url('/findings', ['severity' => 'fail'])) ?>"><span class="kpi-n"><?= (int) $d['totals']['fail'] ?></span><span class="kpi-l"><i class="bi bi-x-octagon" aria-hidden="true"></i> <?= e(__('Open Fail')) ?></span></a>
         <a class="kpi kpi-warn" href="<?= e(url('/findings', ['severity' => 'warn'])) ?>"><span class="kpi-n"><?= (int) $d['totals']['warn'] ?></span><span class="kpi-l"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> <?= e(__('Open Warning')) ?></span></a>
         <a class="kpi kpi-kev" href="<?= e(url('/findings', ['type' => 'vuln', 'severity' => 'fail'])) ?>"><span class="kpi-n"><?= (int) $d['totals']['kev'] ?></span><span class="kpi-l"><i class="bi bi-bug" aria-hidden="true"></i> <?= e(__('Known exploited (open Fail findings)')) ?><?php if ($d['kevPossible'] > 0): ?><br><?= e(__('+{n} possible CVE(s), version unknown', ['n' => $d['kevPossible']])) ?><?php endif; ?></span></a>
-        <div class="kpi kpi-cert"><span class="kpi-n"><?= (int) $d['certsSoon'] ?></span><span class="kpi-l"><i class="bi bi-shield-exclamation" aria-hidden="true"></i> <?= e(__('Certs ≤ 14 days')) ?></span></div>
+        <a class="kpi kpi-cert" href="<?= e(url('/findings', ['type' => 'tls', 'status' => 'open'])) ?>"><span class="kpi-n"><?= (int) $d['certsSoon'] ?></span><span class="kpi-l"><i class="bi bi-shield-exclamation" aria-hidden="true"></i> <?= e(__('Certs ≤ 14 days')) ?></span></a>
         <div class="kpi"><span class="kpi-n"><?= (int) $d['surface']['hosts'] ?></span><span class="kpi-l"><i class="bi bi-hdd-network" aria-hidden="true"></i> <?= e(__('Hosts watched')) ?></span></div>
         <div class="kpi"><span class="kpi-n"><?= (int) $d['surface']['services'] ?></span><span class="kpi-l"><i class="bi bi-door-open" aria-hidden="true"></i> <?= e(__('Open services')) ?></span></div>
     </section>

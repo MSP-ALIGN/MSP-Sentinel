@@ -29,9 +29,15 @@ $statusBadge = ['met' => ['success', __('Met')], 'partial' => ['warning', __('Pa
     </div>
     <div class="card-body">
     <?php if (!$alignOn && !$linked): ?>
-        <p class="mb-0 text-body-secondary"><?= e(can('integrations.link')
+        <?php // 1.80: the shared empty state, with a link to Integrations for those who can open it. ?>
+        <?php $emptyIcon = 'bi-clipboard-check';
+        $emptyText = can('integrations.link')
             ? __('Connect MSP Align under Administration → Integrations to see this client\'s compliance frameworks here, with Sentinel\'s findings matched to their controls.')
-            : __('Compliance frameworks appear here once MSP Align is connected (Administration → Integrations).')) ?></p>
+            : __('Compliance frameworks appear here once MSP Align is connected (Administration → Integrations).');
+        if (can('integrations.manage') && \Sentinel\Core\App::auth()->clientIds() === null) {
+            $emptyAction = ['url' => '/admin/integrations', 'label' => __('Open Integrations')];
+        }
+        require __DIR__ . '/../partials/empty.php'; ?>
     <?php elseif (!$linked): ?>
         <p class="small"><?= e(__('Link this client to its MSP Align client to see its compliance frameworks here.')) ?></p>
         <?php if ($alignClients['error'] !== ''): ?>

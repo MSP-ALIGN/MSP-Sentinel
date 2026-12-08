@@ -2,6 +2,29 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.80.0 (2026-12-08): Polish: clearer workflows, cleaner pages, better on phones
+
+- **A clear first day.** Administration → Overview shows a **Finish setup** list (scan worker running, email on, a
+  second admin, backups, HTTPS) until it is done. A new client shows **Get started with this client**: record the
+  authorization, run the first scan, add an agent, send a report. After the first authorization you go straight back
+  to the client, where **Scan now** is next.
+- **A work queue on the dashboard:** findings assigned to you, plus overdue, due soon and unassigned across your
+  clients, one click each. The Getting started checklist folds away once you have begun.
+- **Email a report** from its page: up to five recipients, prefilled from the client's report recipients, with the
+  report attached. Same permission as creating reports; demo and archived clients never email, and each person can
+  send 10 an hour.
+- **Findings are easier to work through.** Overdue findings come first within each grade; due dates read "Due in 3
+  days" or "2 days overdue"; owners show by name; a finding's page is titled with the finding, with Fix above Triage.
+- **One look everywhere.** Page buttons (Add client, Add user, Add role, API reference) sit in the page header;
+  buttons are in normal case; destructive buttons are red and the confirm dialog repeats the button's own words;
+  messages have an icon and can be closed; empty pages say what to do next.
+- **Better on phones.** Lists show the key columns with the rest on a second line, tabs scroll instead of wrapping,
+  the permission table keeps its first column in view, and buttons are easier to tap.
+- **Plain wording.** Counts read "1 problem needs attention", not "1 problem(s) need(s)"; the audit log says "Signed
+  in" and "Two-factor set up"; Help shows numbered steps with search first; long settings (ITFlow tickets, Microsoft
+  sign-in, outbound events) show only what applies.
+- No migrations; agents don't need updating.
+
 ### 1.79.2 (2026-12-07): Works with ITFlow's latest API
 
 - **Clear reasons when ITFlow refuses.** The newest ITFlow (26.12) checks the API key's user's role on every call and

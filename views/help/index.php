@@ -6,6 +6,7 @@
  * goes under Reference), each card with an id anchor (the slug of its title, e.g. /help#searching-and-filtering).
  * The filter box filters the cards of every section; a section whose cards all are hidden is hidden too
  * (data-filter-group, sentinel.js). The release history is last, folded away. Every value is escaped with e().
+ * 1.80: the search box comes first; numbered steps are a list; each topic links back to the contents.
  */
 $sections = [
     'start' => ['id' => 'start-here', 'title' => __('Start here'), 'icon' => 'bi-flag'],
@@ -21,10 +22,38 @@ foreach (($entries['topics'] ?? []) as $topic) {
 /** The anchor for a topic title: lower case, runs of other characters as "-" (the result is escaped where used). */
 $slug = static fn (string $title): string => trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower($title)), '-');
 $releases = $entries['releases'] ?? [];
+/**
+ * Paragraphs into blocks (1.80): consecutive "N. text" paragraphs become one numbered list (start = the first N);
+ * everything else stays a paragraph string. Trusted help text; escaped where shown.
+ *
+ * @param list<string> $paragraphs
+ * @return list<string|array{start:int,items:list<string>}>
+ */
+$blocks = static function (array $paragraphs): array {
+    $out = [];
+    foreach ($paragraphs as $p) {
+        if (preg_match('/^(\d{1,2})\. (.+)$/s', (string) $p, $m) === 1) {
+            $last = array_key_last($out);
+            if ($last !== null && is_array($out[$last])) {
+                $out[$last]['items'][] = $m[2];
+                continue;
+            }
+            $out[] = ['start' => (int) $m[1], 'items' => [$m[2]]];
+            continue;
+        }
+        $out[] = (string) $p;
+    }
+    return $out;
+};
 ?>
 <div class="row g-3">
     <div class="col-xl-9">
-        <nav class="card mb-3" aria-labelledby="help-toc-title">
+        <?php // 1.80: search first, then the contents. ?>
+        <div class="d-flex align-items-center gap-2 mb-3"><label class="visually-hidden" for="help-filter"><?= e(__('Search the help')) ?></label>
+            <input class="form-control" type="search" id="help-filter" maxlength="100" data-filter-list="#help-topics" data-filter-count="#help-filter-count" data-filter-from-url placeholder="<?= e(__('Search the help…')) ?>">
+            <span class="small text-body-secondary text-nowrap" id="help-filter-count" aria-live="polite"></span></div>
+
+        <nav class="card mb-3" aria-labelledby="help-toc-title" id="help-contents">
             <div class="card-header"><h2 class="card-title h5 mb-0" id="help-toc-title"><?= e(__('Contents')) ?></h2></div>
             <div class="card-body">
                 <ul class="list-unstyled mb-0" id="help-toc">
@@ -39,10 +68,6 @@ $releases = $entries['releases'] ?? [];
             </div>
         </nav>
 
-        <div class="d-flex align-items-center gap-2 mb-3"><label class="visually-hidden" for="help-filter"><?= e(__('Search the help')) ?></label>
-            <input class="form-control" type="search" id="help-filter" maxlength="100" data-filter-list="#help-topics" data-filter-count="#help-filter-count" data-filter-from-url placeholder="<?= e(__('Search the help…')) ?>">
-            <span class="small text-body-secondary text-nowrap" id="help-filter-count" aria-live="polite"></span></div>
-
         <div id="help-topics">
             <?php foreach ($sections as $key => $s): if ($grouped[$key] === []) { continue; } ?>
             <section data-filter-group id="<?= e($s['id']) ?>" class="mb-4" aria-labelledby="<?= e($s['id']) ?>-title">
@@ -53,9 +78,15 @@ $releases = $entries['releases'] ?? [];
                     <?php foreach ((array) ($topic['old_anchors'] ?? []) as $old): ?><span id="<?= e($slug((string) $old)) ?>"></span><?php endforeach; ?>
                     <div class="card-header"><h3 class="card-title h5 mb-0"><?= e($topic['title']) ?></h3></div>
                     <div class="card-body">
-                        <?php foreach ($topic['paragraphs'] as $paragraph): ?>
-                        <p><?= e($paragraph) ?></p>
+                        <?php // 1.80: runs of "1. ...", "2. ..." paragraphs are shown as a numbered list. ?>
+                        <?php foreach ($blocks($topic['paragraphs']) as $block): ?>
+                        <?php if (is_array($block)): ?>
+                        <ol<?= $block['start'] !== 1 ? ' start="' . e($block['start']) . '"' : '' ?>><?php foreach ($block['items'] as $item): ?><li><?= e($item) ?></li><?php endforeach; ?></ol>
+                        <?php else: ?>
+                        <p><?= e($block) ?></p>
+                        <?php endif; ?>
                         <?php endforeach; ?>
+                        <a class="small link-secondary" href="#help-contents"><i class="bi bi-arrow-up me-1" aria-hidden="true"></i><?= e(__('Back to contents')) ?></a>
                     </div>
                 </div>
                 <?php endforeach; ?>

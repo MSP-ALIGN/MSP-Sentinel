@@ -118,10 +118,10 @@ return [
         Assert::status(422, $admin->submit($form, $post, $authForm('203.0.113.10', ['valid_from' => $from, 'valid_until' => $twoYears->modify('+1 day')->format('Y-m-d')])), 'two years and a day refused');
 
         $ok = $admin->submit($form, $post, $authForm("# public IPs\n203.0.113.10\n198.51.100.0/24\nlakeshore.example\n*.lakeshore.example"));
-        Assert::redirect('/clients/' . $id . '/authorisations', $ok);
+        Assert::redirect('/clients/' . $id, $ok, 'the first authorization leads to the Overview (Scan now is next)');
         $page = $admin->get('/clients/' . $id);
         $all = $ctx->clientPages($admin, (int) $id);
-        Assert::contains('Authorization recorded with 4 scope entries', $page->body);
+        Assert::contains('Authorization recorded (scope entries: 4)', $page->body);
         $auths = $ctx->clientSection($admin, (int) $id, 'authorisations');
         Assert::contains('Dana Example', $auths);
         Assert::contains('*.lakeshore.example', $auths);

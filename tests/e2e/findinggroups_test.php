@@ -119,7 +119,7 @@ return [
         Assert::same(1, substr_count($html, 'CVE-2099-0901 in Example SSH 1.0 (9.1 Critical) · 2 targets'), 'one block for the CVE, with its target count');
         Assert::contains('203.0.113.95:22', $html);
         Assert::contains('203.0.113.96:22', $html);
-        Assert::contains('2 issue(s), 3 finding(s)', $html, 'the Fail heading counts issues and findings');
+        Assert::contains('2 issues, 3 findings', $html, 'the Fail heading counts issues and findings');
         $exec = App::reportService()->generate(App::clients()->find($cid), 'executive', gmdate('Y-m-d'), gmdate('Y-m-d'), null, 'Test');
         $eh = (string) $ctx->db->query("SELECT html FROM reports WHERE id = {$exec}")->fetchColumn();
         Assert::same(1, substr_count($eh, 'CVE-2099-0901 in Example SSH'), 'the executive summary lists the issue once');

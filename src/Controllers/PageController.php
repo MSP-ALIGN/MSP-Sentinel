@@ -26,7 +26,11 @@ final class PageController extends Controller
             // Engagements someone else created that this user can approve (1.34: approvals were easy to miss).
             'awaitingApproval' => $isAdmin ? App::engagements()->awaitingApprovalBy((int) $this->user()['id'], App::auth()->clientIds(), \Sentinel\Controllers\EngagementController::twoPerson()) : [],
             // The first-run checklist (1.51), for whoever sets Sentinel up; it counts every client, so only for users who see all.
-            'setup' => self::setupSteps()]);
+            'setup' => self::setupSteps(),
+            // 1.80: "My work" at the top: the same counts as the Findings page's quick filters (only the user's clients).
+            'fixCounts' => App::fixWorkflow()->counts((int) $this->user()['id'], App::auth()->clientIds()),
+            // Demo clients never count as setup steps; the checklist says so when there are some.
+            'demoClients' => (int) App::db()->query('SELECT COUNT(*) FROM clients WHERE is_demo = 1')->fetchColumn()]);
     }
 
     /**
@@ -79,7 +83,7 @@ final class PageController extends Controller
             'trend' => $data->trend(90, null, $totals['fail'], $totals['warn']),
             // 1.62: the clients whose risk score changed most in 30 days (only the user's clients: $clients is filtered).
             'movers' => App::scoreHistory()->movers($clients, 30, 6),
-            'activity' => $data->activity(12),
+            'activity' => $data->activity(8), // 1.80: 8 rows keep the panel level with Top exposures
             'surface' => $data->surface(),
             'top' => $data->topExposures(6),
             'certs' => $data->certificates(30),

@@ -61,7 +61,11 @@ $clientId = (int) $client['id'];
                 <div class="mb-3">
                     <label for="document" class="form-label"><?= e(__('Signed authorization (PDF, at most 10 MB)')) ?></label>
                     <input type="file" class="form-control<?= $invalid('document') ?>" id="document" name="document" accept="application/pdf,.pdf" required>
-                    <div class="form-text"><?= e(__('It should name the targets, the tests, the window and who may run them. A sample form (with an annex for pen tests) is in the documentation: docs/authorisation-form.md on GitHub.')) ?></div>
+                    <?php // 1.80: the sample form is a link (source address from Settings, only http(s) is linked). ?>
+                    <?php $src = rtrim((string) \Sentinel\Core\App::settings()->get('source_url'), '/'); ?>
+                    <div class="form-text"><?= e(__('It should name the targets, the tests, the window and who may run them.')) ?>
+                        <?php if (preg_match('#^https?://#i', $src) === 1): ?><a href="<?= e($src . '/blob/HEAD/docs/authorisation-form.md') ?>" rel="noopener noreferrer" target="_blank"><?= e(__('Sample authorization form (with a pen-test annex)')) ?></a>
+                        <?php else: ?><?= e(__('A sample form (with an annex for pen tests) is in the documentation: docs/authorisation-form.md.')) ?><?php endif; ?></div>
                     <?php $field = 'document'; require __DIR__ . '/../partials/field_error.php'; ?>
                 </div>
                 <div class="row g-2">

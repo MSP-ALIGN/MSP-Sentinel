@@ -15,6 +15,30 @@ namespace Sentinel\Core;
  */
 final class View
 {
+    /** Page actions (1.80): HTML a view hands to the layout, printed right of the page heading. */
+    private static string $actions = '';
+
+    /**
+     * Set the page's main actions (buttons or links), shown by the layout to the right of the page heading, so every
+     * page keeps its primary action in the same place.
+     *
+     * Security: the caller passes already-rendered, escaped HTML from a template (never input); it is printed as is.
+     *
+     * @param string $html Rendered buttons/links (each value already escaped with e()).
+     */
+    public static function setActions(string $html): void
+    {
+        self::$actions = $html;
+    }
+
+    /**
+     * The page actions set by the current view ('' when none).
+     */
+    public static function actions(): string
+    {
+        return self::$actions;
+    }
+
     /**
      * Render a template inside a layout.
      *
@@ -24,6 +48,7 @@ final class View
      */
     public static function render(string $template, array $data = [], ?string $layout = 'app'): string
     {
+        self::$actions = '';
         $content = self::renderFile($template, $data);
         if ($layout === null) {
             return $content;

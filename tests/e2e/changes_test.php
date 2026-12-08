@@ -44,7 +44,7 @@ return [
         $rows = $ctx->db->query("SELECT change_type, item, risky FROM changes WHERE client_id = {$cid} ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
         Assert::same([['change_type' => 'added', 'item' => (string) $gone, 'risky' => 1], ['change_type' => 'removed', 'item' => '9999', 'risky' => 0]], $rows);
         Assert::true((int) $ctx->db->query("SELECT COUNT(*) FROM notifications WHERE kind = 'change'")->fetchColumn() > $notesBefore, 'the opened port alerts');
-        Assert::contains('risky change(s) at Change Example Co', (string) $ctx->db->query("SELECT title FROM notifications WHERE kind = 'change' ORDER BY id DESC LIMIT 1")->fetchColumn());
+        Assert::contains('1 risky change at Change Example Co', (string) $ctx->db->query("SELECT title FROM notifications WHERE kind = 'change' ORDER BY id DESC LIMIT 1")->fetchColumn());
 
         // The client's Changes page, in its menu with a count; the page across clients.
         $page = $admin->get('/clients/' . $cid . '/changes')->body;
@@ -142,7 +142,7 @@ return [
         $t->alert($cid, array_merge($a, $b));
         $users = (int) $ctx->db->query("SELECT COUNT(*) FROM users WHERE is_active = 1 AND all_clients = 1")->fetchColumn();
         Assert::same($before + $users, (int) $ctx->db->query("SELECT COUNT(*) FROM notifications WHERE kind = 'change'")->fetchColumn(), 'one notification per user for the whole scan');
-        Assert::contains('2 risky change(s) at Change Noise Co', (string) $ctx->db->query("SELECT title FROM notifications WHERE kind = 'change' ORDER BY id DESC LIMIT 1")->fetchColumn());
+        Assert::contains('2 risky changes at Change Noise Co', (string) $ctx->db->query("SELECT title FROM notifications WHERE kind = 'change' ORDER BY id DESC LIMIT 1")->fetchColumn());
 
         // Email: a domain whose MX lookup came back empty, or a failed lookup, is not observed (no false "removed").
         $worker = App::scanWorker(static function (string $l): void {

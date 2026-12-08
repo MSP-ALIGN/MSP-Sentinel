@@ -106,7 +106,7 @@ return [
         $s->set('display_timezone', 'America/Los_Angeles');
         $ctx->db->exec("UPDATE clients SET timezone = 'UTC' WHERE name = 'Still UTC Example'");
         $page = $admin->submit('/admin/settings', '/admin/settings', ['product_name' => $s->get('product_name'), 'source_url' => 'not a url', 'display_timezone' => 'Europe/Berlin'])->body;
-        Assert::contains('Move 1 client(s) to America/Los_Angeles', $page, 'the stored zone, not the one just typed');
+        Assert::contains('Move 1 client to America/Los_Angeles', $page, 'the stored zone, not the one just typed');
         $ctx->db->exec("UPDATE clients SET timezone = 'America/Los_Angeles' WHERE name = 'Still UTC Example'");
         } finally {
             $restore($ctx, $othersOnUtc);

@@ -26,10 +26,10 @@ $eventLabels = [
         <div class="card">
             <div class="card-header d-flex align-items-center flex-wrap gap-2">
                 <?= $findingSeverityBadge((string) $finding['severity']) ?> <?= $findingStatusBadge((string) $finding['status'], (int) $finding['reappeared'] === 1) ?>
-                <a class="ms-auto small" href="<?= e(url('/clients/' . (int) $finding['client_id'])) ?>"><?= e($finding['client_name']) ?></a>
+                <?php // 1.80: the title is the page heading and the client is named above it, so the header only adds the number. ?>
+                <span class="ms-auto small text-body-secondary">#<?= e($finding['id']) ?></span>
             </div>
             <div class="card-body">
-                <h2 class="h5"><?= e($finding['title']) ?></h2>
                 <p class="mb-2"><code><?= e($finding['target']) ?></code>
                     <?php if (($finding['device_id'] ?? null) !== null): ?> · <a href="<?= e(url('/clients/' . (int) $finding['client_id'] . '/devices/' . (int) $finding['device_id'])) ?>"><i class="bi bi-pc-display me-1" aria-hidden="true"></i><?= e(__('Device details')) ?></a> <span class="badge text-bg-dark"><?= e(__('Internal')) ?></span><?php endif; ?></p>
                 <p class="text-pre-line"><?= e($finding['detail']) ?></p>
@@ -68,33 +68,6 @@ $eventLabels = [
             </div>
         </div>
 
-        <?php if ($canTriage && $finding['status'] !== 'resolved' && (int) $finding['client_archived'] !== 1): ?>
-        <div class="card mt-3">
-            <div class="card-header"><h2 class="card-title h6 mb-0"><?= e(__('Triage')) ?></h2></div>
-            <form method="post" action="<?= e(url('/findings/' . (int) $finding['id'] . '/triage')) ?>" novalidate>
-            <div class="card-body">
-                <?= Csrf::field() ?>
-                <fieldset class="mb-3">
-                    <legend class="form-label fs-6"><?= e(__('Decision')) ?></legend>
-                    <?php foreach (['accepted' => __('Accept the risk (the client knows and accepts it)'), 'false_positive' => __('False positive (this is not really a problem; reopens if the evidence changes)'), 'open' => __('Reopen (undo an earlier decision)')] as $v => $l): ?>
-                    <?php if ($v === $finding['status']) { continue; } ?>
-                    <div class="form-check">
-                        <input class="form-check-input" type="radio" name="status" id="st-<?= e($v) ?>" value="<?= e($v) ?>" <?= $values['status'] === $v ? 'checked' : '' ?>>
-                        <label class="form-check-label" for="st-<?= e($v) ?>"><?= e($l) ?></label>
-                    </div>
-                    <?php endforeach; ?>
-                    <?php $field = 'status'; require __DIR__ . '/../partials/field_error.php'; ?>
-                </fieldset>
-                <label for="note" class="form-label"><?= e(__('Note (required)')) ?></label>
-                <textarea class="form-control<?= !empty($errors['note']) ? ' is-invalid' : '' ?>" id="note" name="note" rows="3" maxlength="2000" required><?= e($values['note']) ?></textarea>
-                <?php $field = 'note'; require __DIR__ . '/../partials/field_error.php'; ?>
-            </div>
-            <div class="card-footer"><button type="submit" class="btn btn-primary btn-sm"><?= e(__('Save decision')) ?></button></div>
-            </form>
-        </div>
-        <?php elseif (!empty($errors['status'])): ?>
-        <div class="alert alert-info mt-3"><?= e($errors['status']) ?></div>
-        <?php endif; ?>
     </div>
     <div class="col-lg-5">
         <div class="card mb-3" id="fix">
@@ -105,8 +78,8 @@ $eventLabels = [
                 <dl class="row mb-2">
                     <dt class="col-5"><?= e(__('Owner')) ?></dt>
                     <dd class="col-7"><?php if ($finding['assigned_to'] === null): ?><span class="text-body-secondary"><?= e(__('Unassigned')) ?></span>
-                        <?php else: ?><i class="bi bi-person me-1" aria-hidden="true"></i><?= e($finding['assignee_username'] ?? '?') ?><?php if ((int) ($finding['assignee_active'] ?? 1) !== 1): ?> <span class="badge text-bg-secondary"><?= e(__('inactive')) ?></span><?php endif; ?>
-                        <div class="text-body-secondary"><?= e(__('by {user}, {date}', ['user' => $finding['assigned_by_username'] ?? '?', 'date' => when($finding['assigned_at'] ?? '?')])) ?></div><?php endif; ?></dd>
+                        <?php else: ?><i class="bi bi-person me-1" aria-hidden="true"></i><?= e(($finding['assignee_display'] ?? '') !== '' ? $finding['assignee_display'] : ($finding['assignee_username'] ?? '?')) ?><?php if ((int) ($finding['assignee_active'] ?? 1) !== 1): ?> <span class="badge text-bg-secondary"><?= e(__('inactive')) ?></span><?php endif; ?>
+                        <div class="text-body-secondary"><?= e(__('by {user}, {date}', ['user' => ($finding['assigned_by_display'] ?? '') !== '' ? $finding['assigned_by_display'] : ($finding['assigned_by_username'] ?? '?'), 'date' => when($finding['assigned_at'] ?? '?')])) ?></div><?php endif; ?></dd>
                     <dt class="col-5"><?= e(__('Due')) ?></dt>
                     <dd class="col-7"><?php if ($finding['status'] !== 'open' || $finding['due_at'] === null): ?><span class="text-body-secondary"><?= e(__('Not due (only open findings are due)')) ?></span>
                         <?php else: ?><?= e(substr((string) $finding['due_at'], 0, 10)) ?> <span class="text-body-secondary"><?= e((int) $finding['due_custom'] === 1 ? __('(set by hand)') : __('(policy)')) ?></span><?php endif; ?></dd>
@@ -136,14 +109,17 @@ $eventLabels = [
                 <?php endif; ?>
                 <?php endif; ?>
                 <?php if ($verifiable && can('findings.verify')): ?>
-                <form method="post" data-confirm="<?= e(__('Recheck this finding now? Sentinel scans just this target again.')) ?>" action="<?= e(url('/findings/' . (int) $finding['id'] . '/verify')) ?>" class="d-inline">
+                <form method="post" data-confirm="<?= e(__('Recheck this finding now? Sentinel scans just this target again.')) ?>" action="<?= e(url('/findings/' . (int) $finding['id'] . '/verify')) ?>" class="mt-2">
                     <?= Csrf::field() ?>
                     <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i><?= e(__('Verify fix')) ?></button>
+                    <div class="form-text"><?= e(__('Rescans just this target in the client\'s scan window. Once every 10 minutes.')) ?></div>
                     <?php if (can('scans.outside_window')): ?>
-                    <div class="form-check form-check-inline ms-2 small"><input class="form-check-input" type="checkbox" name="outside_window" value="1" id="verify-outside"><label class="form-check-label" for="verify-outside"><?= e(__('Now, even outside the scan window')) ?></label></div>
+                    <?php // 1.80: the rarely used override is tucked away. ?>
+                    <details class="small mt-1"><summary><?= e(__('Run it now instead')) ?></summary>
+                        <div class="form-check mt-1"><input class="form-check-input" type="checkbox" name="outside_window" value="1" id="verify-outside"><label class="form-check-label" for="verify-outside"><?= e(__('Now, even outside the scan window')) ?></label></div>
+                    </details>
                     <?php endif; ?>
                 </form>
-                <div class="form-text"><?= e(__('Rechecks only this finding, if it is still in scope: in the client\'s scan window unless you tick "now". Once every 10 minutes.')) ?></div>
                 <?php endif; ?>
                 <?php if ($isAdmin && $finding['status'] === 'open'): ?>
                 <details class="mt-2"<?= !empty($errors['due']) ? ' open' : '' ?>>
@@ -162,6 +138,34 @@ $eventLabels = [
                 <?php endif; ?>
             </div>
         </div>
+        <?php // 1.80: Triage (the exception) after Fix (the usual path), so on a phone Fix comes first. ?>
+        <?php if ($canTriage && $finding['status'] !== 'resolved' && (int) $finding['client_archived'] !== 1): ?>
+        <div class="card mb-3">
+            <div class="card-header"><h2 class="card-title h6 mb-0"><?= e(__('Triage')) ?></h2></div>
+            <form method="post" action="<?= e(url('/findings/' . (int) $finding['id'] . '/triage')) ?>" novalidate>
+            <div class="card-body">
+                <?= Csrf::field() ?>
+                <fieldset class="mb-3">
+                    <legend class="form-label fs-6"><?= e(__('Decision')) ?></legend>
+                    <?php foreach (['accepted' => __('Accept the risk (the client knows and accepts it)'), 'false_positive' => __('False positive (this is not really a problem; reopens if the evidence changes)'), 'open' => __('Reopen (undo an earlier decision)')] as $v => $l): ?>
+                    <?php if ($v === $finding['status']) { continue; } ?>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="status" id="st-<?= e($v) ?>" value="<?= e($v) ?>" <?= $values['status'] === $v ? 'checked' : '' ?>>
+                        <label class="form-check-label" for="st-<?= e($v) ?>"><?= e($l) ?></label>
+                    </div>
+                    <?php endforeach; ?>
+                    <?php $field = 'status'; require __DIR__ . '/../partials/field_error.php'; ?>
+                </fieldset>
+                <label for="note" class="form-label"><?= e(__('Note (required)')) ?></label>
+                <textarea class="form-control<?= !empty($errors['note']) ? ' is-invalid' : '' ?>" id="note" name="note" rows="3" maxlength="2000" required><?= e($values['note']) ?></textarea>
+                <?php $field = 'note'; require __DIR__ . '/../partials/field_error.php'; ?>
+            </div>
+            <div class="card-footer"><button type="submit" class="btn btn-primary btn-sm"><?= e(__('Save decision')) ?></button></div>
+            </form>
+        </div>
+        <?php elseif (!empty($errors['status'])): ?>
+        <div class="alert alert-info"><?= e($errors['status']) ?></div>
+        <?php endif; ?>
         <div class="card">
             <div class="card-header"><h2 class="card-title h6 mb-0"><?= e(__('History')) ?></h2></div>
             <ul class="list-group list-group-flush small">

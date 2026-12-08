@@ -12,7 +12,7 @@ Create a branded report for a client, save it as a PDF, or export the findings a
 ## Create a report
 
 1. Either open **Reports** in the menu and use **Create a report** (pick the **Client**), or open the client's own
-   **Reports** page (under Manage).
+   **Reports** page (in the client's menu, under Changes).
 2. Choose the **Report**:
    - **Executive summary (for management)**: an overall rating, the top 5 risks in plain English, totals and a trend.
    - **Technical findings (for IT)**: every open finding with its evidence and how to fix it, what was fixed in the
@@ -24,9 +24,19 @@ Create a branded report for a client, save it as a PDF, or export the findings a
 
 ## Save it as a PDF or CSV
 
-1. On the report's page, click **Open report (print to PDF from the browser)**.
+1. On the report's page, click **Open / print to PDF**.
 2. Use your browser's **Print**, then **Save as PDF**.
 3. Or click **Download HTML** for a single file that works offline, or **Download findings (CSV)** for a spreadsheet.
+
+## Email a report
+
+1. On the report's page, find **Email this report** (anyone who can create reports sees it).
+2. Check the recipients: up to five addresses, separated by commas. The box starts with the client's report recipients.
+3. Click **Send** and confirm. Each recipient gets the report as an attachment; the audit log records who sent it to whom.
+
+Demo and archived clients never email reports, email must be on (Administration → Settings → Alerts), and each person can send
+10 reports an hour. A report that lists breached email addresses can only be emailed by someone who sees those
+addresses in full.
 
 ## Turn on monthly reports
 
