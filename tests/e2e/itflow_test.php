@@ -40,7 +40,7 @@ return [
         Assert::true($raw !== '' && !str_contains($raw, $key), 'key stored encrypted');
         $admin->submit('/admin/integrations/itflow', '/admin/integrations/itflow/test', []);
         $page = $admin->get('/admin/integrations/itflow')->body;
-        Assert::contains('Connected: the key can see 3 client(s) in ITFlow (2 active)', $page);
+        Assert::contains('Connected: the key can see 3 clients in ITFlow (2 active)', $page);
         Assert::notContains($key, $page, 'key never shown');
         Assert::notContains($key, implode("\n", $ctx->db->query('SELECT details FROM audit_log')->fetchAll(PDO::FETCH_COLUMN)), 'key never audited');
         // Off: Sync now refuses, and the worker doesn't sync.

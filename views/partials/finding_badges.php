@@ -27,10 +27,12 @@ $findingDueBadge = static function (array $f): string {
     $days = (int) floor(($due - time()) / 86400);
     if ($due < time()) {
         $late = max(1, (int) floor((time() - $due) / 86400)); // whole days late (at least 1)
-        return '<span class="badge text-bg-danger"><i class="bi bi-alarm me-1" aria-hidden="true"></i>' . e(__('Overdue {n} day(s)', ['n' => $late])) . '</span>';
+        return '<span class="badge text-bg-danger"><i class="bi bi-alarm me-1" aria-hidden="true"></i>' . e(__('{n} day(s) overdue', ['n' => $late])) . '</span>';
     }
     if ($due < time() + \Sentinel\Findings\FixWorkflow::DUE_SOON_DAYS * 86400) {
-        return '<span class="badge text-bg-warning"><i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>' . e(__('Due {date}', ['date' => gmdate('Y-m-d', $due)])) . '</span>';
+        // 1.80: how soon, in words ("Due today", "Due in 2 days"), with the date in the tooltip.
+        $label = $days < 1 ? __('Due today') : __('Due in {n} day(s)', ['n' => $days]);
+        return '<span class="badge text-bg-warning" title="' . e(gmdate('Y-m-d', $due)) . '"><i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>' . e($label) . '</span>';
     }
     return '<span class="badge text-bg-light border"><i class="bi bi-calendar-event me-1" aria-hidden="true"></i>' . e(__('Due {date}', ['date' => gmdate('Y-m-d', $due)])) . '</span>';
 };

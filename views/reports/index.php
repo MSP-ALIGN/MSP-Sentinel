@@ -7,22 +7,11 @@ use Sentinel\Core\Csrf;
 
 $kindLabel = static fn (string $k): string => match ($k) { 'executive' => __('Executive summary'), 'pentest' => __('Penetration test report'), 'retest' => __('Retest letter'), default => __('Technical findings') };
 ?>
-<div class="card">
-    <div class="card-header">
-        <form method="get" action="<?= e(url('/reports')) ?>" class="row g-2 align-items-end">
-            <div class="col-md-4">
-                <label class="form-label small mb-0" for="r-client"><?= e(__('Client')) ?></label>
-                <select class="form-select form-select-sm" id="r-client" name="client">
-                    <option value=""><?= e(__('All clients')) ?></option>
-                    <?php foreach ($clients as $c): ?><option value="<?= e($c['id']) ?>" <?= $clientFilter === (int) $c['id'] ? 'selected' : '' ?>><?= e($c['name']) ?></option><?php endforeach; ?>
-                </select>
-            </div>
-            <div class="col-auto"><button type="submit" class="btn btn-sm btn-outline-primary"><?= e(__('Filter')) ?></button></div>
-        </form>
-    </div>
-    <?php if (can('reports.create')): ?>
-    <div class="card-body border-bottom">
-        <h2 class="h6"><?= e(__('Create a report')) ?></h2>
+<?php // 1.80: creating a report comes first, in its own card; the list below has its client filter in its header. ?>
+<?php if (can('reports.create')): ?>
+<div class="card mb-3">
+    <div class="card-header"><h2 class="card-title h6 mb-0"><?= e(__('Create a report')) ?></h2></div>
+    <div class="card-body">
         <form method="post" action="<?= e(url('/reports')) ?>" class="row g-2 align-items-end">
             <?= Csrf::field() ?>
             <div class="col-md-4"><label class="form-label small mb-0" for="new-client"><?= e(__('Client')) ?></label>
@@ -45,9 +34,22 @@ $kindLabel = static fn (string $k): string => match ($k) { 'executive' => __('Ex
             <div class="col-md-2"><button type="submit" class="btn btn-primary btn-sm w-100"><i class="bi bi-file-earmark-plus me-1" aria-hidden="true"></i><?= e(__('Create report')) ?></button></div>
         </form>
     </div>
-    <?php endif; ?>
+</div>
+<?php endif; ?>
+<div class="card">
+    <div class="card-header d-flex flex-wrap align-items-center gap-2">
+        <h2 class="card-title h6 mb-0 me-auto"><?= e(__('Saved reports')) ?></h2>
+        <form method="get" action="<?= e(url('/reports')) ?>" class="d-flex gap-2 align-items-center">
+            <label class="visually-hidden" for="r-client"><?= e(__('Show reports for')) ?></label>
+            <select class="form-select form-select-sm" id="r-client" name="client">
+                <option value=""><?= e(__('All clients')) ?></option>
+                <?php foreach ($clients as $c): ?><option value="<?= e($c['id']) ?>" <?= $clientFilter === (int) $c['id'] ? 'selected' : '' ?>><?= e($c['name']) ?></option><?php endforeach; ?>
+            </select>
+            <button type="submit" class="btn btn-sm btn-outline-primary"><?= e(__('Filter')) ?></button>
+        </form>
+    </div>
     <?php if ($reports === []): ?>
-    <div class="card-body"><p class="text-body-secondary mb-0"><?= e(__('No reports yet.')) ?></p></div>
+    <div class="card-body"><?php $emptyIcon = 'bi-file-earmark-text'; $emptyText = __('No reports yet.'); $emptyHint = __('Create one above, or turn on monthly reports on a client\'s Reports page.'); require __DIR__ . '/../partials/empty.php'; ?></div>
     <?php else: ?>
     <div class="card-body p-0 table-responsive">
         <table class="table table-hover align-middle mb-0">

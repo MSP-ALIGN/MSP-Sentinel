@@ -160,7 +160,7 @@ return [
         Assert::true($f !== false, 'one finding for the server');
         Assert::same('fail', $f['severity'], 'a known-exploited CVE (and a critical one) fails');
         Assert::contains('Known exploited', $f['title']);
-        Assert::contains('3 package(s), 3 CVE(s)', $f['title']);
+        Assert::contains('3 packages, 3 CVEs', $f['title']);
         Assert::contains('example-tools 2.4.1-1ubuntu0.3 → 2.4.1-1ubuntu0.5', $f['detail']);
         Assert::same((int) $t['device_id'], (int) $f['device_id']);
         // The device page shows what was read and what is missing.

@@ -29,7 +29,7 @@ $invalid = static fn (string $f): string => !empty($errors[$f]) ? ' is-invalid' 
             <?php // 1.45: keeps this client out of the ITFlow sync (no rename, archive or restore) and out of ITFlow tickets. ?>
             <input class="form-check-input" type="checkbox" id="itflow_sync_off" name="itflow_sync_off" value="1"<?= ($values['itflow_sync_off'] ?? '0') === '1' ? ' checked' : '' ?>>
             <label class="form-check-label" for="itflow_sync_off"><?= e(__('Don\'t sync with ITFlow')) ?></label>
-            <div class="form-text"><?= e(__('The ITFlow sync leaves this client alone (no renames, archives or restores), and Sentinel makes no ITFlow tickets for it. Tickets already open in ITFlow are no longer followed (close them there if they are not needed). When you turn this off again, only findings from then on get tickets. Its ITFlow client ID is kept.')) ?></div>
+            <div class="form-text"><?= e(__('The ITFlow sync leaves this client alone (no renames, archives or restores) and no ITFlow tickets are made for it; open tickets are no longer followed. Its ITFlow client ID is kept.')) ?></div>
         </div>
         <div class="row g-3 mb-3">
             <div class="col-md-6">
@@ -43,16 +43,16 @@ $invalid = static fn (string $f): string => !empty($errors[$f]) ? ' is-invalid' 
                 <?php $field = 'timezone'; require __DIR__ . '/../partials/field_error.php'; ?>
             </div>
             <div class="col-6 col-md-3">
-                <label for="scan_window_start" class="form-label"><?= e(__('Scan window from')) ?></label>
+                <label for="scan_window_start" class="form-label"><?= e(__('Scan from')) ?></label>
                 <input type="time" class="form-control<?= $invalid('scan_window_start') ?>" id="scan_window_start" name="scan_window_start" value="<?= e($values['scan_window_start']) ?>" required>
                 <?php $field = 'scan_window_start'; require __DIR__ . '/../partials/field_error.php'; ?>
             </div>
             <div class="col-6 col-md-3">
-                <label for="scan_window_end" class="form-label"><?= e(__('to')) ?></label>
+                <label for="scan_window_end" class="form-label"><?= e(__('Scan until')) ?></label>
                 <input type="time" class="form-control<?= $invalid('scan_window_end') ?>" id="scan_window_end" name="scan_window_end" value="<?= e($values['scan_window_end']) ?>" required>
                 <?php $field = 'scan_window_end'; require __DIR__ . '/../partials/field_error.php'; ?>
             </div>
-            <div class="col-12 form-text mt-1"><?= e(__('Scans only run inside this window, in the client\'s timezone. A window like 22:00 to 06:00 runs overnight.')) ?></div>
+            <div class="col-12 form-text mt-1"><?= e(__('Scans only run inside this window, in the client\'s time zone. 22:00 to 06:00 runs overnight.')) ?></div>
         </div>
         <div class="row g-3 mb-3">
             <div class="col-md-6">

@@ -46,7 +46,7 @@ $invalid = static fn (string $f): string => !empty($errors[$f]) ? ' is-invalid' 
             <?php $field = 'display_timezone'; require __DIR__ . '/../partials/field_error.php'; ?>
         </div>
     </div>
-    <div class="card-footer"><button type="submit" class="btn btn-primary"><?= e(__('Save settings')) ?></button></div>
+    <div class="card-footer"><button type="submit" class="btn btn-primary btn-sm"><?= e(__('Save settings')) ?></button></div>
     </form>
 </div>
 <?php if (($utcClients ?? []) !== [] && ($mayEditClients ?? false)): ?>

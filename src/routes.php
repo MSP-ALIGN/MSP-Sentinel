@@ -191,6 +191,8 @@ $router->add('GET', '/reports/{id}', [ReportController::class, 'show'], ['client
 $router->add('GET', '/reports/{id}/view', [ReportController::class, 'view'], ['client' => 'report']);
 $router->add('GET', '/reports/{id}/download', [ReportController::class, 'download'], ['client' => 'report']);
 $router->add('GET', '/reports/{id}/csv', [ReportController::class, 'csv'], ['client' => 'report']);
+// 1.80: email one saved report (the same permission as creating reports; the report's client is access-checked).
+$router->add('POST', '/reports/{id}/email', [ReportController::class, 'email'], ['perm' => 'reports.create', 'client' => 'report']);
 $router->add('POST', '/reports/{id}/delete', [ReportController::class, 'delete'], ['perm' => 'reports.delete', 'client' => 'report']);
 $router->add('POST', '/admin/branding', [ReportController::class, 'branding'], ['perm' => 'settings.manage', 'all_clients' => true]);
 $router->add('GET', '/admin/branding/preview', [ReportController::class, 'brandingPreview'], ['perm' => 'settings.manage', 'all_clients' => true]);

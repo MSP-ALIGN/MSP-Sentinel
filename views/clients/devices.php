@@ -41,7 +41,7 @@ $chip = static function (string $sev, string $text): string {
                 <form method="post" action="<?= e(url('/clients/' . (int) $client['id'] . '/inventory/sync')) ?>" class="d-inline"><?= Csrf::field() ?><input type="hidden" name="source" value="<?= e($name) ?>"><button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i><?= e(__('Sync now')) ?></button></form>
                 <?php endif; ?>
                 <?php if ($isAdmin): ?>
-                <form method="post" action="<?= e(url('/clients/' . (int) $client['id'] . '/inventory/unlink')) ?>" class="d-inline" data-confirm="<?= e(__('Unlink? Its devices disappear from Sentinel and their findings are resolved.')) ?>"><?= Csrf::field() ?><input type="hidden" name="source" value="<?= e($name) ?>"><button type="submit" class="btn btn-sm btn-outline-secondary"><?= e(__('Unlink')) ?></button></form>
+                <form method="post" action="<?= e(url('/clients/' . (int) $client['id'] . '/inventory/unlink')) ?>" class="d-inline" data-confirm="<?= e(__('Unlink? Its devices disappear from Sentinel and their findings are resolved.')) ?>"><?= Csrf::field() ?><input type="hidden" name="source" value="<?= e($name) ?>"><button type="submit" class="btn btn-sm btn-outline-danger"><?= e(__('Unlink')) ?></button></form>
                 <?php endif; ?>
                 <?php if ($link['last_sync_message'] !== ''): ?><div class="w-100 text-body-secondary"><?= e($link['last_sync_message']) ?></div><?php endif; ?>
             <?php endif; ?>
@@ -54,7 +54,7 @@ $chip = static function (string $sev, string $text): string {
             <span><?= e(__('linked to {org}', ['org' => $offLink['org_name']])) ?></span>
             <span class="text-body-secondary">· <?= e(__('this RMM is turned off under Administration → Integrations, so it is not synced')) ?></span>
             <?php if ($isAdmin): ?>
-            <form method="post" action="<?= e(url('/clients/' . (int) $client['id'] . '/inventory/unlink')) ?>" class="d-inline" data-confirm="<?= e(__('Unlink? Its devices disappear from Sentinel and their findings are resolved.')) ?>"><?= Csrf::field() ?><input type="hidden" name="source" value="<?= e($offName) ?>"><button type="submit" class="btn btn-sm btn-outline-secondary"><?= e(__('Unlink')) ?></button></form>
+            <form method="post" action="<?= e(url('/clients/' . (int) $client['id'] . '/inventory/unlink')) ?>" class="d-inline" data-confirm="<?= e(__('Unlink? Its devices disappear from Sentinel and their findings are resolved.')) ?>"><?= Csrf::field() ?><input type="hidden" name="source" value="<?= e($offName) ?>"><button type="submit" class="btn btn-sm btn-outline-danger"><?= e(__('Unlink')) ?></button></form>
             <?php endif; ?>
         </div>
         <?php endforeach; ?>

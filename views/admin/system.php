@@ -9,6 +9,10 @@ use Sentinel\Core\Csrf;
 
 $badge = ['ok' => ['success', 'bi-check-circle', __('OK')], 'warn' => ['warning', 'bi-exclamation-triangle', __('Warning')], 'fail' => ['danger', 'bi-x-octagon', __('Problem')]];
 $fails = count(array_filter($checks, static fn (array $c): bool => $c['status'] === 'fail'));
+// 1.80: problems first, then warnings, then OK (stable within each), so what needs attention is at the top.
+$rank = ['fail' => 0, 'warn' => 1, 'ok' => 2];
+$checks = array_values($checks);
+uksort($checks, static fn (int $x, int $y): int => [$rank[$checks[$x]['status']] ?? 3, $x] <=> [$rank[$checks[$y]['status']] ?? 3, $y]);
 ?>
 <div class="row g-3">
 <div class="col-xl-8">
@@ -22,7 +26,7 @@ $fails = count(array_filter($checks, static fn (array $c): bool => $c['status'] 
             <tbody>
             <?php foreach ($checks as $c): [$cls, $icon, $word] = $badge[$c['status']]; ?>
             <tr><td class="text-nowrap"><span class="badge text-bg-<?= e($cls) ?>"><i class="bi <?= e($icon) ?> me-1" aria-hidden="true"></i><?= e($word) ?></span></td>
-                <th scope="row" class="text-nowrap"><?= e($c['label']) ?></th><td><?= e($c['detail']) ?></td></tr>
+                <th scope="row" class="text-md-nowrap"><?= e($c['label']) ?><div class="row-sub fw-normal"><?= e($c['detail']) ?></div></th><td class="d-none d-md-table-cell"><?= e($c['detail']) ?></td></tr>
             <?php endforeach; ?>
             </tbody>
         </table>
@@ -59,7 +63,7 @@ $fails = count(array_filter($checks, static fn (array $c): bool => $c['status'] 
             <?php else: ?>
             <?php if ($wu['pending'] && $wu['unclaimed']): ?>
             <div class="alert alert-warning py-2 mb-2"><?= e(__('The update request was not picked up: the update helper on the server is stopped. On the server, run: sudo systemctl reset-failed msp-sentinel-web-update.path && sudo systemctl restart msp-sentinel-web-update.path (or run sudo msp-sentinel-update).')) ?>
-                <form method="post" data-confirm="<?= e(__('Remove the waiting update request? The update will not run.')) ?>" action="<?= e(url('/admin/system/update')) ?>" class="mt-2"><?= Csrf::field() ?><input type="hidden" name="action" value="cancel"><button type="submit" class="btn btn-outline-secondary btn-sm"><?= e(__('Remove the waiting request')) ?></button></form></div>
+                <form method="post" data-confirm="<?= e(__('Remove the waiting update request? The update will not run.')) ?>" action="<?= e(url('/admin/system/update')) ?>" class="mt-2"><?= Csrf::field() ?><input type="hidden" name="action" value="cancel"><button type="submit" class="btn btn-outline-danger btn-sm"><?= e(__('Remove the waiting request')) ?></button></form></div>
             <?php elseif ($wu['pending']): ?>
             <p class="mb-2"><span class="badge text-bg-info"><?= e(__('Waiting')) ?></span> <?= e(__('The update was requested and starts within a few seconds.')) ?></p>
             <?php elseif ($st['state'] === 'running' && !$st['stale']): ?>
@@ -95,7 +99,7 @@ $fails = count(array_filter($checks, static fn (array $c): bool => $c['status'] 
             <?= Csrf::field() ?>
             <div class="form-check"><input class="form-check-input" type="checkbox" id="update_check_enabled" name="update_check_enabled" value="1" <?= $updateEnabled ? 'checked' : '' ?>>
                 <label class="form-check-label" for="update_check_enabled"><?= e(__('Check for updates daily')) ?></label></div>
-            <button type="submit" class="btn btn-outline-primary btn-sm mt-1"><?= e(__('Save update checks')) ?></button>
+            <button type="submit" class="btn btn-primary btn-sm mt-1"><?= e(__('Save update checks')) ?></button>
         </form>
         <?php if ($updateEnabled): ?>
         <form method="post" action="<?= e(url('/admin/system/updates')) ?>"><?= Csrf::field() ?><input type="hidden" name="action" value="check"><button type="submit" class="btn btn-outline-secondary btn-sm"><?= e(__('Check now')) ?></button></form>
@@ -251,7 +255,7 @@ $fails = count(array_filter($checks, static fn (array $c): bool => $c['status'] 
         <form method="post" action="<?= e(url('/admin/system/backups')) ?>" class="d-flex flex-wrap align-items-center gap-2"><?= \Sentinel\Core\Csrf::field() ?>
             <div class="form-check mb-0"><input class="form-check-input" type="checkbox" id="backup_external" name="backup_external" value="1" <?= !empty($backupExternal) ? 'checked' : '' ?>>
                 <label class="form-check-label small" for="backup_external"><?= e(__('Backups are made another way (for example VM snapshots): don\'t warn or alert about Sentinel\'s own backup job')) ?></label></div>
-            <button type="submit" class="btn btn-sm btn-outline-secondary"><?= e(__('Save backup settings')) ?></button>
+            <button type="submit" class="btn btn-sm btn-primary"><?= e(__('Save backup settings')) ?></button>
         </form>
     </div>
 </div>

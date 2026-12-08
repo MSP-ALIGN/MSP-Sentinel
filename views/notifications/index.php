@@ -11,7 +11,10 @@ $sev = ['fail' => ['text-bg-danger', 'bi-x-octagon', __('Fail')], 'warn' => ['te
             <button class="btn btn-sm btn-outline-secondary" type="submit"><i class="bi bi-check2-all me-1" aria-hidden="true"></i><?= e(__('Mark all as read')) ?></button></form></div>
     <?php endif; ?>
     <?php if ($notifications === []): ?>
-    <div class="card-body"><p class="text-body-secondary mb-0"><?= e(__('No notifications yet.')) ?></p></div>
+    <div class="card-body"><?php $emptyText = __('No notifications yet.'); $emptyIcon = 'bi-bell';
+        $emptyHint = __('You are notified here about new Fail findings, overdue findings, findings assigned to you and approvals waiting for you. Choose which also come by email under My profile → Preferences.');
+        $emptyAction = ['url' => '/profile#preferences', 'label' => __('Notification preferences')];
+        require __DIR__ . '/../partials/empty.php'; ?></div>
     <?php else: ?>
     <ul class="list-group list-group-flush">
         <?php foreach ($notifications as $n): ?>

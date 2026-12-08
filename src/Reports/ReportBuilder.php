@@ -71,7 +71,7 @@ final class ReportBuilder
         $rate = DashboardData::rate($open);
         $level = $rate['level'];
         $reason = match (true) {
-            $level === 'risk' && $rate['external_kev_fail'] > 0 => __('{n} known-exploited weakness(es) can be reached from the internet and need fixing now.', ['n' => $rate['external_kev_fail']]),
+            $level === 'risk' && $rate['external_kev_fail'] > 0 => __('{n} known-exploited weakness(es) reachable from the internet: fix now.', ['n' => $rate['external_kev_fail']]),
             // Many Warnings across several parts can reach a score of 50: name them, not "0 serious problems".
             $level === 'risk' && $fails === [] => __('No serious problems, but {n} item(s) together put the client at risk and should be fixed soon.', ['n' => count($warns)]),
             $level === 'risk' => __('{n} serious problem(s) need fixing now.', ['n' => count($fails)]),

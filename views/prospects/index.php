@@ -40,14 +40,16 @@ $gradeClass = static fn (string $g): string => ['A' => 'text-bg-success', 'B' =>
             <?php else: ?>
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
-                    <thead><tr><th scope="col"><?= e(__('Company')) ?></th><th scope="col"><?= e(__('Domain')) ?></th><th scope="col"><?= e(__('Grade')) ?></th><th scope="col"><?= e(__('Scanned')) ?></th></tr></thead>
+                    <thead><tr><th scope="col"><?= e(__('Company')) ?></th><th scope="col"><?= e(__('Domain')) ?></th><th scope="col"><?= e(__('Grade')) ?></th><th scope="col" class="d-none d-md-table-cell"><?= e(__('Scanned')) ?></th><?php if (can('clients.manage')): ?><th scope="col"><span class="visually-hidden"><?= e(__('Actions')) ?></span></th><?php endif; ?></tr></thead>
                     <tbody>
                     <?php foreach ($scans as $s): ?>
                         <tr>
                             <td><a href="<?= e(url('/prospects/' . (int) $s['id'])) ?>"><?= e($s['company']) ?></a></td>
                             <td><?= e($s['domain']) ?></td>
                             <td><span class="badge <?= e($gradeClass((string) $s['grade'])) ?>"><?= e($s['grade'] === '-' ? __('No grade') : __('Grade {g}', ['g' => $s['grade']])) ?></span></td>
-                            <td class="small"><?= e(when((string) $s['created_at'])) ?><?php if ($s['username'] !== null): ?><div class="text-body-secondary"><?= e($s['username']) ?></div><?php endif; ?></td>
+                            <td class="small d-none d-md-table-cell"><?= e(when((string) $s['created_at'])) ?><?php if ($s['username'] !== null): ?><div class="text-body-secondary"><?= e($s['username']) ?></div><?php endif; ?></td>
+                            <?php // 1.80: turning a prospect into a client is one click from the list too (same link as the prospect's page). ?>
+                            <?php if (can('clients.manage')): ?><td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="<?= e(url('/clients/new?prospect=' . (int) $s['id'])) ?>"><i class="bi bi-building-add me-1" aria-hidden="true"></i><?= e(__('Make a client')) ?></a></td><?php endif; ?>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>

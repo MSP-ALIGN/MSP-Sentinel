@@ -71,7 +71,7 @@ final class ReportPreview
             'period' => ['start' => $start, 'end' => $end],
             'client' => ['id' => 0, 'name' => __('Example Client Co.'), 'timezone' => 'UTC'],
             'brand' => $brand,
-            'rating' => ['level' => 'risk', 'score' => 52, 'reason' => __('1 known-exploited weakness(es) can be reached from the internet and need fixing now.')],
+            'rating' => ['level' => 'risk', 'score' => 52, 'reason' => __('1 known-exploited weakness(es) reachable from the internet: fix now.')],
             'counts' => ['fail' => 2, 'warn' => 2, 'new' => 3, 'fixed' => 1, 'accepted' => 0, 'false_positive' => 0, 'certs_expiring' => 1],
             'top' => $top, 'open_issue_count' => count($top), 'open' => $open, 'decided' => [], 'fixed' => $fixed,
             'scope' => ['203.0.113.0/28', 'client.example'],

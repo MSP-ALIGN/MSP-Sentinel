@@ -10,7 +10,7 @@ use Sentinel\Changes\ChangeRepository;
 use Sentinel\Core\Csrf;
 ?>
 <?php if ($changes === []): ?>
-<p class="text-body-secondary mb-0"><?= e(__('No changes yet. Sentinel records the current state on its first look, then lists what changes after that.')) ?></p>
+<?php $emptyIcon = 'bi-clock-history'; $emptyText = __('No changes yet.'); $emptyHint = __('Sentinel records the current state on its first look, then lists what changes after that.'); require __DIR__ . '/empty.php'; ?>
 <?php else: ?>
 <ul class="list-group list-group-flush change-list">
     <?php foreach ($changes as $c): $site = str_starts_with((string) $c['subject'], 'site:') ? (string) ($siteNames[(int) substr((string) $c['subject'], 5)] ?? '') : ''; ?>
@@ -37,6 +37,10 @@ use Sentinel\Core\Csrf;
                 <div class="small text-body-secondary"><?= e(__('Marked expected by {u} on {d}: {n}', ['u' => $c['expected_by_name'] ?? '?', 'd' => substr(when((string) $c['expected_at']), 0, 10), 'n' => $c['expected_note']])) ?></div>
                 <?php endif; ?>
             </div>
+            <?php if ($showClient && $markClient === null && (int) $c['risky'] === 1 && $c['expected_at'] === null): ?>
+            <?php // 1.80: across clients, a risky change links to its client's page, where it is reviewed. ?>
+            <a class="btn btn-sm btn-outline-secondary" href="<?= e(url('/clients/' . (int) $c['client_id'] . '/changes')) ?>"><?= e(__('Review on the client\'s page')) ?> <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+            <?php endif; ?>
             <?php if ($canMark && $markClient !== null && $c['expected_at'] === null): ?>
             <form method="post" action="<?= e(url('/clients/' . $markClient . '/changes/expected')) ?>" class="d-flex gap-1 change-expected">
                 <?= Csrf::field() ?><input type="hidden" name="change_id" value="<?= (int) $c['id'] ?>">

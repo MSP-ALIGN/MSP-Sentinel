@@ -139,7 +139,19 @@ final class ReportController extends Controller
             // Pen-test reports and retest letters keep the level only.
             $rating = ['level' => $rating, 'reason' => __('{f} Fail(s) and {w} Warning(s) from the engagement\'s tests.', ['f' => (int) ($snapshot['counts']['fail'] ?? 0), 'w' => (int) ($snapshot['counts']['warn'] ?? 0)])];
         }
-        return $this->page('reports/show', (string) $report['title'], ['report' => $report, 'counts' => $snapshot['counts'] ?? [], 'rating' => is_array($rating) ? $rating : null]);
+        $client = App::clients()->find((int) $report['client_id']);
+        return $this->page('reports/show', self::kindLabel((string) $report['kind']), ['report' => $report, 'counts' => $snapshot['counts'] ?? [], 'rating' => is_array($rating) ? $rating : null,
+            // 1.80: the email form starts with the client's monthly-report recipients; email off or a demo client hides it.
+            'emailTo' => (string) ($client['report_recipients'] ?? ''), 'emailOn' => App::settings()->get('email_enabled') === '1',
+            'isDemo' => (int) ($client['is_demo'] ?? 0) === 1, 'isArchived' => (int) ($client['is_archived'] ?? 0) === 1]);
+    }
+
+    /** The plain name of a report kind (1.80: the report page's heading; the client and period are shown below it). */
+    public static function kindLabel(string $kind): string
+    {
+        return match ($kind) {
+            'executive' => __('Executive summary'), 'pentest' => __('Penetration test report'), 'retest' => __('Retest letter'), default => __('Technical findings'),
+        };
     }
 
     /** GET /reports/{id}/view: the stored document itself, for reading and printing. */
@@ -176,6 +188,75 @@ final class ReportController extends Controller
     private function readable(string $text): string
     {
         return App::auth()->can('breach.addresses') ? $text : \Sentinel\Breach\BreachMonitor::maskAll($text);
+    }
+
+    /** At most this many report emails per user per hour (1.80). */
+    private const EMAILS_PER_HOUR = 10;
+
+    /**
+     * POST /reports/{id}/email (1.80): email this saved report, attached as a self-contained HTML file, to up to five
+     * addresses. Route: reports.create, the report's client access-checked, CSRF-checked by the router.
+     *
+     * Untrusted: the recipients field (each address validated, at most 5). Refused for demo and archived clients, when
+     * email is off in Settings, and when the report's findings hold email addresses (its branding is not checked) this
+     * user may only see masked (the attachment is the stored, unmasked document). Limited to EMAILS_PER_HOUR sends per user per hour,
+     * counted before the check so parallel requests can't exceed it; audited with the recipients.
+     */
+    public function email(Request $request, array $params): Response
+    {
+        $report = $this->report($params);
+        $id = (int) $report['id'];
+        $back = Response::redirect('/reports/' . $id);
+        $client = App::clients()->find((int) $report['client_id']);
+        if ($client === null) {
+            throw new HttpException(404);
+        }
+        if ((int) ($client['is_demo'] ?? 0) === 1) {
+            Session::flash('info', __('This is a demo client with made-up data: it never emails reports.'));
+            return $back;
+        }
+        if (App::settings()->get('email_enabled') !== '1') {
+            Session::flash('danger', __('Email is turned off (Administration → Settings → Alerts), so the report can\'t be sent.'));
+            return $back;
+        }
+        $list = array_values(array_unique(array_filter(array_map('trim', preg_split('/[,;\s]+/', $request->input('recipients')) ?: []))));
+        if ($list === [] || count($list) > 5 || array_filter($list, static fn (string $a): bool => !SmtpMailer::validAddress($a)) !== []) {
+            Session::flash('danger', __('Recipients: one to five valid email addresses, separated by commas.'));
+            return $back;
+        }
+        if ((int) ($client['is_archived'] ?? 0) === 1) {
+            Session::flash('info', __('This client is archived: restore it to email its reports.'));
+            return $back;
+        }
+        // The attachment is the stored, unmasked document. The check reads the report's data snapshot without its
+        // branding (the MSP's own contact details and footer, which may hold the MSP's addresses and are not breach
+        // data): any address in the findings this role would see masked refuses the send. Without a readable snapshot
+        // the whole document is checked, which fails safe.
+        $snap = json_decode((string) ($report['snapshot'] ?? ''), true);
+        if (is_array($snap)) {
+            unset($snap['brand']);
+            $text = (string) json_encode($snap, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        } else {
+            $text = (string) $report['html'];
+        }
+        if ($this->readable($text) !== $text) {
+            Session::flash('danger', __('This report contains email addresses your role sees masked (such as breached addresses), so you can\'t email it. Ask someone who can see breached addresses.'));
+            return $back;
+        }
+        // Counted before it is checked (as sign-in attempts are, 1.79.1), so parallel requests can't slip past the limit.
+        $limiter = App::limiter();
+        $bucket = 'report-email-user:' . (int) $this->user()['id'];
+        $limiter->hit($bucket);
+        if ($limiter->tooMany($bucket, self::EMAILS_PER_HOUR + 1, 3600)) {
+            Session::flash('danger', __('You have sent {n} reports in the last hour. Try again later.', ['n' => self::EMAILS_PER_HOUR]));
+            return $back;
+        }
+        App::alerts()->queueEmail($list, '[' . $client['name'] . '] ' . (string) $report['title'],
+            __("The report \"{title}\" for {client} ({start} to {end}) is attached.\n\nOpen the attachment in a browser to read it, or print it to PDF.",
+                ['title' => $report['title'], 'client' => $client['name'], 'start' => $report['period_start'], 'end' => $report['period_end']]), (string) $id);
+        $this->audit($request, 'report.emailed', 'report', $id, ['client' => (int) $report['client_id'], 'recipients' => $list]);
+        Session::flash('success', __('The report is on its way to {to}.', ['to' => implode(', ', $list)]));
+        return $back;
     }
 
     /** POST /reports/{id}/delete */

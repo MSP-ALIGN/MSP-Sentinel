@@ -102,7 +102,9 @@ final class FindingController extends Controller
             $finding['detail'] = (string) preg_replace_callback('/[^\s:;,]+@[^\s:;,]+/u',
                 static fn (array $m): string => \Sentinel\Breach\BreachMonitor::masked($m[0]), (string) $finding['detail']);
         }
-        return $this->page('findings/show', __('Finding #{id}', ['id' => $finding['id']]), [
+        // 1.80: the heading names the problem, not the number (the number is in the card header).
+        return $this->page('findings/show', (string) $finding['title'], [
+            'titleClass' => 'is-long',
             'finding' => $finding,
             'events' => App::findings()->events((int) $finding['id']),
             'errors' => $errors,

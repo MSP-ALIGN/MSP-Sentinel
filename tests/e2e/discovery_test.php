@@ -225,7 +225,7 @@ return [
         $id = (int) $ctx->db->query("SELECT id FROM clients WHERE name = 'Paused Discovery Example'")->fetchColumn();
         $admin->submit('/clients/' . $id, '/clients/' . $id . '/discover', []);
         $page = $ctx->clientPages($admin, (int) $id);
-        Assert::contains('Discovery finished: 2 new suggestion(s).', $page, 'www.quiet.example and the domain\'s address 203.0.113.60');
+        Assert::contains('Discovery finished: 2 new suggestions.', $page, 'www.quiet.example and the domain\'s address 203.0.113.60');
         Assert::contains('Completed', $page);
         $values = $ctx->db->query("SELECT value FROM target_suggestions WHERE client_id = {$id} ORDER BY value")->fetchAll(PDO::FETCH_COLUMN);
         Assert::same(['203.0.113.60', 'www.quiet.example'], $values);

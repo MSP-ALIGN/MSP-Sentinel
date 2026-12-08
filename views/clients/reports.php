@@ -57,7 +57,7 @@ use Sentinel\Core\Csrf;
             </div>
             <div class="col-sm-9"><label class="visually-hidden" for="report_recipients"><?= e(__('Report recipients')) ?></label>
                 <input class="form-control form-control-sm" id="report_recipients" name="report_recipients" value="<?= e(str_replace(',', ', ', (string) ($client['report_recipients'] ?? ''))) ?>" maxlength="1300" placeholder="accounts@msp.example"></div>
-            <div class="col-sm-3"><button type="submit" class="btn btn-outline-primary btn-sm w-100"><?= e(__('Save schedule')) ?></button></div>
+            <div class="col-sm-3"><button type="submit" class="btn btn-primary btn-sm w-100"><?= e(__('Save schedule')) ?></button></div>
         </form>
         <?php else: ?>
         <?= e((int) ($client['report_monthly'] ?? 0) === 1 ? __('Monthly reports are on.') : __('Monthly reports are off.')) ?>

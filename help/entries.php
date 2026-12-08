@@ -19,14 +19,15 @@ return [
             'section' => 'start',
             'title' => 'Your first day',
             'paragraphs' => [
-                'Sentinel is installed and you have the first admin account. To get from nothing to a first report:',
+                'Sentinel is installed and you have the first admin account. To get from nothing to a first report (Administration → Overview shows a "Finish setup" list until the server steps are done):',
                 '1. Sign in and set up two-factor authentication: scan the QR code with an authenticator app and keep the 10 recovery codes in your password manager.',
-                '2. Add a second admin: Administration → Users → Add user. It is your backup if you can\'t sign in, and pen-test engagements are approved by a different admin (unless you turn two-person approval off under Settings → Pen-test engagements).',
-                '3. Add a client: Clients → Add client.',
-                '4. Record who at the client authorized scanning, and exactly what: open the client and choose Record authorization. Nothing is scanned without it.',
-                '5. Scan: click Scan now on the client\'s Overview. The scan runs in the client\'s scan window; until the first scan the client shows "Not scanned yet".',
-                '6. Triage: on the client\'s Findings page, give each finding an owner, or accept the risk or mark it a false positive with a note.',
-                '7. Report: on the Reports page, create an Executive summary or a Technical findings report for the client, then print it to PDF from your browser.',
+                '2. Check the server: Administration → System must show the scan worker as running (the cron job from the install guide runs it every minute; without it nothing is scanned). Turn email on under Settings → Alerts so alerts, reminders and reports can be sent.',
+                '3. Add a second admin: Administration → Users → Add user. It is your backup if you can\'t sign in, and pen-test engagements are approved by a different admin (unless you turn two-person approval off under Settings → Pen-test engagements).',
+                '4. Add a client: Clients → Add client.',
+                '5. Record who at the client authorized scanning, and exactly what: open the client and choose Record authorization. Nothing is scanned without it. After the first one you go straight back to the client, where Scan now is next.',
+                '6. Scan: click Scan now on the client\'s Overview. The scan runs in the client\'s scan window; until the first scan the client shows "Not scanned yet".',
+                '7. Triage: on the client\'s Findings page, give each finding an owner, or accept the risk or mark it a false positive with a note.',
+                '8. Report: on the Reports page, create an Executive summary or a Technical findings report for the client, then print it to PDF from your browser or email it from the report\'s page.',
             ],
         ],
         [
@@ -34,7 +35,7 @@ return [
             'title' => 'Finding your way',
             'paragraphs' => [
                 'The left menu: Dashboard (every client at a glance, ranked by risk), Clients, Findings (across all clients), Pen-test engagements (and any waiting for your approval), Reports, Administration (admins only) and Help.',
-                'Open a client and the menu shows that client\'s sections: Overview, Findings, External (Scans and ports, Vulnerabilities, Certificates and web pages, Website and email), Internal (Agents, Devices) and Manage (Authorizations, Discovery, Pen-test engagements, Reports, Compliance). Dashboard, All clients and All findings stay at the top, Help at the bottom. Each page\'s heading is its section, with the client\'s name above it.',
+                'Open a client and the menu shows that client\'s sections: Overview, Findings, External (Scans and ports, Vulnerabilities, Certificates and web pages, Website and email), Internal (Agents, Devices) and Manage (Authorizations, Discovery, Pen-test engagements, Compliance); Reports sits with Overview, Findings and Changes at the top. Dashboard, All clients and All findings stay at the top, Help at the bottom. Each page\'s heading is its section, with the client\'s name above it.',
                 'Administration (admins) has Overview, Users, Roles, Settings, Integrations, API, System and Audit log. The menu under your name at the top right has My profile, Administration, Help and Sign out.',
                 'The search box in the top bar finds clients, findings, hosts, devices, engagements and help topics (see "Searching and filtering"). The bell next to it shows new alerts.',
             ],
@@ -145,9 +146,10 @@ return [
             'section' => 'tasks',
             'title' => 'Reports',
             'paragraphs' => [
-                'To create a report: Reports in the left menu → Create a report, pick the client, the kind and the period, then Create. Or open the client\'s own Reports page (Manage → Reports). Technicians and admins create reports; everyone can read them.',
+                'To create a report: Reports in the left menu → Create a report, pick the client, the kind and the period, then Create. Or open the client\'s own Reports page (in the client\'s menu, under Changes). Technicians and admins create reports; everyone can read them.',
                 'Executive summary: for the client\'s management, with an overall rating, the top 5 risks in plain English, totals and a trend. Technical findings: for IT, with every open finding, its evidence and how to fix it, what was fixed in the period, and the scope and methods.',
                 'To make a PDF: open the report, use your browser\'s Print, then Save as PDF. You can also download it as one HTML file (it works offline) or the findings as CSV for a spreadsheet.',
+                'To email a report (1.80): on its page, Email this report sends it as an attachment to up to five addresses (the box starts with the client\'s report recipients). Anyone who can create reports can send it; demo and archived clients never email, email must be on, and each person can send 10 an hour. A report listing breached email addresses can only be emailed by someone who sees them in full.',
                 'A report is frozen when it is created: it keeps that moment\'s data and branding, so you can always show exactly what a client was sent, and its SHA-256 identifies the exact document. "New" and "fixed" count what changed in the chosen period. Accepted risks and false positives have their own section with their notes, but don\'t count towards the totals or the rating. The rating is the same score and level as on the dashboard, shown as "Risk score N of 100". Each report states what was checked (from the internet, and inside the network when agents or an RMM add findings) and its limits: non-intrusive checks, not a PCI ASV scan. Only admins can delete reports.',
                 'Monthly reports (admins): turn them on for a client and enter up to 5 addresses at your MSP. After each calendar month (UTC) both reports are created once and emailed as attachments for review before you forward them; reports over 5 MB are linked instead. A deleted scheduled report is not created again. If creating them fails, admins get a notification and Sentinel retries hourly, up to 5 times. Email must be set up first (Administration → Settings → Alerts).',
                 'Branding (admins): Administration → Settings → Report branding sets the company name, logo (PNG or JPEG; checked and re-encoded), brand and accent colors, a full-color or white cover, contact details (address, phone, email, website), who prepared the reports with a closing note, the confidential label ({client} becomes the client\'s name), a footer note, paper size, and whether the "Generated by MSP Sentinel" line is shown. If your logo already shows the company name, tick "My logo includes the company name": the cover and report emails then show the logo alone. Logo background: keep the white panel (works with any logo), or choose a light or a dark logo (a transparent PNG) to show it without a panel; where it would not show, it gets a small panel in the brand color or white. Preview executive summary and Preview technical report show a made-up report with the saved branding.',
@@ -171,7 +173,7 @@ return [
             'paragraphs' => [
                 'Before an action that deletes or changes something for good, contacts a system outside Sentinel, or costs time or quota, Sentinel asks "Are you sure?" and says exactly what will happen.',
                 'Examples: pausing or resuming scanning, starting a scan or recheck, decisions on a whole group of findings, revoking an authorization, agent or API token, deleting a report, stopping an engagement, sending a test email or webhook, and updating Sentinel or its agents.',
-                'Cancel is selected first. Choose Yes, continue to go ahead. If the dialog can\'t load, your browser\'s own confirmation box is shown instead.',
+                'Cancel is selected first. The confirm button repeats the words of the button you pressed (red when it removes or stops something); choose it to go ahead. If the dialog can\'t load, your browser\'s own confirmation box is shown instead.',
             ],
         ],
         [
@@ -434,6 +436,19 @@ return [
         ],
     ],
     'releases' => [
+        [
+            'version' => '1.80.0',
+            'date' => '2026-12-08',
+            'items' => [
+                'Finish setup on Administration → Overview, and Get started on a new client\'s page; after the first authorization you go straight back to the client, where Scan now is next.',
+                'A work queue on the dashboard: findings assigned to you, plus overdue, due soon and unassigned across your clients.',
+                'Email a report from its page (up to five recipients, prefilled from the client\'s report recipients, 10 an hour per person).',
+                'Findings: overdue first within each grade, "Due in 3 days" and "2 days overdue", owners by name, Fix above Triage on a finding\'s page.',
+                'Page buttons in the page header, normal-case buttons, red destructive buttons whose confirm dialog repeats the button\'s words, closable messages, helpful empty pages.',
+                'Better on phones: second-line details in lists, scrolling tabs, larger tap targets.',
+                'Plain wording: "1 problem needs attention", readable audit actions, numbered Help steps with search first, settings that show only what applies.',
+            ],
+        ],
         [
             'version' => '1.79.2',
             'date' => '2026-12-07',

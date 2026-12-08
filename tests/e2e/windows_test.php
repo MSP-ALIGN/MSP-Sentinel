@@ -194,7 +194,7 @@ return [
         Assert::true($f !== false, 'one finding for the server');
         Assert::same('fail', $f['severity'], 'exploited and critical fixes missing');
         Assert::contains('Known exploited', $f['title']);
-        Assert::contains('2 monthly update(s) behind, 3 CVE(s)', $f['title']);
+        Assert::contains('2 monthly updates behind, 3 CVEs', $f['title']);
         Assert::contains('KB5099021', $f['detail']);
         Assert::same((int) $t['device_id'], (int) $f['device_id']);
         Assert::same(0, (int) $ctx->db->query("SELECT COUNT(*) FROM findings WHERE client_id = {$cid} AND finding_key = 'windows:{$w11['id']}:windows_updates'")->fetchColumn(), 'no finding when up to date');
@@ -207,7 +207,7 @@ return [
         Assert::contains('Windows server (signed in over WinRM)', $page);
         Assert::contains('10.0.20348.2700', $page);
         Assert::contains('CVE-2099-21003', $page);
-        Assert::contains('2 monthly update(s) behind', $page);
+        Assert::contains('2 monthly updates behind', $page);
         [, $again] = $ctx->cli('bin/feeds.php');
         Assert::contains('0 updated, 2 unchanged', $again);
     },

@@ -37,7 +37,7 @@ $section = static function (string $title, string $icon, int $n): string {
                 <?php foreach ($r['findings'] as $f): ?>
                 <tr><td><?= $findingSeverityBadge((string) $f['severity']) ?></td>
                     <td><a href="<?= e(url('/findings/' . (int) $f['id'])) ?>"><?= e($f['title']) ?></a><div class="text-body-secondary"><code><?= e($f['target']) ?></code> · <?= e($f['client_name']) ?></div></td>
-                    <td><?= $findingStatusBadge((string) $f['status']) ?></td></tr>
+                    <td><?= $findingStatusBadge((string) $f['status']) ?> <?= $findingDueBadge($f) ?></td></tr>
                 <?php endforeach; ?>
             </tbody></table></div>
             <?php endif; ?>

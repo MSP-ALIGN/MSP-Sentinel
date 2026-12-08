@@ -88,7 +88,7 @@ return [
         // Owners: only users who see the client.
         Assert::true(!in_array('limitedtech', array_column(App::fixWorkflow()->assignableUsers($hidden), 'username'), true), 'not an owner for the hidden client');
         Assert::true(in_array('limitedtech', array_column(App::fixWorkflow()->assignableUsers($mine), 'username'), true), 'an owner for theirs');
-        Assert::contains('1 client(s)', $u->get('/profile')->body);
+        Assert::contains('1 client', $u->get('/profile')->body);
     },
 
     'client access: notifications and emails go only to users who see the client' => function (TestContext $ctx) use ($setup): void {

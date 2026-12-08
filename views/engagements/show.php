@@ -67,7 +67,7 @@ foreach ($e['targets'] as $t) {
                 <?php endif; ?>
                 <?php if ($state === ER::STATE_AWAITING && $isTech): ?>
                 <form method="post" action="<?= e(url('/engagements/' . (int) $e['id'] . '/cancel')) ?>" class="mt-2" data-confirm="<?= e(__('Cancel this engagement?')) ?>"><?= Csrf::field() ?>
-                    <button class="btn btn-sm btn-outline-secondary" type="submit"><?= e(__('Cancel engagement')) ?></button></form>
+                    <button class="btn btn-sm btn-outline-danger" type="submit"><?= e(__('Cancel engagement')) ?></button></form>
                 <?php endif; ?>
                 <?php if (in_array($state, [ER::STATE_SCHEDULED, ER::STATE_ACTIVE], true) && $isTech): ?>
                 <form method="post" action="<?= e(url('/engagements/' . (int) $e['id'] . '/stop')) ?>" class="mt-3" data-confirm="<?= e(__('Stop this engagement for good? Running tests stop within a minute.')) ?>"><?= Csrf::field() ?>

@@ -146,7 +146,7 @@ return [
         $otherClients = (int) $ctx->db->query('SELECT COUNT(*) FROM clients WHERE is_demo = 0')->fetchColumn();
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
         $admin->submit('/admin/system', '/admin/system/demo', ['action' => 'remove']);
-        Assert::contains('Removed 4 demo client(s)', $admin->get('/admin/system')->body);
+        Assert::contains('Removed 4 demo clients', $admin->get('/admin/system')->body);
         Assert::same(0, (int) $ctx->db->query('SELECT COUNT(*) FROM clients WHERE is_demo = 1')->fetchColumn());
         foreach (['assets', 'findings', 'devices', 'agents', 'reports', 'scan_jobs', 'internal_authorisations', 'scan_authorisations', 'sites', 'email_checks', 'finding_stats'] as $table) {
             Assert::same(0, (int) $ctx->db->query("SELECT COUNT(*) FROM {$table} t LEFT JOIN clients c ON c.id = t.client_id WHERE c.id IS NULL")->fetchColumn(), "no orphaned {$table}");

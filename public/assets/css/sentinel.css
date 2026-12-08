@@ -34,3 +34,73 @@
 
 /* 1.34: the in-page confirmation dialog's message keeps line breaks. */
 .sn-confirm-message { white-space: pre-line; }
+
+/* 1.80: page heading with the page's main actions on the right (View::setActions); they wrap below on a phone. */
+.page-head h1 { min-width: 0; }
+.page-actions .btn { margin: 0; }
+
+/* 1.80: phones and tablets. */
+@media (max-width: 767.98px) {
+    /* Tabs (Settings, Integrations) stay on one line and scroll sideways instead of stacking in a staggered column. */
+    .nav-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+    .nav-tabs .nav-link { white-space: nowrap; }
+    /* A table wider than the screen shows a fade on its right edge, so it is clear that it scrolls. */
+    .app-content .table-responsive, .app-content .card-body.table-responsive {
+        /* The panel-colored cover moves with the content and hides the fade once the end is reached. */
+        background: linear-gradient(to left, var(--st-panel) 40%, transparent) right / 2rem 100% no-repeat local,
+                    linear-gradient(to left, rgba(var(--bs-body-color-rgb), .18), transparent) right / 1rem 100% no-repeat scroll;
+    }
+    /* A second line under a row's main cell (shown only on small screens) carries what the hidden columns said. */
+    .row-sub { display: block; margin-top: .15rem; font-size: .8rem; color: var(--bs-secondary-color); }
+}
+@media (min-width: 768px) { .row-sub { display: none; } }
+
+/* 1.80: bigger touch targets on touch screens (about 44px). */
+@media (pointer: coarse) {
+    .btn-sm, .app-header .nav-link, .app-sidebar .sidebar-menu .nav-link, .form-control-sm, .form-select-sm { min-height: 2.75rem; }
+    .btn-sm { display: inline-flex; align-items: center; justify-content: center; }
+}
+
+/* 1.80: a laptop screen shows the whole client menu: a little less space per item. */
+.app-sidebar.is-client .sidebar-menu .nav-link { padding-top: .32rem; padding-bottom: .32rem; }
+.app-sidebar.is-client .nav-header { padding-top: .45rem; padding-bottom: .2rem; }
+.app-sidebar.is-client .sidebar-menu .nav-link > p { font-size: .94rem; }
+
+/* 1.80: long badge sentences (devices) wrap as small left-aligned chips instead of tiny centered lines. */
+.sn-chip { white-space: normal; text-align: left; font-size: .75rem; line-height: 1.3; }
+
+/* 1.80: Findings totals as compact link tiles (the dashboard's .kpi style). */
+.findings-kpis { display: grid; gap: .6rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.findings-kpis .kpi { background: var(--st-panel); }
+@media (max-width: 575.98px) { .findings-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Client names keep a readable width in finding tables. */
+.sn-client-cell { min-width: 9rem; }
+
+/* 1.80: dashboard "My work" row and the folding first-run checklist. */
+.my-work { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.my-work-title { font: 600 .78rem var(--st-display); letter-spacing: .14em; text-transform: uppercase; color: var(--bs-secondary-color); margin-right: .25rem; }
+.my-work-item { display: inline-flex; align-items: center; gap: .4rem; padding: .35rem .7rem; border: 1px solid var(--st-panel-edge); background: var(--st-panel); color: var(--bs-body-color); text-decoration: none; }
+.my-work-item:hover, .my-work-item:focus-visible { background: rgba(var(--st-ember-rgb), .1); color: var(--bs-emphasis-color); }
+.my-work-item b { font: 600 1.05rem var(--st-display); color: var(--bs-emphasis-color); font-variant-numeric: tabular-nums; }
+.my-work-item.is-bad { border-color: color-mix(in srgb, var(--st-fail) 60%, transparent); } .my-work-item.is-bad b { color: var(--st-fail); }
+.my-work-item.is-warn { border-color: color-mix(in srgb, var(--st-warn) 55%, transparent); } .my-work-item.is-warn b { color: var(--st-warn); }
+.setup-checklist summary { cursor: pointer; list-style: none; }
+.setup-checklist summary::-webkit-details-marker { display: none; }
+.setup-checklist summary h2::after { content: "\25BE"; margin-left: .4rem; font-size: .8em; color: var(--bs-secondary-color); }
+.setup-checklist details:not([open]) summary { border-bottom: 0; }
+/* Ops chips that link to where the problem is fixed. */
+a.ops-chip { text-decoration: none; }
+a.ops-chip:hover, a.ops-chip:focus-visible { filter: brightness(1.2); text-decoration: underline; }
+
+/* 1.80: permission matrix keeps its first column visible while the role columns scroll (phones). */
+@media (max-width: 767.98px) {
+    .table-matrix tbody th[scope="row"], .table-matrix thead th:first-child {
+        position: sticky; left: 0; z-index: 1; background: var(--st-panel, var(--bs-body-bg)); min-width: 11rem; max-width: 14rem;
+    }
+    .table-matrix tbody th[scope="row"] .small { display: none; }
+}
+
+/* 1.80: a button label that is read out on phones but only shown from 576px (the icon carries it visually). */
+@media (max-width: 575.98px) {
+    .visually-hidden-until-sm { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip: rect(0,0,0,0) !important; white-space: nowrap !important; border: 0 !important; }
+}

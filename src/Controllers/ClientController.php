@@ -95,7 +95,7 @@ final class ClientController extends Controller
             App::db()->prepare('INSERT IGNORE INTO user_clients (user_id, client_id) VALUES (:u, :c)')->execute(['u' => (int) $this->user()['id'], 'c' => $id]);
         }
         $this->audit($request, 'client.created', 'client', $id, ['name' => $clean['name']]);
-        Session::flash('success', __('Client {name} created. Next, choose Record authorization (below) to note who approved scanning and what may be scanned.', ['name' => $clean['name']]));
+        Session::flash('success', __('Client {name} created. Next, choose Record authorization (at the top) to note who approved scanning and what may be scanned.', ['name' => $clean['name']]));
         return Response::redirect('/clients/' . $id);
     }
 
@@ -210,14 +210,15 @@ final class ClientController extends Controller
             'name' => (string) $client['name'], 'id' => (int) $client['id'], 'demo' => (int) ($client['is_demo'] ?? 0) === 1, 'archived' => (int) $client['is_archived'] === 1,
             'section' => $section, 'section_label' => self::sectionLabel($section),
             'groups' => [
+                // 1.80: Reports sits with the everyday pages, so it shows without scrolling the menu on a laptop.
                 ['label' => null, 'items' => [$item('overview', 'bi-speedometer2'), $item('findings', 'bi-flag') + ['badge' => $open],
-                    $item('changes', 'bi-clock-history') + ['badge' => App::changeLog()->riskyOpen((int) $client['id'])]]],
+                    $item('changes', 'bi-clock-history') + ['badge' => App::changeLog()->riskyOpen((int) $client['id'])], $item('reports', 'bi-file-earmark-text')]],
                 ['label' => __('External'), 'items' => [$item('scans', 'bi-hdd-network'), $item('vulnerabilities', 'bi-bug'),
                     $item('certificates', 'bi-shield-lock'), $item('website', 'bi-globe')]],
                 ['label' => __('Internal'), 'items' => [$item('agents', 'bi-router'), $item('devices', 'bi-pc-display')]],
                 // Discovery feeds the authorizations, so it sits next to them (1.51).
                 ['label' => __('Manage'), 'items' => [$item('authorisations', 'bi-file-earmark-check'), $item('discovery', 'bi-search'),
-                    $item('engagements', 'bi-crosshair'), $item('reports', 'bi-file-earmark-text'), $item('compliance', 'bi-clipboard-check')]],
+                    $item('engagements', 'bi-crosshair'), $item('compliance', 'bi-clipboard-check')]],
             ],
         ];
     }

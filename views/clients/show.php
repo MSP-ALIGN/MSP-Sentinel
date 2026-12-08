@@ -12,16 +12,63 @@ $clientId = (int) $client['id'];
 $archived = (int) $client['is_archived'] === 1;
 $paused = (int) $client['scanning_paused'] === 1;
 $activeCount = count(array_filter($authorisations, static fn ($a) => $a['status'] === 'active'));
+// 1.80: an authorization that starts later counts as step 1 done in "Get started" (it says when scanning can start).
+$scheduled = array_values(array_filter($authorisations, static fn ($a) => $a['status'] === 'scheduled'));
+$authDone = $activeCount > 0 || $scheduled !== [];
 ?>
 <?php if ($globallyPaused): ?><?php require __DIR__ . '/../partials/kill_switch.php'; ?><?php endif; ?>
-<?php if ((int) ($client['is_demo'] ?? 0) === 1): ?>
-<div class="alert alert-info"><i class="bi bi-easel me-1" aria-hidden="true"></i><?= e(__('Demo client: made-up data for trying Sentinel out. It is never scanned.')) ?><?php if (can('system.manage')): ?> <?= e(__('Remove all demo data under Administration → System.')) ?><?php endif; ?></div>
+<?php // 1.80: the demo notice once, on the Overview; the other sections rely on the "Demo" badge in the client menu. ?>
+<?php if ((int) ($client['is_demo'] ?? 0) === 1 && $section === 'overview'): ?>
+<div class="alert alert-info"><i class="bi bi-easel" aria-hidden="true"></i><?= e(__('Demo client: made-up data for trying Sentinel out. It is never scanned.')) ?><?php if (can('system.manage')): ?> <a href="<?= e(url('/admin/system')) ?>"><?= e(__('Remove all demo data under Administration → System.')) ?></a><?php endif; ?></div>
 <?php endif; ?>
 <?php if ($archived): ?>
 <div class="alert alert-secondary"><i class="bi bi-archive me-1" aria-hidden="true"></i><?= e(__('This client is archived. It will not be scanned.')) ?></div>
 <?php endif; ?>
 
 <?php if ($section === 'overview'): ?>
+<?php
+// 1.80: a new client's next steps at the top of its Overview (until it has an authorization and a finished scan),
+// instead of only in the Scanning card at the bottom. Each step links to where it is done.
+$scanned = ($overview['summary']['last_scan'] ?? null) !== null;
+$canScanNow = $activeCount > 0 && !$globallyPaused && !$paused && can('scans.run');
+?>
+<?php if (!$archived && (int) ($client['is_demo'] ?? 0) === 0 && ($activeCount === 0 || !$scanned)): ?>
+<section class="card mb-3 client-start" aria-labelledby="h-client-start" data-testid="client-get-started">
+    <div class="card-header"><h2 id="h-client-start" class="card-title h5 mb-0"><i class="bi bi-signpost-split me-1" aria-hidden="true"></i><?= e(__('Get started with this client')) ?></h2></div>
+    <ol class="list-group list-group-flush list-group-numbered">
+        <li class="list-group-item d-flex flex-wrap align-items-center gap-2">
+            <i class="bi <?= $authDone ? 'bi-check-circle-fill text-success' : 'bi-circle text-body-secondary' ?>" aria-hidden="true"></i>
+            <div class="flex-grow-1"><?= e(__('Record the client\'s scan authorization')) ?><?php if ($authDone): ?> <span class="visually-hidden"><?= e(__('(done)')) ?></span><?php endif; ?>
+                <div class="small text-body-secondary"><?= e($activeCount === 0 && $scheduled !== []
+                    ? __('Recorded: it starts on {date}, and the client can be scanned from then.', ['date' => (string) $scheduled[0]['valid_from']])
+                    : __('Who approved scanning, for how long, and what may be scanned. Nothing is scanned without it.')) ?></div></div>
+            <?php if (!$authDone && can('authorisations.manage')): ?><a href="<?= e(url('/clients/' . $clientId . '/authorisations/new')) ?>" class="btn btn-primary btn-sm"><i class="bi bi-file-earmark-plus me-1" aria-hidden="true"></i><?= e(__('Record authorization')) ?></a><?php endif; ?>
+        </li>
+        <li class="list-group-item d-flex flex-wrap align-items-center gap-2">
+            <i class="bi <?= $scanned ? 'bi-check-circle-fill text-success' : 'bi-circle text-body-secondary' ?>" aria-hidden="true"></i>
+            <div class="flex-grow-1"><?= e(__('Run the first scan')) ?>
+                <div class="small text-body-secondary"><?= e(__('Scans start inside the client\'s scan window; a weekly scan runs on its own.')) ?></div></div>
+            <?php if (!$scanned && $canScanNow): ?>
+            <form method="post" action="<?= e(url('/clients/' . $clientId . '/scan')) ?>" data-confirm="<?= e(__('Start a scan of this client now? Only addresses and names in its active authorization are scanned.')) ?>" novalidate>
+                <?= Csrf::field() ?><button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-broadcast me-1" aria-hidden="true"></i><?= e(__('Scan now')) ?></button>
+            </form>
+            <?php endif; ?>
+        </li>
+        <li class="list-group-item d-flex flex-wrap align-items-center gap-2">
+            <i class="bi bi-circle text-body-secondary" aria-hidden="true"></i>
+            <div class="flex-grow-1"><?= e(__('Add an agent for internal scans (optional)')) ?>
+                <div class="small text-body-secondary"><?= e(__('A small machine at the client\'s site that scans the inside network.')) ?></div></div>
+            <a href="<?= e(url('/clients/' . $clientId . '/agents')) ?>" class="btn btn-outline-primary btn-sm"><?= e(__('Agents')) ?></a>
+        </li>
+        <li class="list-group-item d-flex flex-wrap align-items-center gap-2">
+            <i class="bi bi-circle text-body-secondary" aria-hidden="true"></i>
+            <div class="flex-grow-1"><?= e(__('Send the client a report')) ?>
+                <div class="small text-body-secondary"><?= e(__('An executive summary or the technical list, once the first scan is done.')) ?></div></div>
+            <a href="<?= e(url('/clients/' . $clientId . '/reports')) ?>" class="btn btn-outline-primary btn-sm"><?= e(__('Reports')) ?></a>
+        </li>
+    </ol>
+</section>
+<?php endif; ?>
 <?php if (!$archived): ?>
 <div class="dash-actions"><button type="button" class="btn btn-sm btn-outline-secondary refresh-toggle" data-refresh-toggle aria-pressed="false" data-label-pause="<?= e(__('Pause live refresh')) ?>" data-label-resume="<?= e(__('Resume live refresh')) ?>" title="<?= e(__('Stops this page refreshing itself every minute. Scans are not affected.')) ?>"><?= e(__('Pause live refresh')) ?></button></div>
 <div id="live-client" data-refresh-url="<?= e(url('/clients/' . $clientId . '/overview?range=' . (int) $overview['range'])) ?>" aria-live="off">
@@ -49,7 +96,7 @@ $activeCount = count(array_filter($authorisations, static fn ($a) => $a['status'
                 <form method="post" action="<?= e(url('/clients/' . $clientId . '/archive')) ?>" data-confirm="<?= e($archived ? __('Restore this client?') : __('Archive this client? It will no longer be scanned. History is kept.')) ?>">
                     <?= Csrf::field() ?>
                     <input type="hidden" name="archive" value="<?= $archived ? '0' : '1' ?>">
-                    <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-archive me-1" aria-hidden="true"></i><?= e($archived ? __('Restore client') : __('Archive client')) ?></button>
+                    <button type="submit" class="btn btn-sm <?= $archived ? 'btn-outline-primary' : 'btn-outline-danger' ?>"><i class="bi bi-archive me-1" aria-hidden="true"></i><?= e($archived ? __('Restore client') : __('Archive client')) ?></button>
                 </form>
             </div>
             <?php endif; ?>
@@ -185,7 +232,7 @@ $activeCount = count(array_filter($authorisations, static fn ($a) => $a['status'
                             <?= Csrf::field() ?>
                             <label for="reason-<?= e($a['id']) ?>" class="form-label"><?= e(__('Reason')) ?></label>
                             <input type="text" class="form-control form-control-sm mb-2" id="reason-<?= e($a['id']) ?>" name="reason" maxlength="500" required>
-                            <button type="submit" class="btn btn-sm btn-outline-danger"><?= e(__('Revoke')) ?></button>
+                            <button type="submit" class="btn btn-sm btn-outline-danger"><?= e(__('Revoke authorization')) ?></button>
                         </form>
                     </details>
                     <?php endif; ?>

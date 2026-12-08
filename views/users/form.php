@@ -22,6 +22,12 @@ $invalid = static fn (string $f): string => !empty($errors[$f]) ? ' is-invalid' 
     <div class="card-header"><h2 class="card-title h5 mb-0"><?= e($isEdit ? __('Account details') : __('New user')) ?></h2></div>
     <form method="post" action="<?= e($action) ?>" novalidate>
     <div class="card-body">
+        <?php // 1.80: why some fields are locked is said first, not under the fields. ?>
+        <?php if ($isSelf): ?>
+        <div class="alert alert-info py-2" data-testid="user-locked-note"><i class="bi bi-info-circle-fill" aria-hidden="true"></i><?= e(__('You cannot change your own role or clients, or disable your own account.')) ?></div>
+        <?php elseif ($outranks): ?>
+        <div class="alert alert-info py-2" data-testid="user-locked-note"><i class="bi bi-info-circle-fill" aria-hidden="true"></i><?= e(__('This user\'s role has permissions you don\'t hold, so you can\'t change their account, password or two-factor authentication.')) ?></div>
+        <?php endif; ?>
         <?= Csrf::field() ?>
         <div class="mb-3">
             <label for="username" class="form-label"><?= e(__('Username')) ?></label>
@@ -61,7 +67,7 @@ $invalid = static fn (string $f): string => !empty($errors[$f]) ? ' is-invalid' 
                 <input type="checkbox" class="form-check-input" id="all_clients" name="all_clients" value="1" <?= $allClients ? 'checked' : '' ?> <?= $isSelf || $outranks || ($currentUser['client_ids'] ?? null) !== null ? 'disabled' : '' ?>>
                 <label class="form-check-label" for="all_clients"><?= e(__('All clients (also clients added later)')) ?></label>
             </div>
-            <div class="form-text mb-1"><?= e(__('Or only these (when "All clients" is off). The user sees nothing of other clients: not in lists, search, alerts or emails.')) ?></div>
+            <div class="form-text mb-1"><?= e(__('Or only these (when "All clients" is off). The user sees nothing of other clients: not in lists, search, alerts or emails. Hold Ctrl (Cmd on a Mac) to choose several.')) ?></div>
             <select class="form-select<?= $invalid('clients') ?>" id="clients" name="clients[]" multiple size="<?= e(min(8, max(3, count($clients)))) ?>" aria-label="<?= e(__('Clients')) ?>" <?= $isSelf || $outranks ? 'disabled' : '' ?>>
                 <?php foreach ($clients as $c): ?>
                 <option value="<?= e($c['id']) ?>" <?= !$allClients && in_array((int) $c['id'], $values['client_ids'], true) ? 'selected' : '' ?>><?= e($c['name']) ?><?= (int) $c['is_archived'] === 1 ? ' ' . e(__('(archived)')) : '' ?></option>
@@ -92,11 +98,7 @@ $invalid = static fn (string $f): string => !empty($errors[$f]) ? ' is-invalid' 
             <input type="checkbox" class="form-check-input" id="is_active" name="is_active" value="1" <?= (int) $values['is_active'] === 1 ? 'checked' : '' ?> <?= $isSelf ? 'disabled' : '' ?>>
             <label class="form-check-label" for="is_active"><?= e(__('Account is active')) ?></label>
         </div>
-        <?php if ($isSelf): ?>
-        <p class="form-text"><?= e(__('You cannot change your own role or clients, or disable your own account.')) ?></p>
-        <?php elseif ($outranks): ?>
-        <p class="form-text"><?= e(__('This user\'s role has permissions you don\'t hold, so you can\'t change their account, password or two-factor authentication.')) ?></p>
-        <?php else: ?>
+        <?php if (!$isSelf && !$outranks): ?>
         <div class="mb-3">
             <label for="my_password" class="form-label"><?= e(__('Your own password (only needed when changing the role, clients or access)')) ?></label>
             <input type="password" class="form-control<?= $invalid('my_password') ?>" id="my_password" name="my_password" autocomplete="current-password">

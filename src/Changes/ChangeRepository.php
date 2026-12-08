@@ -47,7 +47,7 @@ final class ChangeRepository
             $where[] = 'ch.risky = 1 AND ch.expected_at IS NULL';
         }
         $stmt = $this->db->prepare('SELECT ch.*, c.name AS client_name, u.username AS expected_by_name FROM changes ch JOIN clients c ON c.id = ch.client_id
-                                    LEFT JOIN users u ON u.id = ch.expected_by WHERE ' . implode(' AND ', $where) . ' ORDER BY ch.id DESC LIMIT ' . max(1, min(1000, $limit)));
+                                    LEFT JOIN users u ON u.id = ch.expected_by WHERE ' . implode(' AND ', $where) . ' ORDER BY ch.created_at DESC, ch.id DESC LIMIT ' . max(1, min(1000, $limit)));
         $stmt->execute($args);
         return $stmt->fetchAll();
     }

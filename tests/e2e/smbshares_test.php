@@ -90,7 +90,7 @@ return [
         $page = $tech->get('/engagements/' . $id)->body;
         Assert::contains('File share \\\\203.0.113.76\\Public can be read without a password', $page);
         Assert::contains('File share \\\\203.0.113.76\\Scans can be read without a password', $page);
-        Assert::contains('250 item(s) in its top folder', $page);
+        Assert::contains('250 items in its top folder', $page);
         Assert::contains('s file shares without a password', $page);
         Assert::notContains('Finance can be read', $page);
     },

@@ -69,7 +69,7 @@ final class AuthorisationController extends Controller
             $scope = ($lines !== [] ? '# ' . __('Current scope') . "\n" . implode("\n", array_keys($lines)) . "\n" : '')
                 . ($added !== [] ? '# ' . __('Added from discovery') . "\n" . implode("\n", $added) . "\n" : '');
         }
-        return $this->page('authorisations/form', __('Record scan authorization'), [
+        return $this->page('authorisations/form', __('Record authorization'), [
             'client' => $client,
             'values' => [
                 'approved_by_name' => '', 'approved_by_role' => '', 'approved_on' => $today,
@@ -166,7 +166,7 @@ final class AuthorisationController extends Controller
 
         if ($errors !== [] || $parsed['errors'] !== []) {
             $scopeErrors = isset($errors['scope']) ? array_merge([$errors['scope']], $parsed['errors']) : $parsed['errors'];
-            return $this->page('authorisations/form', __('Record scan authorization'), [
+            return $this->page('authorisations/form', __('Record authorization'), [
                 'client' => $client, 'values' => $values, 'errors' => $errors, 'scopeErrors' => $scopeErrors, 'added' => [],
             ], 422);
         }
@@ -182,7 +182,7 @@ final class AuthorisationController extends Controller
         // naming the other client; someone who sees every client gets the warning below instead.
         if ($overlaps !== [] && App::auth()->clientIds() !== null) {
             $taken = array_values(array_unique(array_map(static fn (array $h): string => (string) $h['value'], $overlaps)));
-            return $this->page('authorisations/form', __('Record scan authorization'), [
+            return $this->page('authorisations/form', __('Record authorization'), [
                 'client' => $client, 'values' => $values, 'errors' => [],
                 'scopeErrors' => [__('Already in scope for another client: {list}. Ask an admin who sees every client.', ['list' => implode(', ', array_slice($taken, 0, 10))])],
                 'added' => [],
@@ -204,13 +204,24 @@ final class AuthorisationController extends Controller
             'replaces' => $replaceIds,
         ]);
 
-        Session::flash('success', $replaceIds === []
-            ? __('Authorization recorded with {n} scope entries. Next: open the client\'s Overview and choose Scan now, or wait for the weekly scan.', ['n' => count($parsed['entries'])])
-            : __('Authorization recorded with {n} scope entries. It replaces authorization(s) #{ids}, which are now revoked.', ['n' => count($parsed['entries']), 'ids' => implode(', #', $replaceIds)]));
+        // 1.80: the client's first authorization leads straight to its Overview, where Scan now is the next step;
+        // later ones (renewals, scope changes) go back to the list of authorizations. One that starts in the future
+        // can't be scanned yet, so it says when scanning can start instead (and goes to the list).
+        $countStmt = App::db()->prepare('SELECT COUNT(*) FROM scan_authorisations WHERE client_id = :c');
+        $countStmt->execute(['c' => $clientId]);
+        $startsLater = $clean['valid_from'] > $today; // the client's own date, as the scope check uses
+        $first = (int) $countStmt->fetchColumn() === 1 && !$startsLater;
+        $n = count($parsed['entries']);
+        Session::flash('success', match (true) {
+            $replaceIds !== [] => __('Authorization recorded (scope entries: {n}). It replaces authorization(s) #{ids}, which are now revoked.', ['n' => $n, 'ids' => implode(', #', $replaceIds)]),
+            $startsLater => __('Authorization recorded (scope entries: {n}). It starts on {date}; scans can run from then.', ['n' => $n, 'date' => $clean['valid_from']]),
+            $first => __('Authorization recorded (scope entries: {n}). Next: choose Scan now below, or wait for the weekly scan.', ['n' => $n]),
+            default => __('Authorization recorded (scope entries: {n}). Next: open the client\'s Overview and choose Scan now, or wait for the weekly scan.', ['n' => $n]),
+        });
         foreach (array_slice($overlaps, 0, 10) as $hit) {
             Session::flash('warning', __('{value} is also in scope for client "{client}". Check that this is not a typo.', $hit));
         }
-        return Response::redirect('/clients/' . $clientId . '/authorisations');
+        return Response::redirect('/clients/' . $clientId . ($first ? '' : '/authorisations'));
     }
 
     /** POST /authorisations/{id}/revoke */

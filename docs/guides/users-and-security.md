@@ -229,7 +229,7 @@ A token never does more than the person who made it:
 ## "Are you sure?" confirmations
 
 Before an action that deletes or revokes something, sends something out, starts work or costs something, Sentinel
-shows a dialog saying exactly what will happen. **Cancel** stops; **Yes, continue** goes ahead. For example:
+shows a dialog saying exactly what will happen. **Cancel** stops; the confirm button, which repeats the words of the button you pressed (such as **Revoke agent**, red when it removes something), goes ahead. For example:
 
 - deleting a report, revoking an authorization, an agent or an API token;
 - sending a test email, webhook message or event;
