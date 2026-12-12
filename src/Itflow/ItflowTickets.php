@@ -19,7 +19,8 @@ use Sentinel\Reports\Guidance;
  * - A finding never gets two tickets (unique key in itflow_tickets). A finding that becomes known-exploited after its
  *   ticket was opened gets an internal note.
  * - Warnings are grouped: one ticket per client, at most once a week, and only when there are Warnings that weren't
- *   in the last weekly ticket (it lists all open Warnings, the new ones marked).
+ *   in the last weekly ticket (it lists all open Warnings, the new ones marked). Since 1.81 this weekly ticket can be
+ *   turned off (tickets_weekly_enabled); Warnings then get no ticket.
  * - Only clients linked to ITFlow (synced), not archived, not demo. Only findings opened since tickets were turned on
  *   (so turning it on doesn't flood the board), unless an admin asks for the existing ones too.
  * - At most MAX_PER_RUN tickets per run; the rest follow on the next run (every 5 minutes).
@@ -1212,15 +1213,24 @@ final class ItflowTickets
      * One ticket per client for Warnings, at most weekly, when there are Warnings not in the last one. Weekly
      * tickets count from tickets_weekly_since (when tickets were turned on), which the "existing Fails"
      * button doesn't move.
+     *
+     * Off (tickets_weekly_enabled = '0', 1.81): nothing is opened and Warnings get no ticket; they stay in Sentinel. A
+     * weekly row that failed earlier waits and is retried once the switch is on again. Turning it back on records
+     * tickets_weekly_resumed, and the "new" cut is never earlier than that, so after a pause only Warnings found since
+     * count as new (no burst of old ones). The ticket still lists every open Warning, the new ones marked.
      */
     private function weeklyTickets(): void
     {
+        if ($this->settings->fresh('tickets_weekly_enabled') === '0') {
+            return;
+        }
         $since = $this->settings->fresh('tickets_weekly_since');
         if ($since === '') {
             $since = $this->settings->fresh('tickets_since');
             $since = $since !== '' && $since >= '2001' ? $since : gmdate('Y-m-d H:i:s');
             $this->settings->set('tickets_weekly_since', $since);
         }
+        $resumed = $this->settings->fresh('tickets_weekly_resumed');
         $clients = $this->db->query(
             "SELECT c.id, c.name, pl.external_id AS itflow_client_id,
                     (SELECT MAX(t.created_at) FROM itflow_tickets t WHERE t.client_id = c.id AND t.kind = 'weekly' AND t.state NOT IN ('pending', 'failed')) AS last_weekly,
@@ -1241,6 +1251,11 @@ final class ItflowTickets
                 continue;
             }
             $cut = $last ?? $since;
+            // 1.81: never before the weekly switch was turned back on. Both are 'Y-m-d H:i:s' UTC, so comparing the
+            // strings orders them.
+            if ($resumed > $cut) {
+                $cut = $resumed;
+            }
             // The new ones first, so the list (at most 100) always holds them.
             $stmt = $this->db->prepare("SELECT f.* FROM findings f LEFT JOIN itflow_tickets t ON t.kind IN ('finding', 'member') AND t.finding_id = f.id
                                         WHERE f.client_id = :c AND f.status = 'open' AND f.severity = 'warn' AND t.id IS NULL

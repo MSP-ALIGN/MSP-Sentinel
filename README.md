@@ -139,6 +139,15 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
+### 1.81.0 (2026-12-12): The weekly Warnings ticket can be turned off
+
+- **Weekly Warnings ticket on or off.** Administration → Integrations → ITFlow has a new **Weekly Warnings ticket**
+  tickbox under **Open ITFlow tickets for findings**. Untick it if the Fail and known-exploited tickets are enough:
+  other Warnings then get no ticket and stay in Sentinel's findings, dashboard and reports. Ticked again later, only
+  Warnings found from then on count as new, so old ones don't come back as a burst (the ticket still lists every open
+  Warning).
+- It stays on after the upgrade, so nothing changes until you untick it. No migrations; agents don't need updating.
+
 ### 1.80.0 (2026-12-08): Polish: clearer workflows, cleaner pages, better on phones
 
 - **A clear first day.** Administration → Overview shows a **Finish setup** list (scan worker running, email on, a
@@ -161,21 +170,6 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
   in" and "Two-factor set up"; Help shows numbered steps with search first; long settings (ITFlow tickets, Microsoft
   sign-in, outbound events) show only what applies.
 - No migrations; agents don't need updating.
-
-### 1.79.2 (2026-12-07): Works with ITFlow's latest API
-
-- **Clear reasons when ITFlow refuses.** The newest ITFlow (26.12) checks the API key's user's role on every call and
-  says what is missing, such as Support at Modify, or that ticketing is switched off. Sentinel now shows ITFlow's own
-  reason instead of a general "check the role" message.
-- **Test connection checks tickets too.** It reads one ticket (nothing is written), so a key that can read clients but
-  not tickets is caught before the first ticket is due. The key's user needs Clients at Read and Support at Modify.
-- **No false failures when a technician gets there first.** When Sentinel resolves or reopens a ticket that someone
-  already resolved or reopened in ITFlow, newer ITFlow refuses the call; Sentinel now reads the ticket back and counts
-  it as done. A closed ticket is still replaced with a new one, as before.
-- **Service boards on newer ITFlow.** ITFlow now refuses API calls it has no permission rule for, which includes a
-  board build's own board API until that build adds one. Sentinel treats that as "no boards": tickets stay on ITFlow's
-  default board and nothing else fails.
-- Works with ITFlow 26.12 and earlier releases. No migrations; agents don't need updating.
 
 ## Contributing
 

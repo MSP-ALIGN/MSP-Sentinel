@@ -122,6 +122,10 @@ final class Settings
         'itflow_status_accept' => '',
         'itflow_reply_tags' => '0',
         'tickets_since' => '', 'tickets_weekly_since' => '',
+        // 1.81: the weekly Warnings ticket per client can be turned off ('1' = on, the default, so upgrades change nothing).
+        'tickets_weekly_enabled' => '1',
+        // When the weekly switch was last turned back on ('' = never): Warnings found before it are not new (no burst).
+        'tickets_weekly_resumed' => '',
         // Moving agents to a new Sentinel address: ONE value in SECRETS (agent_move, JSON url/ca/requested_at), encrypted
         // and authenticated with the app key from the config file, so a database write alone can't set a move.
         'agent_move' => '',

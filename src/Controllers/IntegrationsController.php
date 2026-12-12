@@ -72,6 +72,7 @@ final class IntegrationsController extends Controller
                 'last_ok' => $s->get('itflow_last_ok') !== '0',
                 'linked' => (int) App::db()->query('SELECT COUNT(*) FROM clients WHERE itflow_client_id IS NOT NULL AND is_demo = 0')->fetchColumn(),
                 'tickets' => $s->get('tickets_enabled') === '1',
+                'weekly' => $s->get('tickets_weekly_enabled') !== '0',
                 'tag_filter' => $s->get('itflow_tag_filter') === '1',
                 'tag_name' => $s->get('itflow_tag_name'),
                 'sync_off' => (int) App::db()->query('SELECT COUNT(*) FROM clients WHERE itflow_sync_off = 1 AND is_demo = 0')->fetchColumn(),
@@ -700,9 +701,18 @@ final class IntegrationsController extends Controller
             App::db()->exec("UPDATE itflow_tickets SET retry_at = UTC_TIMESTAMP() WHERE state = 'failed'");
         }
         $tickets = $request->input('tickets') === '1';
+        // 1.81: the weekly Warnings ticket switch. An older form without the field (no weekly_form marker) keeps the saved
+        // value, so a stale page can't turn it off by accident.
+        $weekly = $request->input('weekly_form') === '1' ? $request->input('weekly') === '1' : $s->get('tickets_weekly_enabled') !== '0';
         if ($tickets && $s->get('tickets_enabled') !== '1') {
             $s->set('tickets_since', gmdate('Y-m-d H:i:s')); // only findings from now on (no flood when turning it on)
             $s->set('tickets_weekly_since', gmdate('Y-m-d H:i:s'));
+        }
+        if ($weekly && $s->get('tickets_weekly_enabled') === '0') {
+            // The weekly switch turned back on: only Warnings found from now on count as new (ItflowTickets::weeklyTickets
+            // takes the latest of this, the client's last weekly ticket and tickets_weekly_since), so old Warnings don't
+            // come back as a burst. Its own setting, so turning tickets off and on keeps the pre-1.81 behavior.
+            $s->set('tickets_weekly_resumed', gmdate('Y-m-d H:i:s'));
         }
         // The board for new tickets (1.44): '' = the one named Alerts, '0' = ITFlow's default, else a board ID. Untrusted.
         $board = $request->input('board');
@@ -713,12 +723,12 @@ final class IntegrationsController extends Controller
             $s->set('itflow_board', $board);
             $changed['itflow_board'] = $board;
         }
-        foreach (['itflow_url' => $url, 'itflow_enabled' => $enabled ? '1' : '0', 'tickets_enabled' => $tickets ? '1' : '0',
+        foreach (['itflow_url' => $url, 'itflow_enabled' => $enabled ? '1' : '0', 'tickets_enabled' => $tickets ? '1' : '0', 'tickets_weekly_enabled' => $weekly ? '1' : '0',
                   'itflow_tag_filter' => $tagFilter ? '1' : '0', 'itflow_tag_name' => $tagName, 'tickets_priority' => $priority, 'itflow_ticket_template' => $template,
                   'itflow_status_fp' => $statusFp, 'itflow_status_accept' => $statusAccept, 'itflow_reply_tags' => $replyTags ? '1' : '0'] as $key => $value) {
             if ($s->get($key) !== $value) {
                 $s->set($key, $value);
-                $changed[$key] = in_array($key, ['itflow_enabled', 'tickets_enabled', 'itflow_tag_filter', 'itflow_reply_tags'], true) ? $value === '1' : $value;
+                $changed[$key] = in_array($key, ['itflow_enabled', 'tickets_enabled', 'tickets_weekly_enabled', 'itflow_tag_filter', 'itflow_reply_tags'], true) ? $value === '1' : $value;
             }
         }
         if ($request->input('clear_key') === '1') {

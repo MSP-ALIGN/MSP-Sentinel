@@ -104,9 +104,14 @@ $words = ['on' => [__('On'), 'text-bg-success', 'bi-check-circle'], 'attention' 
                     <?php if ($it['sync_off'] > 0): ?><?= e(__('{n} client(s) are set to "Don\'t sync with ITFlow" on their Edit page.', ['n' => $it['sync_off']])) ?><?php endif; ?></div></div>
             <div class="form-check"><input class="form-check-input" type="checkbox" id="itflow-tickets" name="tickets" value="1" <?= $it['tickets'] ? 'checked' : '' ?>>
                 <label class="form-check-label" for="itflow-tickets"><?= e(__('Open ITFlow tickets for findings')) ?></label>
-                <div class="form-text"><?= e(__('Each Fail, and anything known to be exploited, gets its own ticket with how to fix it; Warnings get one ticket per client a week. Tickets are internal (ITFlow does not email the client). Fixed in Sentinel resolves the ticket; resolved in ITFlow makes Sentinel check again and reopen it if the problem is still there. Only new findings get tickets, unless you open them for existing ones below.')) ?></div></div>
+                <div class="form-text"><?= e(__('Each Fail, and anything known to be exploited, gets its own ticket with how to fix it; Warnings can get one ticket per client a week (below). Tickets are internal (ITFlow does not email the client). Fixed in Sentinel resolves the ticket; resolved in ITFlow makes Sentinel check again and reopen it if the problem is still there. Only new findings get tickets, unless you open them for existing ones below.')) ?></div></div>
             <?php // 1.80: board, priority, template and ticket decisions only show while tickets are on (sentinel.js data-show-when). ?>
             <div id="itflow-ticket-options" data-show-when="itflow-tickets">
+            <?php // 1.81: the weekly Warnings ticket can be turned off; the marker tells the controller this form has the field. ?>
+            <input type="hidden" name="weekly_form" value="1">
+            <div class="form-check mt-3"><input class="form-check-input" type="checkbox" id="itflow-weekly" name="weekly" value="1" <?= $it['weekly'] ? 'checked' : '' ?>>
+                <label class="form-check-label" for="itflow-weekly"><?= e(__('Weekly Warnings ticket')) ?></label>
+                <div class="form-text"><?= e(__('One ticket per client a week listing its open Warnings, when there are new ones. Turn it off if the Fail tickets are enough: other Warnings then get no ticket (known-exploited ones still get their own) and stay in Sentinel\'s findings, dashboard and reports. Turned back on, only Warnings found from then count as new; the ticket still lists every open Warning.')) ?></div></div>
             <div class="mt-3">
                 <label class="form-label" for="itflow-board"><?= e(__('Board for new tickets')) ?></label>
                 <?php $alerts = \Sentinel\Itflow\ItflowClient::alertsBoard($it['boards'] ?? []); ?>
@@ -175,7 +180,7 @@ $words = ['on' => [__('On'), 'text-bg-success', 'bi-check-circle'], 'attention' 
             <?php if ($it['tickets']): ?>
             <form method="post" data-confirm="<?= e(__('Open ITFlow tickets now? Tickets are created in ITFlow for open Fail and known-exploited findings that have none yet.')) ?>" action="<?= e(url('/admin/integrations/itflow/tickets')) ?>"><?= Csrf::field() ?>
                 <button type="submit" class="btn btn-outline-primary btn-sm"><i class="bi bi-ticket-perforated me-1" aria-hidden="true"></i><?= e(__('Open tickets now')) ?></button></form>
-            <form method="post" action="<?= e(url('/admin/integrations/itflow/tickets')) ?>" data-confirm="<?= e(__('Open tickets for every current open Fail finding of linked clients (up to 20 now, the rest every 5 minutes)? Weekly Warnings tickets are not affected.')) ?>"><?= Csrf::field() ?><input type="hidden" name="existing" value="1">
+            <form method="post" action="<?= e(url('/admin/integrations/itflow/tickets')) ?>" data-confirm="<?= e(__('Open tickets for every current open Fail finding of linked clients (up to 20 now, the rest every 5 minutes)? Warnings are not affected.')) ?>"><?= Csrf::field() ?><input type="hidden" name="existing" value="1">
                 <button type="submit" class="btn btn-outline-secondary btn-sm"><?= e(__('Also open tickets for existing Fail findings')) ?></button></form>
             <?php endif; ?>
         </div>
