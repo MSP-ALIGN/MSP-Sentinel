@@ -2,6 +2,21 @@
 
 Earlier releases of MSP Sentinel, newest first. The latest ones are under [What's new](../README.md#whats-new) in the README, and every change is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.79.2 (2026-12-07): Works with ITFlow's latest API
+
+- **Clear reasons when ITFlow refuses.** The newest ITFlow (26.12) checks the API key's user's role on every call and
+  says what is missing, such as Support at Modify, or that ticketing is switched off. Sentinel now shows ITFlow's own
+  reason instead of a general "check the role" message.
+- **Test connection checks tickets too.** It reads one ticket (nothing is written), so a key that can read clients but
+  not tickets is caught before the first ticket is due. The key's user needs Clients at Read and Support at Modify.
+- **No false failures when a technician gets there first.** When Sentinel resolves or reopens a ticket that someone
+  already resolved or reopened in ITFlow, newer ITFlow refuses the call; Sentinel now reads the ticket back and counts
+  it as done. A closed ticket is still replaced with a new one, as before.
+- **Service boards on newer ITFlow.** ITFlow now refuses API calls it has no permission rule for, which includes a
+  board build's own board API until that build adds one. Sentinel treats that as "no boards": tickets stay on ITFlow's
+  default board and nothing else fails.
+- Works with ITFlow 26.12 and earlier releases. No migrations; agents don't need updating.
+
 ### 1.79.1 (2026-12-05): Security review fixes
 
 - **Sign-in limits can't be raced.** Each password or two-factor attempt is counted before it is checked, so many

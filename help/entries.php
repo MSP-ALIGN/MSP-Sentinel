@@ -374,7 +374,7 @@ return [
             'section' => 'reference',
             'title' => 'ITFlow tickets in detail',
             'paragraphs' => [
-                'With ticketing on, each Fail and known-exploited finding opens an internal ITFlow ticket (High, or Urgent when exploited) with what was found, why it matters, how to fix it and a link back. Warnings go into one ticket per client a week when there are new ones; these are informational and not followed. A finding never gets two tickets; the finding page shows its ticket number.',
+                'With ticketing on, each Fail and known-exploited finding opens an internal ITFlow ticket (High, or Urgent when exploited) with what was found, why it matters, how to fix it and a link back. Warnings go into one ticket per client a week when there are new ones; these are informational and not followed, and can be turned off with "Weekly Warnings ticket" (other Warnings then get no ticket and stay in Sentinel; turned back on, only Warnings found from then count as new). A finding never gets two tickets; the finding page shows its ticket number.',
                 'One ticket per issue: the same problem (the same CVE, or the same title) on another target of the same client joins the open ticket with an "also found on" note. A target fixed or decided while others are open gets a note; the ticket is resolved only when all of them are fixed or decided.',
                 'Sentinel to ITFlow: when Sentinel no longer sees the problem (or it is marked accepted risk or false positive), the ticket gets a note and is resolved.',
                 'Decisions from ITFlow (1.68, when set up under Integrations → ITFlow): a ticket moved to the status chosen for false positive or accept the risk, or resolved with a reply starting "False positive:" or "Accept risk:", marks every open finding on it, adds a note and resolves it, instead of a recheck.',
@@ -436,6 +436,13 @@ return [
         ],
     ],
     'releases' => [
+        [
+            'version' => '1.81.0',
+            'date' => '2026-12-12',
+            'items' => [
+                'The weekly Warnings ticket can be turned off (Administration → Integrations → ITFlow, "Weekly Warnings ticket"). other Warnings then get no ticket (known-exploited ones still do) and stay in Sentinel; turned back on, only Warnings found from then count as new. It stays on after the upgrade.',
+            ],
+        ],
         [
             'version' => '1.80.0',
             'date' => '2026-12-08',

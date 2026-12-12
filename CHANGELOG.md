@@ -2,6 +2,15 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.81.0 (2026-12-12): The weekly Warnings ticket can be turned off
+
+- **Weekly Warnings ticket on or off.** Administration → Integrations → ITFlow has a new **Weekly Warnings ticket**
+  tickbox under **Open ITFlow tickets for findings**. Untick it if the Fail and known-exploited tickets are enough:
+  other Warnings then get no ticket and stay in Sentinel's findings, dashboard and reports. Ticked again later, only
+  Warnings found from then on count as new, so old ones don't come back as a burst (the ticket still lists every open
+  Warning).
+- It stays on after the upgrade, so nothing changes until you untick it. No migrations; agents don't need updating.
+
 ### 1.80.0 (2026-12-08): Polish: clearer workflows, cleaner pages, better on phones
 
 - **A clear first day.** Administration → Overview shows a **Finish setup** list (scan worker running, email on, a
