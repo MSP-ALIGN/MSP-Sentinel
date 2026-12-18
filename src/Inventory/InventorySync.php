@@ -43,6 +43,102 @@ final class InventorySync
     ) {
     }
 
+    /** Minutes between patch quick checks of one client (1.83). */
+    public const PATCH_CHECK_MINUTES = 30;
+    /** A client is re-synced by the patch check at most once in this many minutes, so the check never turns the 6-hourly
+     *  sync into a half-hourly one. */
+    public const PATCH_RESYNC_MINUTES = 120;
+    /** Each check looks this many minutes before the previous one, so an install NinjaOne reports late is not missed. */
+    private const PATCH_OVERLAP_MINUTES = 15;
+
+    /**
+     * Patch quick check (1.83, worker): for linked clients with open update or vulnerability findings on their devices,
+     * not checked for PATCH_CHECK_MINUTES and not fully synced in the last PATCH_RESYNC_MINUTES, ask the source which
+     * devices installed patches since the last check (with a PATCH_OVERLAP_MINUTES overlap). A client where such a device
+     * has open update or vulnerability findings is made due for a full sync now (the same as "Sync now"), so those are
+     * re-judged within minutes instead of at the next 6-hourly sync. Nothing is scanned; a failing check is logged and
+     * retried next time (the regular sync is unaffected).
+     *
+     * @return int clients made due
+     */
+    public function patchCheck(): int
+    {
+        $due = 0;
+        $started = microtime(true);
+        foreach ($this->sources as $name => $source) {
+            if (!$source instanceof PatchInstallSource) {
+                continue;
+            }
+            foreach ($this->repo->linksForPatchCheck($name, self::PATCH_CHECK_MINUTES, self::PATCH_RESYNC_MINUTES, 10) as $link) {
+                if (microtime(true) - $started > self::TICK_SECONDS / 2) {
+                    return $due;
+                }
+                $clientId = (int) $link['client_id'];
+                // From the last check (first time: the last full sync, at most a day back): nothing is missed between checks.
+                $since = $link['patch_checked_at'] ?? $link['last_sync_at'];
+                $sinceTs = ($since !== null ? (int) strtotime($since . ' UTC') : time() - 86400) - self::PATCH_OVERLAP_MINUTES * 60;
+                $now = gmdate('Y-m-d H:i:s');
+                try {
+                    $devices = $source->installedSince((string) $link['org_id'], max($sinceTs, time() - 86400));
+                } catch (\Throwable $ex) {
+                    error_log('[msp-sentinel] patch check of client ' . $clientId . ' (' . $name . ') failed: ' . mb_substr($ex->getMessage(), 0, 300));
+                    $this->repo->markPatchChecked($clientId, $name, $now); // try again next time, not every tick
+                    continue;
+                }
+                $this->repo->markPatchChecked($clientId, $name, $now);
+                if ($devices !== [] && $this->repo->hasOpenDeviceFindings($clientId, $name, $devices)) {
+                    $this->repo->requestSync($clientId, $name);
+                    $due++;
+                }
+            }
+        }
+        return $due;
+    }
+
+    /**
+     * 1.85: the public addresses the client's computers reach the internet from (as the source reports them) become
+     * scope suggestions on the client's Discovery page, so a new client's authorization can be drafted from them. Only
+     * an address a server uses or two or more computers share (a lone laptop's is often someone else's network), only
+     * public ones (the same check as typed scope entries), in canonical form, and none already in the active scope; nothing is
+     * looked up or scanned, and a suggestion grants nothing until an authorization is recorded. Dismissed ones stay
+     * dismissed. Demo clients get none. A failure here is logged and never fails the sync.
+     *
+     * @param list<array<string,mixed>> $devices the snapshot's devices ('public_ip' untrusted)
+     */
+    private function suggestPublicAddresses(int $clientId, string $label, array $devices): void
+    {
+        try {
+            $count = [];
+            $server = [];
+            foreach ($devices as $d) {
+                $ip = \Sentinel\Scope\ScopeService::canonicalTarget(trim((string) ($d['public_ip'] ?? '')));
+                if ($ip !== null && filter_var($ip, FILTER_VALIDATE_IP) !== false) {
+                    $count[$ip] = ($count[$ip] ?? 0) + 1;
+                    $server[$ip] = ($server[$ip] ?? false) || ($d['device_class'] ?? '') === 'server';
+                }
+            }
+            // Only an office connection: an address a server uses, or one several computers share. A single laptop's
+            // address is often a home, hotel or cafe connection (someone else's network), so it is never suggested.
+            $count = array_filter($count, static fn (int $n, string $ip): bool => $n >= 2 || $server[$ip], ARRAY_FILTER_USE_BOTH);
+            arsort($count);
+            if ($count === [] || (int) $this->db->query('SELECT is_demo FROM clients WHERE id = ' . $clientId)->fetchColumn() === 1) {
+                return;
+            }
+            $client = \Sentinel\Core\App::clients()->find($clientId);
+            $entries = \Sentinel\Core\App::authorisations()->activeEntries($clientId, \Sentinel\Scope\ScopeService::today((string) ($client['timezone'] ?? 'UTC')));
+            $parser = \Sentinel\Core\App::scopeParser();
+            $suggestions = \Sentinel\Core\App::suggestions();
+            foreach (array_slice($count, 0, 50, true) as $ip => $n) {
+                if (\Sentinel\Scope\ScopeService::matches($entries, (string) $ip) || is_string($parser->parse((string) $ip))) {
+                    continue; // already in scope, or not a public address
+                }
+                $suggestions->upsert($clientId, 'ip', (string) $ip, 'rmm', __('public address of {n} computer(s) in {source}', ['n' => $n, 'source' => $label]), false);
+            }
+        } catch (\Throwable $ex) {
+            error_log('[msp-sentinel] scope suggestions from ' . $label . ' for client ' . $clientId . ' failed: ' . $ex->getMessage());
+        }
+    }
+
     /**
      * Sync the clients that are due (worker).
      *
@@ -137,6 +233,7 @@ final class InventorySync
             }
             try {
                 $stats = $this->repo->saveSnapshot($clientId, $sourceName, $snapshot);
+                $this->suggestPublicAddresses($clientId, $source->label(), $snapshot['devices'] ?? []);
                 $this->repo->refreshMerges($clientId); // the agent's copies of these machines show as one (1.38)
             } catch (\Throwable $ex) {
                 // Anything unexpected (bad data, a database error): record it on the link so it shows, and move on.

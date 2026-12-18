@@ -180,7 +180,7 @@ final class SsoController extends Controller
             }
             // The login record says which: MFA proven by Microsoft's token, or skipped by the admin's setting.
             App::auth()->completeLogin($user, $request, $who['mfa'] ? 'sso' : 'sso_trusted');
-            return Response::redirect('/');
+            return Response::redirect(\Sentinel\Auth\Auth::takeReturnTo()); // 1.84: the page that asked for sign-in, if any
         }
         // Microsoft didn't confirm a recent MFA: Sentinel's own code, as after a password.
         App::audit()->log('auth.sso_verified', (int) $user['id'], (string) $user['username'], null, null, ['mfa' => false], $request->ip());

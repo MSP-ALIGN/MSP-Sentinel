@@ -17,7 +17,8 @@ use Sentinel\Scope\ScopeService;
  *
  * Sources, starting from the domains and IPs in the client's ACTIVE scope:
  * - DNS: A/AAAA/MX/NS/CNAME of each domain, plus a fixed list of common
- *   names (www, mail, vpn, remote...)
+ *   names (www, mail, vpn, remote...), and (1.85) single addresses in its SPF record
+ * - (1.85, InventorySync) the public addresses the RMM reports for the client's computers
  * - crt.sh: hostnames from public certificates (only names that still resolve are suggested)
  * - reverse DNS (PTR) of in-scope IPs
  *
@@ -158,6 +159,29 @@ final class DiscoveryService
         return ['status' => $status, 'message' => $message, 'run_id' => $runId, 'new' => (int) $this->stats['new']];
     }
 
+    /**
+     * The single addresses in an SPF record (1.85): ip4:/ip6: terms with no prefix, or a /32 (IPv4) or /128 (IPv6).
+     * Untrusted DNS text: each value must parse as an IP address; anything else is ignored.
+     *
+     * @return list<string>
+     */
+    public static function spfAddresses(string $record): array
+    {
+        $out = [];
+        foreach (preg_split('/\s+/', trim($record)) ?: [] as $term) {
+            if (preg_match('/^[+]?ip([46]):([0-9a-fA-F:.]+)(?:\/(\d{1,3}))?$/i', $term, $m) !== 1) { // mechanisms are case-insensitive
+                continue;
+            }
+            $prefix = isset($m[3]) ? (int) $m[3] : null;
+            $flag = $m[1] === '4' ? FILTER_FLAG_IPV4 : FILTER_FLAG_IPV6;
+            if (filter_var($m[2], FILTER_VALIDATE_IP, $flag) === false || ($prefix !== null && $prefix !== ($m[1] === '4' ? 32 : 128))) {
+                continue;
+            }
+            $out[$m[2]] = true;
+        }
+        return array_keys($out);
+    }
+
     /** The discovery steps. */
     private function discover(): void
     {
@@ -188,6 +212,17 @@ final class DiscoveryService
                         $label = $type === DnsMessage::MX ? __('mail server of {d}', ['d' => $domain]) : __('name server of {d}', ['d' => $domain]);
                         $this->candidateHost($answer['data'], $source, $label, true);
                     }
+                }
+            }
+            // 1.85: single addresses the domain's SPF record allows to send its mail (ip4:/ip6: terms, a /32 or /128 at
+            // most). Usually the client's own mail server or firewall; the detail says where it came from, and the
+            // usual public-address check below still applies. Ranges and include: (other providers) are not suggested.
+            foreach ($this->lookup($domain, DnsMessage::TXT) as $answer) {
+                if ($answer['type'] !== DnsMessage::TXT || strtolower((string) $answer['name']) !== strtolower($domain) || !str_starts_with(strtolower(trim((string) $answer['data'])), 'v=spf1')) {
+                    continue;
+                }
+                foreach (array_slice(self::spfAddresses((string) $answer['data']), 0, 20) as $ip) {
+                    $this->candidate('ip', $ip, 'dns-spf', __('allowed to send mail for {d} (SPF record)', ['d' => $domain]), false);
                 }
             }
             foreach (self::COMMON_NAMES as $name) {

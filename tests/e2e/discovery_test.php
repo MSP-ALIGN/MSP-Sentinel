@@ -48,16 +48,21 @@ return [
 
         $s = $suggestions($ctx, $id);
         foreach (['mail.discovery.example', 'www.discovery.example', 'vpn.discovery.example', 'shop.discovery.example', 'gw.discovery.example',
-                  '203.0.113.20', '203.0.113.30', '203.0.113.40', '2001:db8:10::30', '198.51.100.50'] as $expected) {
+                  '203.0.113.20', '203.0.113.30', '203.0.113.40', '2001:db8:10::30', '198.51.100.50',
+                  // 1.85: single addresses in the domain's SPF record.
+                  '203.0.113.88', '2001:db8:10::88'] as $expected) {
             Assert::true(isset($s[$expected]), "suggested: {$expected}");
         }
         foreach (['discovery.example', '203.0.113.10', 'mx1.mailhost.example', '203.0.113.99', 'unrelated.example', 'portal.discovery.example', 'ns1.dnshost.example', 'discovery-site.cdnhost.example',
-                  'intranet.discovery.example', '10.0.0.5', 'old.discovery.example', 'unrelated.other.example', 'remote.discovery.example'] as $never) {
+                  'intranet.discovery.example', '10.0.0.5', 'old.discovery.example', 'unrelated.other.example', 'remote.discovery.example',
+                  // 1.85: an SPF range and a private address are never suggested.
+                  '198.51.100.0', '198.51.100.0/24', '10.1.2.3'] as $never) {
             Assert::true(!isset($s[$never]), "not suggested: {$never}");
         }
         Assert::same(1, (int) $s['198.51.100.50']['third_party_hint'], 'address behind an outside alias is flagged');
         Assert::contains('cdnhost.example', $s['198.51.100.50']['detail']);
         Assert::same(0, (int) $s['203.0.113.30']['third_party_hint']);
+        Assert::same('dns-spf', $s['203.0.113.88']['source']);
         Assert::same('crtsh', $s['billing.discovery.example']['source'], 'name only known from certificate logs');
         Assert::same('ptr', $s['gw.discovery.example']['source']);
 

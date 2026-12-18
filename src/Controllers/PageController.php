@@ -83,9 +83,11 @@ final class PageController extends Controller
             'trend' => $data->trend(90, null, $totals['fail'], $totals['warn']),
             // 1.62: the clients whose risk score changed most in 30 days (only the user's clients: $clients is filtered).
             'movers' => App::scoreHistory()->movers($clients, 30, 6),
-            'activity' => $data->activity(8), // 1.80: 8 rows keep the panel level with Top exposures
+            'activity' => $data->activity(8), // 1.80: 8 rows keep the panel level with the one beside it (Fix first since 1.82)
             'surface' => $data->surface(),
-            'top' => $data->topExposures(6),
+            // 1.82: Fix first (only the user's clients), in place of the earlier Top exposures.
+            'fixFirst' => App::fixFirst()->top(App::auth()->clientIds()),
+            'fixFirstCount' => App::fixFirst()->count(App::auth()->clientIds()),
             'certs' => $data->certificates(30),
             'certsSoon' => $data->certificateCount(\Sentinel\Scanning\ExposureRules::EXPIRY_WARN_DAYS),
             'ops' => $data->ops(),

@@ -328,6 +328,11 @@ final class ClientController extends Controller
             // 1.62: risk score over time (estimated for days before exact scores were recorded).
             'score_history' => App::scoreHistory()->series($cid, $range),
             'range' => $range,
+            // 1.82: this client's Fix first issues (the route already checked the user may see this client).
+            'fix_first' => App::fixFirst()->top(null, $cid),
+            'fix_first_count' => App::fixFirst()->count(null, $cid),
+            // 1.85: this client's coverage gaps (the route already checked the user may see it).
+            'coverage' => App::coverage()->gaps(null, $cid)[0]['gaps'] ?? [],
         ];
     }
 

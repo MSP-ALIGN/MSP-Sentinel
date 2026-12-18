@@ -109,6 +109,12 @@ clients are linked automatically by their ITFlow ID.
 
 Reads each client's computers from NinjaOne every 6 hours. It never changes anything in NinjaOne.
 
+**Patch quick check** (1.83): every 30 minutes, Sentinel also asks NinjaOne which computers installed an OS or software
+patch recently. When one of them has open missing-update or vulnerability findings, that client is synced right away
+(like **Sync now**), so a fixed problem closes, and its ticket resolves, within minutes instead of hours. A client is
+re-synced this way at most once every 2 hours, and nothing is scanned. NinjaOne plans without the software-patch
+report still get the check for OS patches.
+
 1. In NinjaOne, under **Administration → Apps → API → Client App IDs**, add a client app: platform **API Services
    (machine-to-machine)**, scope **Monitoring** only, grant type **Client credentials**. Copy the client ID and secret.
 2. In Sentinel, under **NinjaOne**, enter the instance (the address you sign in at, for example `eu.ninjarmm.com`),

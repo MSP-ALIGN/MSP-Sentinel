@@ -174,12 +174,21 @@ $router->add('POST', '/scans/{id}/cancel', [ScanController::class, 'cancel'], ['
 
 // Findings: everyone views; technicians and admins triage
 $router->add('GET', '/findings', [FindingController::class, 'index']);
+// 1.85: coverage gaps and time-to-fix metrics (read-only, the user's clients only; per technician needs metrics.team).
+$router->add('GET', '/coverage', [\Sentinel\Controllers\InsightsController::class, 'coverage']);
+$router->add('GET', '/metrics', [\Sentinel\Controllers\InsightsController::class, 'metrics']);
 $router->add('GET', '/findings/{id}', [FindingController::class, 'show'], ['client' => 'finding']);
 $router->add('POST', '/findings/{id}/triage', [FindingController::class, 'triage'], ['perm' => 'findings.triage', 'client' => 'finding']);
 // Fix workflow: technicians and admins assign and verify; only admins set a finding's own due date.
 $router->add('POST', '/findings/{id}/assign', [FindingController::class, 'assign'], ['perm' => 'findings.assign', 'client' => 'finding']);
 $router->add('POST', '/findings/{id}/verify', [FindingController::class, 'verify'], ['perm' => 'findings.verify', 'client' => 'finding']);
 $router->add('POST', '/findings/{id}/due', [FindingController::class, 'due'], ['perm' => 'findings.due', 'client' => 'finding']);
+// 1.83: triage rules (decide an issue once for many clients). Rules are checked against the user's clients in the
+// controller (TriageRules::canManage); a rule made from a finding also needs that finding's client.
+$router->add('GET', '/findings/rules', [\Sentinel\Controllers\TriageRuleController::class, 'index'], ['perm' => 'findings.rules']);
+$router->add('POST', '/findings/{id}/rule', [\Sentinel\Controllers\TriageRuleController::class, 'create'], ['perm' => 'findings.rules', 'client' => 'finding']);
+$router->add('POST', '/findings/rules/{id}/renew', [\Sentinel\Controllers\TriageRuleController::class, 'renew'], ['perm' => 'findings.rules']);
+$router->add('POST', '/findings/rules/{id}/delete', [\Sentinel\Controllers\TriageRuleController::class, 'delete'], ['perm' => 'findings.rules']);
 $router->add('POST', '/findings/bulk', [FindingController::class, 'bulk'], ['perm' => ['findings.triage', 'findings.assign', 'findings.verify', 'findings.due']]);
 
 // Reports: everyone views and downloads saved reports; technicians and admins create; admins delete and set schedules and branding

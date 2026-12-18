@@ -4,26 +4,34 @@
  * of one client is one row; open it to see each target and act on all of them at once (technicians and admins).
  * Expects: $filters (validated; assignee is 'none', a user ID or ''; group: '' or a group key), $grouped, $rows (flat),
  * $groups (grouped, each with 'members'), $total, $page, $pages, $clients, $counts, $fixCounts (overdue, due_soon,
- * mine, unassigned), $assignable, $currentUser.
+ * mine, unassigned), $fixFirstCount (1.82), $assignable, $currentUser. With the Fix first filter, rows and groups carry
+ * fix_tier and fix_epss, and each says why it is on the list.
  * Finding text comes from scan data and is always escaped. Bulk forms post IDs only; the server checks each one.
  */
 use Sentinel\Core\Csrf;
 use Sentinel\Findings\FindingRepository;
 
 require __DIR__ . '/../partials/finding_badges.php';
+// 1.83: the triage rules page, for those who make rules.
+if (can('findings.rules')) {
+    ob_start(); ?><a class="btn btn-sm btn-outline-primary" href="<?= e(url('/findings/rules')) ?>"><i class="bi bi-funnel me-1" aria-hidden="true"></i><?= e(__('Triage rules')) ?></a><?php \Sentinel\Core\View::setActions((string) ob_get_clean());
+}
 $q = static fn (array $over): array => array_filter(array_merge(['client' => $filters['client'] ?: null, 'status' => $filters['status'] === '' ? 'all' : $filters['status'],
-    'severity' => $filters['severity'] ?: null, 'type' => $filters['type'] ?: null, 'assignee' => $filters['assignee'] ?: null, 'due' => $filters['due'] ?: null, 'source' => $filters['source'] ?: null,
+    'severity' => $filters['severity'] ?: null, 'type' => $filters['type'] ?: null, 'assignee' => $filters['assignee'] ?: null, 'due' => $filters['due'] ?: null, 'fix' => $filters['fix'] ?: null, 'source' => $filters['source'] ?: null,
     'view' => $grouped ? null : 'flat', 'group' => $filters['group'] ?: null, 'q' => $filters['q'] ?: null], $over), static fn ($v) => $v !== null && $v !== '');
 // Actions on findings by permission (1.40): each action shows only with its own permission; the panels show if any.
 $canAct = can('findings.assign') || can('findings.triage') || can('findings.verify') || can('findings.due');
 $isAdmin = can('findings.due');
 $returnTo = '/findings' . (($qs = http_build_query($q([]))) !== '' ? '?' . $qs : '');
 $me = (string) (int) $currentUser['id'];
+$fixOn = $filters['fix'] === 'first';
 $quick = [
-    ['label' => __('Assigned to me'), 'n' => $fixCounts['mine'], 'params' => ['assignee' => 'me', 'status' => 'open'], 'active' => $filters['assignee'] === $me && $filters['due'] === '', 'icon' => 'bi-person-check'],
-    ['label' => __('Unassigned'), 'n' => $fixCounts['unassigned'], 'params' => ['assignee' => 'none', 'status' => 'open'], 'active' => $filters['assignee'] === 'none' && $filters['due'] === '', 'icon' => 'bi-person-dash'],
-    ['label' => __('Overdue'), 'n' => $fixCounts['overdue'], 'params' => ['due' => 'overdue'], 'active' => $filters['due'] === 'overdue', 'icon' => 'bi-alarm'],
-    ['label' => __('Due within {d} days', ['d' => \Sentinel\Findings\FixWorkflow::DUE_SOON_DAYS]), 'n' => $fixCounts['due_soon'], 'params' => ['due' => 'soon'], 'active' => $filters['due'] === 'soon', 'icon' => 'bi-hourglass-split'],
+    // 1.82: the few issues to fix first (known exploited, reachable from the internet, likely exploited).
+    ['label' => __('Fix first'), 'n' => $fixFirstCount, 'params' => ['fix' => 'first'], 'active' => $fixOn, 'icon' => 'bi-lightning-charge', 'issues' => true],
+    ['label' => __('Assigned to me'), 'n' => $fixCounts['mine'], 'params' => ['assignee' => 'me', 'status' => 'open'], 'active' => $filters['assignee'] === $me && $filters['due'] === '' && !$fixOn, 'icon' => 'bi-person-check'],
+    ['label' => __('Unassigned'), 'n' => $fixCounts['unassigned'], 'params' => ['assignee' => 'none', 'status' => 'open'], 'active' => $filters['assignee'] === 'none' && $filters['due'] === '' && !$fixOn, 'icon' => 'bi-person-dash'],
+    ['label' => __('Overdue'), 'n' => $fixCounts['overdue'], 'params' => ['due' => 'overdue'], 'active' => $filters['due'] === 'overdue' && !$fixOn, 'icon' => 'bi-alarm'],
+    ['label' => __('Due within {d} days', ['d' => \Sentinel\Findings\FixWorkflow::DUE_SOON_DAYS]), 'n' => $fixCounts['due_soon'], 'params' => ['due' => 'soon'], 'active' => $filters['due'] === 'soon' && !$fixOn, 'icon' => 'bi-hourglass-split'],
 ];
 $typeLabels = ['port' => __('Exposed service'), 'tls' => __('Certificate'), 'web' => __('Web page'), 'vuln' => __('Vulnerability'), 'email' => __('Email security'), 'patch' => __('Missing updates'), 'device' => __('Device security'), 'directory' => __('Active Directory'), 'dns' => __('DNS'), 'breach' => __('Breached account'), 'pentest' => __('Pen-test engagement')];
 ?>
@@ -36,11 +44,14 @@ $selectable = $canAct && !$grouped;
 $ownerName = static fn (array $r): string => ($r['assignee_display'] ?? '') !== '' ? (string) $r['assignee_display'] : (string) ($r['assignee_username'] ?? '');
 // The first-seen date (time in the tooltip): the full timestamp made the column wide and squeezed the client names.
 $seenCell = static fn (?string $at): string => '<td class="small text-nowrap d-none d-lg-table-cell" title="' . e(when($at)) . '">' . e(substr(when($at), 0, 10)) . '</td>';
-$flatRow = static function (array $f) use ($findingSeverityBadge, $findingStatusBadge, $findingDueBadge, $typeLabels, $selectable, $ownerName, $seenCell): string {
+// 1.82: why a finding or group is on the Fix first list (only with that filter: the rows then carry fix_tier).
+$fixWhy = static fn (array $r): string => (int) ($r['fix_tier'] ?? 0) > 0
+    ? '<div class="small text-warning-emphasis"><i class="bi bi-lightning-charge me-1" aria-hidden="true"></i>' . e(\Sentinel\Findings\FixFirst::reason((int) $r['fix_tier'], (float) ($r['fix_epss'] ?? 0))) . '</div>' : '';
+$flatRow = static function (array $f) use ($findingSeverityBadge, $findingStatusBadge, $findingDueBadge, $typeLabels, $selectable, $ownerName, $seenCell, $fixWhy): string {
     $owner = $f['assignee_username'] !== null ? e($ownerName($f)) : '<span class="text-body-secondary">' . e(__('Unassigned')) . '</span>';
     return '<tr>' . ($selectable ? '<td><input class="form-check-input" type="checkbox" name="ids[]" value="' . e((int) $f['id']) . '" form="sel-bulk" aria-label="' . e(__('Select finding #{id}', ['id' => (int) $f['id']])) . '"></td>' : '')
         . '<td>' . $findingSeverityBadge((string) $f['severity']) . '</td>'
-        . '<td><a href="' . e(url('/findings/' . (int) $f['id'])) . '">' . e($f['title']) . '</a><div class="small text-body-secondary">' . e($typeLabels[$f['finding_type']] ?? '') . ' · <code>' . e($f['target']) . '</code></div>'
+        . '<td><a href="' . e(url('/findings/' . (int) $f['id'])) . '">' . e($f['title']) . '</a><div class="small text-body-secondary">' . e($typeLabels[$f['finding_type']] ?? '') . ' · <code>' . e($f['target']) . '</code></div>' . $fixWhy($f)
         // Phones: the hidden columns (client, owner, due) on a second line.
         . '<span class="row-sub">' . e($f['client_name']) . ' · ' . $owner . ' ' . $findingDueBadge($f) . '</span></td>'
         . '<td class="d-none d-md-table-cell sn-client-cell"><a href="' . e(url('/clients/' . (int) $f['client_id'])) . '">' . e($f['client_name']) . '</a></td>'
@@ -59,7 +70,7 @@ $flatRow = static function (array $f) use ($findingSeverityBadge, $findingStatus
 </div>
 <nav class="d-flex flex-wrap gap-2 mb-3" aria-label="<?= e(__('Fix workflow')) ?>">
     <?php foreach ($quick as $item): ?>
-    <a class="btn btn-sm <?= $item['active'] ? 'btn-primary' : 'btn-outline-secondary' ?>" href="<?= e(url('/findings', $item['params'])) ?>"<?= $item['active'] ? ' aria-current="page"' : '' ?>><i class="bi <?= e($item['icon']) ?> me-1" aria-hidden="true"></i><?= e($item['label']) ?> <span class="badge text-bg-dark ms-1"><?= e($item['n']) ?></span></a>
+    <a class="btn btn-sm <?= $item['active'] ? 'btn-primary' : 'btn-outline-secondary' ?>" href="<?= e(url('/findings', $item['params'])) ?>"<?= $item['active'] ? ' aria-current="page"' : '' ?>><i class="bi <?= e($item['icon']) ?> me-1" aria-hidden="true"></i><?= e($item['label']) ?> <span class="badge text-bg-dark ms-1"<?= !empty($item['issues']) ? ' title="' . e(__('Issues (the same problem on several targets counts once)')) . '"' : '' ?>><?= e($item['n']) ?></span></a>
     <?php endforeach; ?>
 </nav>
 <div class="card">
@@ -127,6 +138,7 @@ $flatRow = static function (array $f) use ($findingSeverityBadge, $findingStatus
                 </select>
             </div>
             <?php if (!$grouped): ?><input type="hidden" name="view" value="flat"><?php endif; ?>
+            <?php if ($fixOn): ?><input type="hidden" name="fix" value="first"><?php endif; ?>
             <div class="col-6 col-md-3"><button type="submit" class="btn btn-outline-primary btn-sm w-100"><?= e(__('Filter')) ?></button></div>
         </form>
         <div class="d-flex flex-wrap gap-2 align-items-center mt-2 small" role="group" aria-label="<?= e(__('How to list findings')) ?>">
@@ -134,6 +146,8 @@ $flatRow = static function (array $f) use ($findingSeverityBadge, $findingStatus
             <a class="btn btn-sm <?= $grouped ? 'btn-primary' : 'btn-outline-secondary' ?>" href="<?= e(url('/findings', $q(['view' => null, 'group' => null, 'page' => null]))) ?>"<?= $grouped ? ' aria-current="page"' : '' ?>><i class="bi bi-collection me-1" aria-hidden="true"></i><?= e(__('Grouped by type')) ?></a>
             <a class="btn btn-sm <?= !$grouped ? 'btn-primary' : 'btn-outline-secondary' ?>" href="<?= e(url('/findings', $q(['view' => 'flat', 'page' => null]))) ?>"<?= !$grouped ? ' aria-current="page"' : '' ?>><i class="bi bi-list-ul me-1" aria-hidden="true"></i><?= e(__('One row per target')) ?></a>
             <?php if ($grouped && $canAct): ?><span class="text-body-secondary"><i class="bi bi-info-circle me-1" aria-hidden="true"></i><?= e(__('To act on many findings at once, open a group or choose One row per target.')) ?></span><?php endif; ?>
+            <?php if ($fixOn): ?><span class="badge text-bg-warning"><i class="bi bi-lightning-charge me-1" aria-hidden="true"></i><?= e(__('Fix first')) ?> <a class="link-dark ms-1" href="<?= e(url('/findings', $q(['fix' => null, 'status' => null, 'page' => null]))) ?>"><?= e(__('clear')) ?></a></span>
+            <span class="text-body-secondary"><?= e(__('Known to be exploited first, then Fails reachable from the internet, then likely-exploited Fails inside the network; overdue first within each.')) ?></span><?php endif; ?>
             <?php if ($filters['group'] !== ''): ?><span class="badge text-bg-info"><?= e(__('One type')) ?> <a class="link-light ms-1" href="<?= e(url('/findings', $q(['group' => null, 'view' => null]))) ?>"><?= e(__('clear')) ?></a></span><?php endif; ?>
         </div>
     </div>
@@ -174,7 +188,7 @@ $flatRow = static function (array $f) use ($findingSeverityBadge, $findingStatus
             <?php endif; ?>
             <?php foreach ($groups as $g):
                 $members = $g['members'];
-                if ((int) $g['n'] === 1 && count($members) === 1) { echo $flatRow($members[0] + ['client_name' => $g['client_name']]); continue; }
+                if ((int) $g['n'] === 1 && count($members) === 1) { echo $flatRow($members[0] + ['client_name' => $g['client_name'], 'fix_tier' => $g['fix_tier'] ?? 0, 'fix_epss' => $g['fix_epss'] ?? 0]); continue; }
                 $ids = array_map(static fn (array $m): string => (string) (int) $m['id'], $members);
                 $statusText = (int) $g['statuses'] === 1 ? $findingStatusBadge((string) $members[0]['status'], (int) $g['reappeared'] === 1)
                     : e(__('{o} open of {n}', ['o' => (int) $g['open_n'], 'n' => (int) $g['n']]));
@@ -193,6 +207,7 @@ $flatRow = static function (array $f) use ($findingSeverityBadge, $findingStatus
                         <summary><span class="fw-semibold"><?= e($g['title']) ?></span>
                             <div class="small text-body-secondary"><?= e($typeLabels[$g['finding_type']] ?? '') ?> · <?= e(__('on {n} targets', ['n' => (int) $g['n']])) ?>:
                                 <code><?= e(implode(', ', array_slice(array_map(static fn (array $m): string => (string) $m['target'], $members), 0, 3))) ?></code><?= (int) $g['n'] > 3 ? ' …' : '' ?></div>
+                            <?= $fixWhy($g) ?>
                             <?php $groupDue = $findingDueBadge(['status' => (int) $g['open_n'] > 0 ? 'open' : '', 'due_at' => $g['due_at']]); ?>
                             <span class="row-sub"><?= e($g['client_name']) ?> · <?= $owner ?> <?= $groupDue ?></span></summary>
                         <table class="table table-sm small mt-2 mb-2">

@@ -48,8 +48,9 @@ return [
                 continue; // no ID in the path
             }
             $o = $route['opts'];
-            // Users, roles, API tokens (Administration), and prospect scans (1.69: not clients, no client data).
-            $global = preg_match('~^#\^/(users|admin|prospects)/~', $source) === 1;
+            // Users, roles, API tokens (Administration), and prospect scans (1.69: not clients, no client data). Triage
+            // rules (1.83) can cover several clients: the controller checks each rule's clients (TriageRules::canManage).
+            $global = preg_match('~^#\^/(users|admin|prospects|findings/rules)/~', $source) === 1;
             if (!($o['client_path'] ?? false) && ($o['client'] ?? null) === null && !$global) {
                 $missing[] = $route['method'] . ' ' . $source;
             }

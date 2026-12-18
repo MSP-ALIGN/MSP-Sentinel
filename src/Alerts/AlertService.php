@@ -108,8 +108,11 @@ final class AlertService
             $link = '/findings/' . (int) $f['id'];
             $this->notifyUsers('finding_fail', 'fail', $title, $text . "\n" . $f['detail'], $link, null, $clientId);
             $this->queueEmail($this->emailRecipients(['immediate', 'both'], $clientId), '[' . $client . '] ' . $title,
-                $title . "\n\n" . $text . "\n\n" . $f['detail'] . "\n\n" . $this->absolute($link));
-            $this->queueWebhook(['title' => $title, 'text' => $text, 'severity' => 'fail', 'client' => $client, 'items' => [], 'link' => $this->absolute($link)]);
+                $title . "\n\n" . $text . "\n\n" . $f['detail'] . "\n\n" . $this->absolute($link)
+                . ($this->absolute($link) === '' ? '' : "\n" . __('Assign to me: {url}', ['url' => $this->absolute($link . '?act=assign')]) . "\n" . __('Accept the risk: {url}', ['url' => $this->absolute($link . '?act=accept')])));
+            // 1.84: buttons open the finding with the action ready (the user confirms in Sentinel).
+            $this->queueWebhook(['title' => $title, 'text' => $text, 'severity' => 'fail', 'client' => $client, 'items' => [], 'link' => $this->absolute($link),
+                'actions' => [['title' => __('Assign to me'), 'url' => $this->absolute($link . '?act=assign')], ['title' => __('Accept the risk'), 'url' => $this->absolute($link . '?act=accept')]]]);
         }
         if (count($fresh) > count($immediate)) {
             $more = count($fresh) - count($immediate);
@@ -135,7 +138,8 @@ final class AlertService
         $this->queueEmail($this->emailRecipients(['digest', 'both'], $clientId), '[' . $client . '] ' . __('Scan summary'),
             $title . "\n\n" . implode("\n", array_slice($items, 0, 200)) . "\n\n" . $this->absolute($link));
         $this->queueWebhook(['title' => $title, 'text' => __('Changes after the latest checks.'), 'severity' => $fails !== [] ? 'fail' : ($warns !== [] ? 'warn' : 'info'),
-                             'client' => $client, 'items' => $items, 'link' => $this->absolute($link)]);
+                             'client' => $client, 'items' => $items, 'link' => $this->absolute($link),
+                             'actions' => [['title' => __('Fix first'), 'url' => $this->absolute('/findings?fix=first&client=' . $clientId)]]]);
     }
 
     /** A scan job failed: tell admins (in-app) and the team addresses. */
@@ -343,6 +347,23 @@ final class AlertService
     }
 
     /**
+     * 1.84: a client's authorization to scan ends soon. An in-app notification and an email (unless they chose no
+     * emails) for the users who can manage authorizations and see this client. Never for demo clients.
+     */
+    public function authorisationEnding(int $clientId, string $title, string $body, string $link): void
+    {
+        if ($this->isDemo($clientId)) {
+            return;
+        }
+        $this->notifyUsers('authorisation_ending', 'warn', $title, $body, $link, 'authorisations.manage', $clientId);
+        $ids = array_map(static fn (array $u): int => (int) $u['id'], (new \Sentinel\Auth\RoleRepository($this->db))->usersWith('authorisations.manage', $clientId));
+        if ($ids !== []) {
+            $emails = $this->db->query("SELECT email FROM users WHERE is_active = 1 AND email <> '' AND alert_email <> 'none' AND id IN (" . implode(',', $ids) . ')')->fetchAll(PDO::FETCH_COLUMN);
+            $this->queueEmail(array_map('strval', $emails), '[Sentinel] ' . $title, $title . "\n\n" . $body . "\n\n" . $this->absolute($link));
+        }
+    }
+
+    /**
      * An in-app notification for every active user whose role holds $permission, whatever clients they see (1.47.1:
      * a rule that changes what each of them may do, so nobody is left out).
      */
@@ -407,7 +428,7 @@ final class AlertService
     /**
      * Queue a webhook post (nothing if the webhook is off).
      *
-     * @param array{title:string,text:string,severity:string,client:string,items:list<string>,link:string} $alert
+     * @param array{title:string,text:string,severity:string,client:string,items:list<string>,link:string,actions?:list<array{title:string,url:string}>} $alert
      */
     public function queueWebhook(array $alert): void
     {

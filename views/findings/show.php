@@ -1,7 +1,7 @@
 <?php
 /**
  * One finding: details, guidance (why it matters, how to fix), the fix card (owner, due date, verify fix), history and the
- * triage form (technicians and admins).
+ * triage form (technicians and admins), and (1.83, findings.rules) $ruleForm for "Decide for many clients" (null: hidden).
  * Expects: $finding, $events, $errors, $values, $assignable, $verifiable, $guidance (meaning, fix), $currentUser.
  */
 use Sentinel\Core\Csrf;
@@ -20,7 +20,15 @@ $eventLabels = [
     'assigned' => __('Assigned'), 'unassigned' => __('Unassigned'), 'due_changed' => __('Due date changed'),
     'verify_requested' => __('Recheck requested'), 'verified' => __('Recheck finished'), 'itflow_ticket' => __('ITFlow ticket'),
 ];
+$act = $act ?? '';
 ?>
+<?php // 1.84: opened from an alert's button: say what to do next (the form below is ready; nothing changed yet). ?>
+<?php $actEditable = (int) $finding['client_archived'] !== 1; ?>
+<?php if ($act === 'assign' && can('findings.assign') && $actEditable && (int) ($finding['assigned_to'] ?? 0) !== (int) $currentUser['id']): ?>
+<div class="alert alert-info" role="status" data-testid="act-hint"><i class="bi bi-person-check me-1" aria-hidden="true"></i><?= e(__('From the alert: click Assign to me under Fix to take this finding.')) ?></div>
+<?php elseif ($act === 'accept' && can('findings.triage') && $actEditable): ?>
+<div class="alert alert-info" role="status" data-testid="act-hint"><i class="bi bi-hand-thumbs-up me-1" aria-hidden="true"></i><?= e(__('From the alert: Accept the risk is chosen under Triage. Write why the client accepts it, then Save decision.')) ?></div>
+<?php endif; ?>
 <div class="row g-3">
     <div class="col-lg-7">
         <div class="card">
@@ -60,6 +68,10 @@ $eventLabels = [
                     <?php if ($finding['asset_last_scanned'] !== null): ?><dt class="col-sm-4"><?= e(__('Host last scanned')) ?></dt><dd class="col-sm-8"><?= e(when($finding['asset_last_scanned'])) ?></dd><?php endif; ?>
                     <?php if ($finding['resolved_at'] !== null): ?><dt class="col-sm-4"><?= e(__('Resolved')) ?></dt><dd class="col-sm-8"><?= e(when($finding['resolved_at'])) ?></dd><?php endif; ?>
                     <?php if ((int) $finding['reopened_count'] > 0): ?><dt class="col-sm-4"><?= e(__('Reopened')) ?></dt><dd class="col-sm-8"><?= e(__('{n} time(s)', ['n' => $finding['reopened_count']])) ?></dd><?php endif; ?>
+                    <?php if (($finding['triage_rule_id'] ?? null) !== null && in_array($finding['status'], ['accepted', 'false_positive'], true)): ?>
+                    <dt class="col-sm-4"><?= e(__('Decided by')) ?></dt>
+                    <dd class="col-sm-8"><?= can('findings.rules') ? '<a href="' . e(url('/findings/rules')) . '">' . e(__('Triage rule #{id}', ['id' => (int) $finding['triage_rule_id']])) . '</a>' : e(__('Triage rule #{id}', ['id' => (int) $finding['triage_rule_id']])) ?></dd>
+                    <?php endif; ?>
                     <?php if ($finding['triage_note'] !== null): ?>
                     <dt class="col-sm-4"><?= e(__('Last triage note')) ?></dt>
                     <dd class="col-sm-8 text-pre-line"><?= e($finding['triage_note']) ?><div class="text-body-secondary"><?= e(__('{user}, {date}', ['user' => $finding['triaged_by_username'] ?? ($finding['triaged_by'] === null ? (str_contains((string) $finding['triage_note'], 'from ITFlow ticket') ? __('ITFlow') : __('automatic')) : '?'), 'date' => when($finding['triaged_at'])])) ?></div></dd>
@@ -104,7 +116,7 @@ $eventLabels = [
                 <?php if ((int) ($finding['assigned_to'] ?? 0) !== (int) $currentUser['id']): ?>
                 <form method="post" action="<?= e(url('/findings/' . (int) $finding['id'] . '/assign')) ?>" class="d-inline">
                     <?= Csrf::field() ?><input type="hidden" name="assignee" value="me">
-                    <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-person-check me-1" aria-hidden="true"></i><?= e(__('Assign to me')) ?></button>
+                    <button type="submit" class="btn btn-sm <?= $act === 'assign' ? 'btn-primary' : 'btn-outline-secondary' ?>"<?= $act === 'assign' ? ' autofocus' : '' ?>><i class="bi bi-person-check me-1" aria-hidden="true"></i><?= e(__('Assign to me')) ?></button>
                 </form>
                 <?php endif; ?>
                 <?php endif; ?>
@@ -157,7 +169,7 @@ $eventLabels = [
                     <?php $field = 'status'; require __DIR__ . '/../partials/field_error.php'; ?>
                 </fieldset>
                 <label for="note" class="form-label"><?= e(__('Note (required)')) ?></label>
-                <textarea class="form-control<?= !empty($errors['note']) ? ' is-invalid' : '' ?>" id="note" name="note" rows="3" maxlength="2000" required><?= e($values['note']) ?></textarea>
+                <textarea class="form-control<?= !empty($errors['note']) ? ' is-invalid' : '' ?>" id="note" name="note" rows="3" maxlength="2000" required<?= $act === 'accept' ? ' autofocus' : '' ?>><?= e($values['note']) ?></textarea>
                 <?php $field = 'note'; require __DIR__ . '/../partials/field_error.php'; ?>
             </div>
             <div class="card-footer"><button type="submit" class="btn btn-primary btn-sm"><?= e(__('Save decision')) ?></button></div>
@@ -165,6 +177,55 @@ $eventLabels = [
         </div>
         <?php elseif (!empty($errors['status'])): ?>
         <div class="alert alert-info"><?= e($errors['status']) ?></div>
+        <?php endif; ?>
+        <?php // 1.83: decide this issue once for many clients (a triage rule). ?>
+        <?php if (($ruleForm ?? null) !== null): ?>
+        <details class="card mb-3" data-testid="rule-form">
+            <summary class="card-header"><h2 class="card-title h6 mb-0 d-inline"><?= e(__('Decide for many clients')) ?></h2>
+                <span class="small text-body-secondary ms-1"><?= e(__('{n} open finding(s) of this issue across {c} client(s) you can see.', ['n' => $ruleForm['findings'], 'c' => $ruleForm['clients']])) ?></span></summary>
+            <?php if ($ruleForm['kev']): ?>
+            <div class="card-body small"><?= e(__('This vulnerability is known to be exploited, so it is never decided by a rule: decide each one on its own.')) ?></div>
+            <?php elseif ($ruleForm['bundle']): ?>
+            <div class="card-body small"><?= e(__('This finding bundles several vulnerabilities that change as updates come out, so it is never decided by a rule: decide it on its own.')) ?></div>
+            <?php else: ?>
+            <form method="post" action="<?= e(url('/findings/' . (int) $finding['id'] . '/rule')) ?>" data-confirm="<?= e(__('Make this triage rule? It decides the matching open findings of the chosen clients now, and new ones until it expires.')) ?>">
+            <div class="card-body">
+                <?= Csrf::field() ?>
+                <p class="small text-body-secondary"><?= e(__('A triage rule decides this issue ({grade}, the same {what}) now and for new findings for {m} months, for the clients you choose. It never decides known-exploited findings or this issue at another grade.',
+                    ['grade' => $finding['severity'] === 'fail' ? __('Fail') : __('Warning'), 'what' => (string) ($finding['cve_id'] ?? '') !== '' ? $finding['cve_id'] : __('title'), 'm' => \Sentinel\Findings\TriageRules::EXPIRY_MONTHS])) ?></p>
+                <fieldset class="mb-3">
+                    <legend class="form-label fs-6"><?= e(__('Decision')) ?></legend>
+                    <div class="form-check"><input class="form-check-input" type="radio" name="decision" id="rd-accepted" value="accepted" required>
+                        <label class="form-check-label" for="rd-accepted"><?= e(__('Accept the risk')) ?></label></div>
+                    <div class="form-check"><input class="form-check-input" type="radio" name="decision" id="rd-fp" value="false_positive">
+                        <label class="form-check-label" for="rd-fp"><?= e(__('False positive')) ?></label></div>
+                </fieldset>
+                <fieldset class="mb-3">
+                    <legend class="form-label fs-6"><?= e(__('Clients')) ?></legend>
+                    <div class="form-check"><input class="form-check-input" type="radio" name="scope" id="rs-this" value="this" checked>
+                        <label class="form-check-label" for="rs-this"><?= e(__('This client only ({name})', ['name' => $finding['client_name']])) ?></label></div>
+                    <div class="form-check"><input class="form-check-input" type="radio" name="scope" id="rs-chosen" value="chosen">
+                        <label class="form-check-label" for="rs-chosen"><?= e(__('Chosen clients')) ?></label></div>
+                    <div class="ms-4 mb-1" data-show-when="rs-chosen">
+                        <label class="visually-hidden" for="rule-clients"><?= e(__('Clients the rule covers')) ?></label>
+                        <select class="form-select form-select-sm" id="rule-clients" name="client_ids[]" multiple size="5">
+                            <?php foreach ($ruleForm['choices'] as $c): ?><option value="<?= (int) $c['id'] ?>"<?= (int) $c['id'] === (int) $finding['client_id'] ? ' selected' : '' ?>><?= e($c['name']) ?></option><?php endforeach; ?>
+                        </select>
+                        <div class="form-text"><?= e(__('Hold Ctrl (Cmd on a Mac) to pick several.')) ?></div>
+                    </div>
+                    <?php if ($ruleForm['seesAll']): ?>
+                    <div class="form-check"><input class="form-check-input" type="radio" name="scope" id="rs-all" value="all">
+                        <label class="form-check-label" for="rs-all"><?= e(__('Every client, also clients added later')) ?></label></div>
+                    <?php endif; ?>
+                </fieldset>
+                <label for="rule-note" class="form-label"><?= e(__('Note (required)')) ?></label>
+                <textarea class="form-control" id="rule-note" name="note" rows="2" maxlength="500" required placeholder="<?= e(__('Why this applies everywhere the rule is used')) ?>"></textarea>
+            </div>
+            <div class="card-footer"><button type="submit" class="btn btn-primary btn-sm"><?= e(__('Make rule')) ?></button>
+                <a class="small ms-2" href="<?= e(url('/findings/rules')) ?>"><?= e(__('All triage rules')) ?></a></div>
+            </form>
+            <?php endif; ?>
+        </details>
         <?php endif; ?>
         <div class="card">
             <div class="card-header"><h2 class="card-title h6 mb-0"><?= e(__('History')) ?></h2></div>

@@ -68,11 +68,45 @@ return [
         ],
         [
             'section' => 'tasks',
+            'title' => 'Coverage and metrics',
+            'paragraphs' => [
+                'Coverage (in the main menu, 1.85) lists per client what Sentinel isn\'t watching as it should: no authorization covering today, no scan in 14 days, a site authorized for internal scanning without an agent, an agent not heard from in a day, computers in the RMM the agents\' network scans never found, and clients not linked to the RMM. Each links to where you fix it; a client\'s own gaps are on its Overview.',
+                'Metrics shows, for the last 30, 90, 180 or 365 days, how many findings were fixed, the median days to fix and the share fixed on time, per client and in total, with overdue findings by week. Per technician only with View team metrics (admins). A fix is a finding the checks no longer see; findings closed because their device left the RMM are not fixes.',
+                'Scope suggestions: the public addresses a client\'s computers use (from NinjaOne) and the single addresses in its SPF records are suggested on the client\'s Discovery page. They grant nothing until you record an authorization with them.',
+            ],
+        ],
+        [
+            'section' => 'tasks',
+            'title' => 'Triage rules',
+            'paragraphs' => [
+                'A triage rule (1.83) decides one issue once for many clients: accept the risk or mark it a false positive for the clients you choose. It needs the Make triage rules permission (admins have it).',
+                '1. Open one finding of the issue. Under Decide for many clients, Sentinel says how many open findings of the same issue your clients have.',
+                '2. Choose the decision, the clients (this client, chosen clients, or every client if you see them all) and a note.',
+                '3. Make rule. The matching open findings are decided now, and new or returning ones as soon as they appear, without alerts or tickets, for 12 months.',
+                'A rule matches the same finding type and CVE (or, without a CVE, the same title), from the same kind of check, at the grade it was made on. It never decides a known-exploited finding (one that becomes known-exploited later reopens), the issue at another grade, a bundle of many vulnerabilities (missing updates on a server, a program with several CVEs), or a false positive whose evidence changed. Each decided finding\'s history names the rule.',
+                'Findings → Triage rules lists them. Renew keeps a rule another 12 months (an expired one then decides its open findings again). When a rule expires, the risks it accepted reopen; false positives stay. Delete stops it deciding new findings; what it decided stays decided.',
+            ],
+        ],
+        [
+            'section' => 'tasks',
+            'title' => 'Fix first',
+            'paragraphs' => [
+                'Fix first (1.82) is the short list of open problems to fix before anything else. It is on the dashboard (every client you can see), on each client\'s Overview, as the first quick link on the Findings page, and in reports.',
+                '1. Known to be exploited: the vulnerability is in CISA\'s list of known-exploited vulnerabilities (KEV), whatever its grade and wherever it was found.',
+                '2. Reachable from the internet and likely to be exploited: a Fail found by the external scan whose vulnerability has an EPSS score of 10% or more (EPSS estimates the chance it is exploited in the next 30 days).',
+                '3. Any other Fail reachable from the internet.',
+                '4. A Fail inside the network (agents and RMM data) with an EPSS score of 10% or more.',
+                'Within each step, overdue problems come first, then the more likely exploit. The same problem on several targets counts once. Each item says why it is on the list, who owns it and its open ticket, if any: a problem someone is working on stays in place until it is fixed. Accepted risks and false positives leave the list. Warnings and other internal Fails are not on it; they stay in the full findings list.',
+                'The executive report\'s Top risks follow the same order, with why; the technical report starts with Fix these first.',
+            ],
+        ],
+        [
+            'section' => 'tasks',
             'title' => 'Owners, due dates and verify fix',
             'paragraphs' => [
                 'To give a finding an owner: open it and pick an active technician or admin, or click Assign to me. The owner gets a notification and an email (unless they chose no emails, or assigned it to themselves). Viewers see owners but cannot change them.',
                 'Due dates: 7 days for known-exploited vulnerabilities (CISA KEV), 14 days for other Fails and 30 days for Warnings, from when the finding was first seen or last reopened. Admins change these under Administration → Settings → Due dates, and can set one finding\'s date (with a reason). Accepted risks, false positives and resolved findings are never due. Reopening a decision by hand keeps the original date; a finding that comes back after being resolved gets a new one.',
-                'Above the list: Assigned to me, Unassigned, Overdue and Due within 2 days. Each day after 07:00 UTC, owners get one note and one email listing their overdue findings and those due within 2 days; the team addresses and the webhook get a summary per client, including unassigned findings.',
+                'Above the list: Fix first (1.82), Assigned to me, Unassigned, Overdue and Due within 2 days. Each day after 07:00 UTC, owners get one note and one email listing their overdue findings and those due within 2 days; the team addresses and the webhook get a summary per client, including unassigned findings.',
                 'To check a fix, click Verify fix. Sentinel rechecks only that finding: one address and port (then its certificate and web checks), or one domain\'s email records. It waits for the client\'s scan window (it runs now if the window is open). Someone allowed to scan outside the window (admins) can tick Now, even outside the scan window to run it within a minute; bulk rechecks always wait (1.79.1). It runs only while the target is authorized and scanning is not paused, at most once every 10 minutes per finding, and is logged in the scan log.',
                 'The result goes into the history, with a notification: Fixed (rechecked and gone, so resolved), Still present, No longer reachable (nothing answers on the port; the problem itself could not be checked), Already resolved (by another check first) or Not verified (with the reason). Sentinel never says Fixed unless the recheck proved it.',
             ],
@@ -182,6 +216,8 @@ return [
             'paragraphs' => [
                 'Sentinel tells you straight away when a Fail finding is new or comes back. After each scan it sends a summary of what changed, and admins are told when a scan or a threat feed fails. Accepted risks and false positives never cause alerts.',
                 'The bell in the top bar shows unread alerts. Open Notifications to read them, then click Mark all as read.',
+                'Alerts in Teams and Slack have buttons (1.84): Open in Sentinel, Assign to me and Accept the risk for a new Fail, and Fix first for the scan summary. They open Sentinel with that action ready; you sign in and confirm there, nothing is done from the chat.',
+                'Authorizations to scan: 30 and 7 days before a client\'s authorization (or a site\'s internal one) ends with no renewal recorded, the users who can manage authorizations and see that client get a notification and an email.',
                 'On My profile → Preferences, choose which emails you get: immediate alerts, the scan summary, both, or none, then Save changes.',
                 'Admins set up email and the webhook under Administration → Settings → Alerts. Email needs a mail server with STARTTLS or TLS (plain connections only to a relay on this server). Up to 5 team addresses get every immediate alert and summary. The webhook posts a short summary and a link to Teams, Slack or any tool that accepts JSON; it must be an https address on the public internet. Use the test buttons to check each one.',
                 'The SMTP password and the webhook address are stored encrypted and never shown again; leave the field empty to keep the saved value. Changing the mail server\'s address clears the saved password. Messages that fail are retried up to 3 times, and the last results are listed on the settings page.',
@@ -258,7 +294,7 @@ return [
                 'Sign in with Microsoft, set up automatically (1.63): under Integrations, enter your password and click Connect to Microsoft 365. Open microsoft.com/devicelogin, enter the code Sentinel shows and sign in as an Entra admin (Global Administrator, Application Administrator or Cloud Application Administrator). Sentinel then creates the app registration itself (sign-in permissions only, consent for the organization, a 24-month client secret) and saves it; nothing to copy or install. Link your own Microsoft account under My profile, test it, then turn the switch on. Sentinel\'s own 2FA code is skipped when Microsoft\'s token proves a recent MFA; if Entra requires MFA for this app (Conditional Access or Security defaults), tick "Microsoft sign-in replaces Sentinel\'s 2FA code" so every Microsoft sign-in goes straight in (password sign-ins still need the code). Sentinel reminds admins 30 and 7 days before the secret expires: click Connect to Microsoft 365 again to renew it. Signing in to another tenant than the saved one changes nothing, unless you ticked "Switch to another Microsoft tenant" (that clears every user\'s Microsoft link and turns password sign-in back on for them). If your tenant blocks sign-in with a code (Conditional Access), set the app up by hand.',
                 'Admin-side Microsoft sign-in (1.75): link a user to their Microsoft 365 account yourself on their page (Users → edit → Microsoft account: search the directory, pick the account, confirm with your password); the user is told. Under Integrations → Sign in with Microsoft, "Require Microsoft sign-in" makes everyone sign in with Microsoft, so Sentinel passwords stop working, except on one or two emergency accounts (active Admins who see every client, marked on their user page; they keep password sign-in and Sentinel\'s code in case Microsoft is unavailable). Every 15 minutes Sentinel asks Microsoft whether linked accounts are still enabled: a disabled or deleted Microsoft 365 account is signed out of Sentinel and its sign-in and API tokens are refused until Microsoft shows it enabled again (admins are notified). If Microsoft can\'t be asked, nobody is blocked and admins are told after 45 minutes. This needs the read-users permission: servers set up before 1.75 click "Connect to Microsoft 365" once more to grant it.',
                 'MSP Align: connect it, then link each client on its Compliance page (see "Compliance").',
-                'NinjaOne: create an API app with the Monitoring scope and the Client credentials grant, connect it, then link each client to its NinjaOne organization on the client\'s Devices page. Sentinel reads devices, operating systems, antivirus, BitLocker, missing Windows updates and installed software every 6 hours, and changes nothing in NinjaOne. Network devices, phones and devices waiting for approval are left out.',
+                'NinjaOne: create an API app with the Monitoring scope and the Client credentials grant, connect it, then link each client to its NinjaOne organization on the client\'s Devices page. Sentinel reads devices, operating systems, antivirus, BitLocker, missing Windows updates and installed software every 6 hours, and changes nothing in NinjaOne. Every 30 minutes it also asks which computers installed patches (1.83): a client with one that has open missing-update or vulnerability findings is synced at once (at most every 2 hours), so fixed problems close within minutes. Network devices, phones and devices waiting for approval are left out.',
                 'Breach monitoring (XposedOrNot): verify each client domain in your XposedOrNot account (verified domains are domains you have proved you own there, by a DNS record or email), then paste the API key and tick Check weekly. The free key is meant for low-volume use; paid xonAPI+ keys work the same way. Check now runs at most once an hour. See "Breach monitoring details".',
             ],
         ],
@@ -436,6 +472,38 @@ return [
         ],
     ],
     'releases' => [
+        [
+            'version' => '1.85.0',
+            'date' => '2026-12-18',
+            'items' => [
+                'Coverage: a page (and a card on each client\'s Overview) listing where Sentinel isn\'t watching a client as it should: authorization, recent scans, agents, computers the agents never found, RMM link.',
+                'Metrics: time to fix per client and grade, fixed on time, overdue now and by week; per technician with the new View team metrics permission.',
+                'Scope suggestions from NinjaOne\'s public addresses and from SPF records, on the client\'s Discovery page.',
+            ],
+        ],
+        [
+            'version' => '1.84.0',
+            'date' => '2026-12-18',
+            'items' => [
+                'Alerts you can act on: Teams, Slack and JSON alerts have buttons (Open in Sentinel, Assign to me, Accept the risk; Fix first in the scan summary) that open Sentinel with the action ready. New-Fail emails list the same links.',
+                'Reminders 30 and 7 days before a client\'s (or a site\'s internal) authorization to scan ends, to the users who manage authorizations for that client.',
+            ],
+        ],
+        [
+            'version' => '1.83.0',
+            'date' => '2026-12-18',
+            'items' => [
+                'Triage rules: decide one issue once for many clients (accept the risk or false positive), now and for new findings, for 12 months; known-exploited findings are never decided by a rule. Findings → Triage rules lists, renews and deletes them.',
+                'Patch quick check: every 30 minutes Sentinel asks NinjaOne which computers installed patches, and re-syncs a client at once when one has open findings.',
+            ],
+        ],
+        [
+            'version' => '1.82.0',
+            'date' => '2026-12-18',
+            'items' => [
+                'Fix first: the few open problems to fix before anything else (known exploited, then Fails reachable from the internet, then likely-exploited Fails inside the network), on the dashboard, each client\'s Overview, the Findings page and in reports. Each item says why it is there, who owns it and its ticket.',
+            ],
+        ],
         [
             'version' => '1.81.0',
             'date' => '2026-12-12',

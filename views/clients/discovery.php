@@ -10,7 +10,7 @@ use Sentinel\Core\Csrf;
 $clientId = (int) $client['id'];
 $sourceLabels = [
     'dns' => __('DNS'), 'dns-mx' => __('Mail (MX)'), 'dns-ns' => __('Name server'), 'dns-common' => __('Common name'),
-    'crtsh' => __('Certificate logs'), 'ptr' => __('Reverse DNS'),
+    'crtsh' => __('Certificate logs'), 'ptr' => __('Reverse DNS'), 'dns-spf' => __('SPF record'), 'rmm' => __('RMM'),
 ];
 $runBadges = [
     'ok' => ['text-bg-success', 'bi-check-circle', __('Completed')],

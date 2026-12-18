@@ -62,6 +62,17 @@ $w = $ov['window'];
         <?php endif; ?>
         
     </section>
+    <?php $fixItems = $ov['fix_first'] ?? []; $fixCount = (int) ($ov['fix_first_count'] ?? 0); $fixClientId = (int) $client['id']; $fixHeadingId = 'h-c-fix'; require __DIR__ . '/../partials/fix_first.php'; ?>
+    <?php if (($ov['coverage'] ?? []) !== []): // 1.85 ?>
+    <section class="hud hud-fixfirst" aria-labelledby="h-c-coverage" data-testid="client-coverage">
+        <h2 id="h-c-coverage" class="hud-title"><i class="bi bi-bullseye me-1" aria-hidden="true"></i><?= e(__('Coverage gaps')) ?></h2>
+        <ul class="hud-list">
+            <?php foreach ($ov['coverage'] as $g): ?>
+            <li><a href="<?= e(url($g['link'])) ?>"><?= e($g['text']) ?></a></li>
+            <?php endforeach; ?>
+        </ul>
+    </section>
+    <?php endif; ?>
     <section class="hud hud-score" id="score-history" aria-labelledby="h-c-score">
         <div class="d-flex flex-wrap align-items-center gap-2">
             <h2 id="h-c-score" class="hud-title mb-0"><?= e(__('Risk score history')) ?></h2>

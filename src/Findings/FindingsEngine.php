@@ -50,6 +50,8 @@ final class FindingsEngine
         private readonly ?\Sentinel\Inventory\InventoryRepository $inventory = null,
         // 1.72: firmware end-of-life (network devices read over SNMP).
         private readonly ?\Sentinel\Vulns\EolFeed $eol = null,
+        // 1.83: triage rules decide matching new and returning findings right after each refresh.
+        private readonly ?TriageRules $rules = null,
     ) {
     }
 
@@ -70,6 +72,16 @@ final class FindingsEngine
         }
         try {
             $result = $this->refreshLocked($clientId);
+            // 1.83: triage rules decide matching findings that are new or came back (still under the client's lock). They
+            // leave the alert lists: a decided finding raises no alert or ticket.
+            $decided = $this->rules?->applyToNew($clientId, array_values(array_unique(array_merge($result['opened_ids'], $result['reopened_ids'], $result['escalated_ids']))),
+                $result['evidence_changed_ids']) ?? [];
+            if ($decided !== []) {
+                foreach (['opened_ids', 'reopened_ids', 'escalated_ids'] as $list) {
+                    $result[$list] = array_values(array_diff($result[$list], $decided));
+                }
+                $result['rule_decided'] = count($decided);
+            }
             $this->workflow?->recomputeDue($clientId); // due dates follow severity and KEV changes
             return $result;
         } finally {
@@ -89,7 +101,7 @@ final class FindingsEngine
         // missing data is not evidence that a problem was fixed.
         $awaiting = $this->vulns->servicesAwaitingData($clientId);
         $awaitingDevices = $this->inventory?->devicesAwaitingData($clientId) ?? [];
-        $stats = ['opened' => 0, 'reopened' => 0, 'resolved' => 0, 'current' => count($current), 'opened_ids' => [], 'reopened_ids' => [], 'resolved_ids' => [], 'escalated_ids' => []];
+        $stats = ['opened' => 0, 'reopened' => 0, 'resolved' => 0, 'current' => count($current), 'opened_ids' => [], 'reopened_ids' => [], 'resolved_ids' => [], 'escalated_ids' => [], 'evidence_changed_ids' => []];
         $this->db->beginTransaction();
         try {
             $stmt = $this->db->prepare('SELECT * FROM findings WHERE client_id = :c FOR UPDATE');
@@ -137,6 +149,7 @@ final class FindingsEngine
                         ['old' => mb_substr((string) $row['evidence'], 0, 120), 'new' => mb_substr($issue['evidence'], 0, 120)]));
                     $stats['reopened']++;
                     $stats['reopened_ids'][] = $id;
+                    $stats['evidence_changed_ids'][] = $id; // 1.83: a triage rule never decides it again
                 }
                 // 1.50.1: a Warning accepted or marked false positive that becomes a Fail (an expiring certificate that
                 // expired) needs attention again: the decision was about the Warning.

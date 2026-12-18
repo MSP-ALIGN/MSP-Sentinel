@@ -41,12 +41,14 @@ final class Permissions
         'scans.outside_window' => ['scanning', 'Scan outside the scan window', 'Start scans and fix checks at any time, not only in the client\'s scan window.'],
 
         'findings.triage' => ['findings', 'Triage findings', 'Accept a risk, mark a false positive or reopen (also for a group or picked findings), and mark computers as not in the RMM by design. Can be given findings to fix.'],
+        'findings.rules' => ['findings', 'Make triage rules', 'Decide an issue once for many clients: accept the risk or mark it a false positive for the chosen clients, now and for 12 months (1.83). Renew or delete rules.'],
         'findings.assign' => ['findings', 'Assign findings', 'Give findings an owner.'],
         'findings.verify' => ['findings', 'Verify fixes', 'Check again whether a finding is fixed.'],
         'findings.due' => ['findings', 'Set due dates', 'Change a finding\'s fix-by date.'],
         'breach.addresses' => ['findings', 'See breached addresses', 'See breached email addresses in full (others see them masked).'],
 
         'reports.create' => ['reports', 'Create reports', 'Create client and summary reports.'],
+        'metrics.team' => ['reports', 'View team metrics', 'See time-to-fix numbers per technician on the Metrics page (1.85). Everyone sees them per client.'],
         'prospects.scan' => ['reports', 'Run prospect scans', 'Run quick public checks of a domain that is not a client yet (DNS, public certificate logs and one visit to its home page) and print the one-page report.'],
         'reports.schedule' => ['reports', 'Schedule reports', 'Set a client\'s monthly report schedule.'],
         'reports.delete' => ['reports', 'Delete reports', 'Delete issued reports.'],

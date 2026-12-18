@@ -9,7 +9,7 @@ declare(strict_types=1);
  * - POST /ninja/ws/oauth/token: client credentials; client_id "test-client", secret "test-secret-value", scope
  *   "monitoring" (any other secret answers 400 invalid_client).
  * - GET /ninja/v2/organizations, /ninja/v2/devices-detailed?df=org = N (Bearer token required)
- * - GET /ninja/v2/queries/{software,os-patches,antivirus-status,volumes}: cursor paging honouring pageSize
+ * - GET /ninja/v2/queries/{software,os-patches,os-patch-installs,software-patch-installs,antivirus-status,volumes}: cursor paging honouring pageSize
  *   (so a small pageSize exercises the cursor), filtered by df.
  * Organisation 900 answers HTTP 500 for its software report (to test that a failed page fails the sync).
  */
@@ -35,11 +35,12 @@ $orgFrom = static function (): ?int {
 };
 $devices = [
     ['id' => 11, 'organizationId' => 901, 'systemName' => 'HARBOUR-LT-01', 'dnsName' => 'harbour-lt-01.harbour.example', 'nodeClass' => 'WINDOWS_WORKSTATION', 'approvalStatus' => 'APPROVED',
-     'os' => ['name' => 'Windows 10 Pro', 'buildNumber' => '19045', 'releaseId' => '22H2'], 'ipAddresses' => ['10.30.0.11'], 'macAddresses' => ['00-1B-21-3A-4F-11', 'not-a-mac', '00:00:00:00:00:00', '01:00:5E:00:00:FB', 'Ethernet 001B213A4F12', '001b.213a.4f13'], 'lastContact' => time() - 600],
+     'os' => ['name' => 'Windows 10 Pro', 'buildNumber' => '19045', 'releaseId' => '22H2'], 'ipAddresses' => ['10.30.0.11'], 'publicIP' => '10.99.0.1', 'macAddresses' => ['00-1B-21-3A-4F-11', 'not-a-mac', '00:00:00:00:00:00', '01:00:5E:00:00:FB', 'Ethernet 001B213A4F12', '001b.213a.4f13'], 'lastContact' => time() - 600],
     ['id' => 12, 'organizationId' => 901, 'systemName' => 'HARBOUR-SRV-01', 'dnsName' => '', 'nodeClass' => 'WINDOWS_SERVER', 'approvalStatus' => 'APPROVED',
-     'os' => ['name' => 'Windows Server 2022 Standard', 'buildNumber' => '20348', 'releaseId' => '21H2'], 'ipAddresses' => ['10.30.0.12'], 'lastContact' => time() - 300],
+     'os' => ['name' => 'Windows Server 2022 Standard', 'buildNumber' => '20348', 'releaseId' => '21H2'], 'ipAddresses' => ['10.30.0.12'], 'lastContact' => time() - 300,
+     'publicIP' => '203.0.113.77'], // 1.85: a public address (a scope suggestion); device 13 shares it, device 11 has a private one
     ['id' => 13, 'organizationId' => 901, 'systemName' => 'HARBOUR-LT-02', 'nodeClass' => 'WINDOWS_WORKSTATION', 'approvalStatus' => 'APPROVED',
-     'os' => ['name' => 'Windows 11 Pro', 'buildNumber' => '26200', 'releaseId' => '25H2'], 'ipAddresses' => ['10.30.0.13'], 'lastContact' => time() - 60],
+     'os' => ['name' => 'Windows 11 Pro', 'buildNumber' => '26200', 'releaseId' => '25H2'], 'ipAddresses' => ['10.30.0.13'], 'lastContact' => time() - 60, 'publicIP' => '203.0.113.77'],
     ['id' => 14, 'organizationId' => 901, 'systemName' => 'HARBOUR-SW-01', 'nodeClass' => 'NMS_SWITCH', 'approvalStatus' => 'APPROVED'],
     ['id' => 15, 'organizationId' => 901, 'systemName' => 'HARBOUR-NEW', 'nodeClass' => 'WINDOWS_WORKSTATION', 'approvalStatus' => 'PENDING'],
     ['id' => 16, 'organizationId' => 900, 'systemName' => 'BROKEN-LT-01', 'nodeClass' => 'WINDOWS_WORKSTATION', 'approvalStatus' => 'APPROVED', 'os' => ['name' => 'Windows 11 Pro', 'buildNumber' => '26200']],
@@ -99,13 +100,26 @@ if ($sub === '/v2/queries/os-patches') {
         ['id' => 'aaaaaaaa-0000-0000-0000-000000000003', 'deviceId' => 13, 'name' => 'Declined update', 'kbNumber' => 'KB5077777', 'severity' => 'CRITICAL', 'status' => 'REJECTED', 'timestamp' => time() - 86400 * 60],
     ]), 'pt'));
 }
+// 1.83 patch quick check: extra installs a test adds (ninja-installs.json next to the request log: rows with deviceId,
+// status and installedAt as seconds ago, and kind "os" or "software"), and a switch that makes the software report 404.
+$extraInstalls = static function (string $kind): array {
+    $rows = json_decode((string) @file_get_contents(dirname((string) getenv('FEEDS_LOG')) . '/ninja-installs.json'), true) ?: [];
+    return array_values(array_map(static fn (array $r): array => ['id' => 'cccccccc-' . $r['deviceId'], 'deviceId' => (int) $r['deviceId'], 'name' => 'Test install',
+        'status' => (string) $r['status'], 'installedAt' => time() - (int) $r['ago']], array_filter($rows, static fn ($r) => is_array($r) && ($r['kind'] ?? 'os') === $kind)));
+};
 if ($sub === '/v2/queries/os-patch-installs') {
     // Failed attempts: device 12's KB5088888 failed two days ago (counts); device 11's failed 40 days ago (too old).
-    $json(200, $page(array_values(array_filter($only([
+    $json(200, $page(array_values(array_filter($only(array_merge([
         ['id' => 'bbbbbbbb-0000-0000-0000-000000000001', 'deviceId' => 12, 'name' => 'Security update', 'kbNumber' => 'KB5088888', 'status' => 'FAILED', 'installedAt' => time() - 86400 * 2],
         ['id' => 'bbbbbbbb-0000-0000-0000-000000000002', 'deviceId' => 11, 'name' => '2026-10 Cumulative Update for Windows 10', 'kbNumber' => 'KB5099999', 'status' => 'FAILED', 'installedAt' => time() - 86400 * 40],
-        ['id' => 'bbbbbbbb-0000-0000-0000-000000000003', 'deviceId' => 13, 'name' => 'Installed fine', 'kbNumber' => 'KB5066666', 'status' => 'INSTALLED', 'installedAt' => time() - 86400],
-    ]), static fn ($r) => ($_GET['status'] ?? '') === '' || $r['status'] === $_GET['status'])), 'pi'));
+        ['id' => 'bbbbbbbb-0000-0000-0000-000000000003', 'deviceId' => 13, 'name' => 'Installed fine', 'kbNumber' => 'KB5066666', 'status' => 'INSTALLED', 'installedAt' => time() - 86400 * 3],
+    ], $extraInstalls('os'))), static fn ($r) => ($_GET['status'] ?? '') === '' || $r['status'] === $_GET['status'])), 'pi'));
+}
+if ($sub === '/v2/queries/software-patch-installs') {
+    if (is_file(dirname((string) getenv('FEEDS_LOG')) . '/ninja-no-software-patches')) {
+        $json(404, ['error' => 'not found']);
+    }
+    $json(200, $page(array_values(array_filter($only($extraInstalls('software')), static fn ($r) => ($_GET['status'] ?? '') === '' || $r['status'] === $_GET['status'])), 'spi'));
 }
 if ($sub === '/v2/queries/antivirus-status') {
     $json(200, $page($only([

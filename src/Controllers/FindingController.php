@@ -53,13 +53,14 @@ final class FindingController extends Controller
             },
             'due' => in_array($request->query('due'), ['overdue', 'soon'], true) ? $request->query('due') : '',
             'source' => in_array($request->query('source'), FindingRepository::SOURCES, true) ? $request->query('source') : '',
+            'fix' => $request->query('fix') === 'first' ? 'first' : '', // 1.82: the Fix first list
             'group' => preg_match('/^[0-9a-f]{40}$/', $request->query('group')) === 1 ? $request->query('group') : '',
             'q' => \Sentinel\Search\SearchService::normalise($request->query('q')),
             'client_ids' => App::auth()->clientIds(), // only the user's clients (1.41)
         ];
         // Grouped by issue unless asked for one row per target (or showing one whole group).
         $grouped = $request->query('view') !== 'flat' && $filters['group'] === '';
-        if ($filters['due'] !== '' && $request->query('status') === '') {
+        if (($filters['due'] !== '' || $filters['fix'] !== '') && $request->query('status') === '') {
             $filters['status'] = 'open'; // only open findings are ever due
         }
         $page = max(1, min(10000, (int) $request->query('page')));
@@ -76,6 +77,7 @@ final class FindingController extends Controller
             'clients' => $repo->clientsWithFindings(App::auth()->clientIds()),
             'counts' => $repo->counts(null, App::auth()->clientIds()),
             'fixCounts' => App::fixWorkflow()->counts((int) $this->user()['id'], App::auth()->clientIds()),
+            'fixFirstCount' => App::fixFirst()->count(App::auth()->clientIds()),
             'assignable' => App::fixWorkflow()->assignableUsers(null, App::auth()->clientIds()),
         ]);
     }
@@ -84,7 +86,10 @@ final class FindingController extends Controller
     public function show(Request $request, array $params): Response
     {
         $finding = App::findings()->find((int) ($params['id'] ?? 0)) ?? throw new HttpException(404);
-        return $this->showPage($finding, []);
+        // 1.84: a button in a Teams/Slack/email alert opens the finding with an action ready (?act=assign or accept). It
+        // only preselects and points to the form: nothing changes until the user submits it (GET never changes state).
+        $act = in_array($request->query('act'), ['assign', 'accept'], true) && $finding['status'] === 'open' ? $request->query('act') : '';
+        return $this->showPage($finding, [], $act === 'accept' ? ['status' => 'accepted'] : [], 200, $act);
     }
 
     /**
@@ -94,7 +99,7 @@ final class FindingController extends Controller
      * @param array<string,string> $errors
      * @param array<string,string> $values
      */
-    private function showPage(array $finding, array $errors, array $values = [], int $status = 200): Response
+    private function showPage(array $finding, array $errors, array $values = [], int $status = 200, string $act = ''): Response
     {
         // A breached address is shown in full only with 'breach.addresses' (1.40.1); others see it masked, as on the
         // client's Website & email page. The detail starts with the address (FindingsEngine).
@@ -106,6 +111,7 @@ final class FindingController extends Controller
         return $this->page('findings/show', (string) $finding['title'], [
             'titleClass' => 'is-long',
             'finding' => $finding,
+            'act' => $act, // 1.84: 'assign' or 'accept' when opened from an alert's button
             'events' => App::findings()->events((int) $finding['id']),
             'errors' => $errors,
             'values' => $values + ['status' => '', 'note' => ''],
@@ -138,6 +144,24 @@ final class FindingController extends Controller
                 return array_map(static fn (array $r): array => $r + ['link' => (int) $r['itflow_ticket_id'] > 0 && $r['itflow_client_id'] !== null
                     ? \Sentinel\Itflow\ItflowClient::ticketUrl($base, (int) $r['itflow_client_id'], (int) $r['itflow_ticket_id'], $http) : ''], $t->fetchAll());
             })((int) $finding['id']),
+            // 1.83: "Decide for many clients" (findings.rules): where this issue is open among the user's clients, and the
+            // clients a rule may cover. Null without the permission, or for a resolved, archived or known-exploited one.
+            'ruleForm' => (static function (array $f): ?array {
+                if (!App::auth()->can('findings.rules') || $f['status'] === 'resolved' || (int) $f['client_archived'] === 1) {
+                    return null;
+                }
+                $mine = App::auth()->clientIds();
+                // Where the same issue (same kind and grade) is open, among the user's clients only.
+                $spread = App::triageRules()->spread($f, $mine);
+                $kev = false;
+                if ((string) ($f['cve_id'] ?? '') !== '') {
+                    $k = App::db()->prepare('SELECT 1 FROM kev_catalog WHERE cve_id = :c');
+                    $k->execute(['c' => $f['cve_id']]);
+                    $kev = $k->fetchColumn() !== false;
+                }
+                return ['kev' => $kev, 'bundle' => \Sentinel\Findings\TriageRules::isBundle($f), 'seesAll' => $mine === null, 'findings' => $spread['findings'], 'clients' => $spread['clients'],
+                    'choices' => array_map(static fn (array $c): array => ['id' => (int) $c['id'], 'name' => (string) $c['name']], App::clients()->all(false, $mine))];
+            })($finding),
         ], $status);
     }
 

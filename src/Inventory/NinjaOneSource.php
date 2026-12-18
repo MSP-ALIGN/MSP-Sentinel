@@ -39,12 +39,14 @@ namespace Sentinel\Inventory;
  *   half the data as if it were everything (that would "resolve" findings that are still there).
  * - The client secret and token are never logged or put in an exception message.
  */
-final class NinjaOneSource implements InventorySource
+final class NinjaOneSource implements InventorySource, PatchInstallSource
 {
     /** Page size for every list (the API's pageSize parameter). */
     private const PAGE = 500;
     /** At most this many pages per list (500 x 4,000 = 2 million rows); hitting it fails the sync, never truncates it. */
     private const MAX_PAGES = 4000;
+    /** Pages read per report by the patch quick check (1.83): recent installs only, never the whole history. */
+    private const PATCH_CHECK_PAGES = 10;
     /** Largest answer accepted for one request. */
     private const MAX_BYTES = 33554432;
 
@@ -114,6 +116,42 @@ final class NinjaOneSource implements InventorySource
         return count($this->organisations());
     }
 
+    /**
+     * 1.83 patch quick check: devices of one organization with an OS patch installed at or after $since
+     * (os-patch-installs, status INSTALLED), plus third-party software patches where this NinjaOne offers them
+     * (software-patch-installs: a 404 there means the report isn't offered and is skipped quietly; other errors are
+     * logged, and the OS check still counts). The installedAfter date asks NinjaOne for recent installs only; the rows
+     * are filtered by time here as well, so a NinjaOne that ignores the parameter is still answered correctly. At most
+     * PATCH_CHECK_PAGES pages are read per report: a check never pulls an organization's whole history.
+     *
+     * @return list<string> device IDs (as strings)
+     * @throws InventoryException when the OS patch report can't be read
+     */
+    public function installedSince(string $orgId, int $since): array
+    {
+        if (!ctype_digit($orgId) || strlen($orgId) > 10) {
+            throw new InventoryException('Not a NinjaOne organization ID.');
+        }
+        $query = ['df' => 'org = ' . $orgId, 'status' => 'INSTALLED', 'installedAfter' => gmdate('Y-m-d', $since - 86400)];
+        $ids = [];
+        $collect = static function (array $r) use (&$ids, $since): void {
+            $id = $r['deviceId'] ?? null;
+            $at = is_numeric($r['installedAt'] ?? null) ? (int) $r['installedAt'] : 0;
+            if (is_int($id) && $at >= $since && strtoupper(self::str($r['status'] ?? '')) === 'INSTALLED') {
+                $ids[(string) $id] = true;
+            }
+        };
+        $this->eachResult('/v2/queries/os-patch-installs', $query, $collect, self::PATCH_CHECK_PAGES);
+        try {
+            $this->eachResult('/v2/queries/software-patch-installs', $query, $collect, self::PATCH_CHECK_PAGES);
+        } catch (InventoryException $ex) {
+            if (!str_contains($ex->getMessage(), 'HTTP 404')) {
+                error_log('[msp-sentinel] NinjaOne software patch report for organization ' . $orgId . ': ' . mb_substr($ex->getMessage(), 0, 300));
+            }
+        }
+        return array_keys($ids);
+    }
+
     /** {@inheritDoc} */
     public function snapshot(string $orgId): array
     {
@@ -154,6 +192,9 @@ final class NinjaOneSource implements InventorySource
                     'os_build' => self::str($os['buildNumber'] ?? ''),
                     'os_release' => self::str($os['releaseId'] ?? ''),
                     'ip_addresses' => array_values(array_filter(array_map([self::class, 'str'], is_array($d['ipAddresses'] ?? null) ? $d['ipAddresses'] : []))),
+                    // 1.85: the address the computer reaches the internet from, as NinjaOne saw it (untrusted; checked by
+                    // InventorySync before it becomes a scope suggestion).
+                    'public_ip' => self::str($d['publicIP'] ?? ''),
                     // MAC addresses (1.50): matched against the agent's devices first. Normalised; anything else dropped.
                     'mac_addresses' => array_values(array_unique(array_filter(array_map([self::class, 'mac'],
                         is_array($d['macAddresses'] ?? null) ? array_slice($d['macAddresses'], 0, 20) : [])))),
@@ -283,11 +324,14 @@ final class NinjaOneSource implements InventorySource
      *
      * @param callable(array<string,mixed>):void $each
      */
-    private function eachResult(string $path, array $query, callable $each): void
+    private function eachResult(string $path, array $query, callable $each, int $maxPages = self::MAX_PAGES): void
     {
         $cursor = null;
         $previous = null;
         for ($page = 0; ; $page++) {
+            if ($page >= $maxPages && $maxPages < self::MAX_PAGES) {
+                return; // a capped read (the patch quick check): what was read is enough to decide
+            }
             if ($page >= self::MAX_PAGES) {
                 throw new InventoryException('NinjaOne returned more data for ' . $path . ' than Sentinel reads in one sync.');
             }

@@ -18,11 +18,14 @@ Each finding records its **source** (external, internal, authenticated, or pen t
 
 ---
 
-## Road to 2.0.0: the first public release, December 30, 2026
+## Road to 2.0.0: the first public release, mid-January 2027
 
-Agreed with the owner on 2026-12-04. 2.0.0 is the first public, supported release. Each feature is designed with the
-owner before it is built, reviewed independently, tested end to end with mocks, and released as its own 1.x step on
-the way. **Feature freeze: Friday, December 19.** After the freeze, only fixes.
+Agreed with the owner on 2026-12-04; moved on 2026-12-18 from December 30 to mid-January to fit four more features
+that make Sentinel faster to run (the "Smoother to run" weeks below). Sentinel stays focused on security scanning,
+monitoring and management: documents and compliance come from MSP Align. 2.0.0 is the first public, supported
+release. Each feature is designed with the owner before it is built, reviewed independently, tested end to end with
+mocks, and released as its own 1.x step on the way. **Feature freeze: Friday, January 8.** After the freeze, only
+fixes.
 
 ### Week 0, December 4–8: release machinery (blocker)
 
@@ -33,7 +36,8 @@ the way. **Feature freeze: Friday, December 19.** After the freeze, only fixes.
   GitHub's releases, and the Docker agent's image only exists once a tag is pushed. Prepared: the archive builds and
   is reproducible, and [releasing.md](releasing.md) has the steps; the tag, signatures and GitHub Release are the
   owner's (one-time setup there first).
-- [ ] Merge the open pull request (1.75.0, admin-side Microsoft sign-in).
+- [x] Merge the open pull request (1.75.0, admin-side Microsoft sign-in).
+- [x] 1.80.0 polish and 1.81.0 (the weekly Warnings ticket can be turned off), merged 2026-12-12.
 
 ### Week 1, December 7–12: pen-test detection engine (1.76, 1.77)
 
@@ -60,7 +64,23 @@ the way. **Feature freeze: Friday, December 19.** After the freeze, only fixes.
   accepts it. One fixed read-only PowerShell script reads the build, updates and installed programs; Sentinel matches
   the build against Microsoft's MSRC security update data and the programs against the vulnerability feeds.
 
-### Week 3, December 20–23: hardening
+### December 18 – January 8: smoother to run (agreed 2026-12-18)
+
+Order to be agreed; each is designed with the owner first.
+
+- [ ] **Release dry run** with 1.81.x (this week; see Week 0).
+- [x] **Fix first** (1.82.0). A short "fix these first" list per client and across clients, ranked by known exploitation (CISA
+  KEV), the EPSS score and whether the problem is reachable from the internet, so a long findings list becomes the
+  few that matter.
+- [x] **Faster triage** (1.83.0). Decide once for many clients (accept-risk or false-positive rules by finding type, product or
+  device model), and recheck straight away when NinjaOne reports a patch installed.
+- [x] **Alerts you can act on** (1.84.0). Teams and Slack alerts with buttons (assign to me, accept the risk, open a ticket),
+  and reminders before a client's authorization expires so scans never stop quietly.
+- [x] **Coverage and metrics** (1.85.0). Scope suggestions when a client is onboarded (NinjaOne public addresses, mail records,
+  public certificate logs); a coverage view (devices never scanned, agents offline, gaps in scope); time to fix per
+  client and per technician.
+
+### January 9–12: hardening
 
 - [ ] Install and upgrade test matrix on real VMs:
   - fresh Debian 13 and Ubuntu 24.04 installs;
@@ -70,11 +90,11 @@ the way. **Feature freeze: Friday, December 19.** After the freeze, only fixes.
 - [ ] An independent security review of the whole application (not only the latest changes), and fixes.
 - [ ] Pilot feedback from production clients: triage false positives.
 
-### Week 4, December 24–30: release candidate and release
+### January 13–15: release candidate and release
 
 - [ ] 2.0.0-rc1 on the owner's production server; fixes only.
 - [ ] Docs: refreshed screenshots, the 2.0.0 release notes (`docs/releases/2.0.0.md`), "What's new", install guide.
-- [ ] **December 30: 2.0.0.** Tag `v2.0.0`, signed archive, GitHub Release, public agent image, announcement.
+- [ ] **About January 15: 2.0.0.** Tag `v2.0.0`, signed archive, GitHub Release, public agent image, announcement.
 
 ### In parallel: the owner's decisions (not code)
 

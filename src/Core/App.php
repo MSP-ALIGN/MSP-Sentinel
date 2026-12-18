@@ -556,10 +556,34 @@ final class App
         return new FindingRepository(self::db());
     }
 
+    /** Coverage gaps (1.85). "Not linked to the RMM" counts only when an RMM source is set up. */
+    public static function coverage(): \Sentinel\Dashboard\Coverage
+    {
+        return new \Sentinel\Dashboard\Coverage(self::db(), self::inventorySources() !== []);
+    }
+
+    /** Time-to-fix metrics (1.85). */
+    public static function fixMetrics(): \Sentinel\Findings\FixMetrics
+    {
+        return new \Sentinel\Findings\FixMetrics(self::db());
+    }
+
+    /** The Fix first ranking (1.82): the few open issues to fix first. */
+    public static function fixFirst(): \Sentinel\Findings\FixFirst
+    {
+        return new \Sentinel\Findings\FixFirst(self::db());
+    }
+
     /** Builds findings from the current scan data. */
     public static function findingsEngine(): FindingsEngine
     {
-        return new FindingsEngine(self::db(), self::endpoints(), self::vulns(), new \Sentinel\Web\WebsiteRepository(self::db()), self::fixWorkflow(), self::inventory(), self::eolFeed());
+        return new FindingsEngine(self::db(), self::endpoints(), self::vulns(), new \Sentinel\Web\WebsiteRepository(self::db()), self::fixWorkflow(), self::inventory(), self::eolFeed(), self::triageRules());
+    }
+
+    /** Triage rules (1.83): decide an issue once for many clients. */
+    public static function triageRules(): \Sentinel\Findings\TriageRules
+    {
+        return new \Sentinel\Findings\TriageRules(self::db(), self::findings());
     }
 
     /**
@@ -914,6 +938,10 @@ final class App
         } elseif ($opts['auth'] === 'user') {
             $user = $auth->user();
             if ($user === null) {
+                // 1.84: a page opened while signed out (an alert's button) is opened again after signing in.
+                if (!$opts['passive'] && ($target = \Sentinel\Auth\Auth::returnTarget($request)) !== null) {
+                    Session::set('return_to', $target);
+                }
                 return Response::redirect('/login');
             }
             if ((int) $user['must_change_password'] === 1 && !$opts['allow_password_change']) {

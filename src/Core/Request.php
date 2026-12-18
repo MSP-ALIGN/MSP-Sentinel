@@ -34,6 +34,16 @@ final class Request
     }
 
     /**
+     * Every query parameter whose value is a plain string (arrays dropped). Untrusted.
+     *
+     * @return array<string,string>
+     */
+    public function queryStrings(): array
+    {
+        return array_filter($this->query, static fn ($v, $k): bool => is_string($v) && is_string($k), ARRAY_FILTER_USE_BOTH);
+    }
+
+    /**
      * Build from PHP superglobals.
      *
      * @param string   $basePath       Configured base path, stripped from the URL path.

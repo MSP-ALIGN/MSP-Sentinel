@@ -2,6 +2,57 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.85.0 (2026-12-18): Coverage and metrics
+
+- **Coverage.** A new page (and a card on each client's Overview) lists where Sentinel isn't watching a client as it
+  should: no authorization covering today, no scan in 14 days, a site authorized for internal scanning without an
+  agent, an agent not heard from in a day, computers in the RMM the agents' network scans never found, and clients
+  not linked to the RMM. Each line links to where you fix it.
+- **Metrics.** Time to fix for the last 30, 90, 180 or 365 days: fixes, median days and share fixed on time, per
+  client and grade, overdue now and by week. Per technician with the new **View team metrics** permission (admins).
+- **Scope suggestions.** The public addresses a client's computers use (from NinjaOne) and the single addresses in its
+  SPF records are suggested on its Discovery page, so a new client's first authorization can include its office
+  connection. Nothing is scanned until an authorization is recorded.
+- No migrations; agents don't need updating.
+
+### 1.84.0 (2026-12-18): Alerts you can act on
+
+- **Buttons in Teams and Slack.** A new Fail alert has **Open in Sentinel**, **Assign to me** and **Accept the risk**;
+  the scan summary has **Fix first**. They open Sentinel with that action ready (the finding with Assign to me
+  highlighted, or with Accept the risk chosen and the note ready); you sign in and confirm there, nothing is done from
+  the chat. New-Fail emails list the same links. Signed out? Sentinel opens the same page after you sign in.
+- **Authorization reminders.** 30 and 7 days before a client's authorization to scan (or a site's internal one) ends
+  with no renewal recorded that follows on without a gap, the users who can manage authorizations and see that client
+  get a notification and an email, once each, so scanning never stops unnoticed. A renewal that starts later is named
+  in the reminder as a gap.
+- One migration (which reminders were sent); agents don't need updating.
+
+### 1.83.0 (2026-12-18): Faster triage
+
+- **Triage rules: decide once for many clients.** From a finding's page, **Decide for many clients** accepts the
+  risk or marks a false positive for this client, chosen clients, or every client. The matching open findings are
+  decided now, and new or returning ones as they appear, without alerts or tickets, for 12 months. A rule matches the
+  same finding type and CVE (or title) at the same grade, and never decides a known-exploited finding. **Findings →
+  Triage rules** lists, renews and deletes them; when a rule expires, the risks it accepted reopen. A new permission,
+  **Make triage rules**, which admins have.
+- **Patch quick check.** Every 30 minutes Sentinel asks NinjaOne which computers installed OS or software patches.
+  When one has open findings, its client is synced right away, so fixed problems (and their tickets) close within
+  minutes instead of up to 6 hours. Nothing is scanned.
+- One migration (triage rules, the last patch check per client); agents don't need updating.
+
+### 1.82.0 (2026-12-18): Fix first
+
+- **Fix first: the few problems to fix before anything else.** Known-exploited vulnerabilities come first, then Fails
+  reachable from the internet that are likely to be exploited (EPSS 10% or more), then other Fails reachable from the
+  internet, then likely-exploited Fails inside the network. Overdue first within each step; the same problem on
+  several targets counts once.
+- **Where:** the dashboard (top five across your clients, in place of Top exposures), each client's Overview (its top
+  five), the first quick link on Findings (the whole list, with why each item is there), and reports: the executive
+  summary's Top risks follow the same order with "Why first", and the technical report starts with "Fix these first".
+- **Work in progress stays visible:** each item shows its owner and open ticket and keeps its place until it is
+  fixed. Accepted risks and false positives leave the list.
+- No migrations; agents don't need updating.
+
 ### 1.81.0 (2026-12-12): The weekly Warnings ticket can be turned off
 
 - **Weekly Warnings ticket on or off.** Administration → Integrations → ITFlow has a new **Weekly Warnings ticket**

@@ -26,6 +26,19 @@ Get told about new problems by email, in Teams or Slack, and in the app, and rem
 
 Only alert summaries and links are sent, never scan details.
 
+### Buttons in Teams and Slack (1.84)
+
+Alerts in Teams, Slack and JSON carry buttons that open Sentinel with the action ready. Nothing is done from the chat
+itself: you sign in as usual and confirm.
+
+- **A new Fail**: **Open in Sentinel**, **Assign to me** (the finding opens with Assign to me highlighted) and
+  **Accept the risk** (the finding opens with Accept the risk chosen and the note ready to fill in).
+- **The scan summary**: **Open in Sentinel** and **Fix first** (that client's Fix first list).
+
+Email alerts for a new Fail list the same links. Buttons need Sentinel's public address (`app.public_url` in the
+configuration); without one, alerts have no links. If you were signed out, Sentinel opens the same page after you sign
+in. In Slack, leave **Interactivity** off for the app behind the webhook: the buttons are plain links.
+
 ## Choose your own emails
 
 1. Open **My profile** (from your name at the top right).
@@ -43,6 +56,9 @@ Only alert summaries and links are sent, never scan details.
 - **Straight away:** a Fail finding that is new or comes back; a finding assigned to you; a pen-test engagement
   awaiting approval (admins); a failed scan or threat feed (admins).
 - **After each scan:** a summary of what changed.
+- **Authorizations ending (1.84):** 30 and 7 days before a client's authorization to scan (or a site's internal
+  scanning authorization) ends with no renewal recorded that follows on without a gap, the users who can manage authorizations and see that client
+  get a notification and an email (unless they chose no emails), once each. Record the renewal and the reminders stop.
 - **Daily fix reminders:** once a day after 07:00 UTC, each owner gets one note and one email listing their overdue
   findings and those due within 2 days. The team addresses and the webhook get a summary of overdue findings per
   client, including unassigned ones.

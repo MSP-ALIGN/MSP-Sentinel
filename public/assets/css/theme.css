@@ -248,7 +248,7 @@ code, kbd, pre, .font-monospace { font-family: var(--st-mono); }
 .client-console .hud-kpis { grid-column: span 4; }
 .client-console .hud-trend { grid-column: span 5; }
 .client-console .hud-surface { grid-column: span 5; }
-.client-console .hud-score, .client-console .hud-os { grid-column: span 12; }
+.client-console .hud-score, .client-console .hud-os, .client-console .hud-fixfirst { grid-column: span 12; }
 .score-parts { display: grid; gap: .1rem .75rem; margin-top: .6rem; }
 .score-parts > div { display: flex; justify-content: space-between; gap: .5rem; border-bottom: 1px dashed var(--st-hud-line); }
 .score-parts dt { font-weight: 400; }
@@ -496,3 +496,9 @@ a.kpi:hover { background: rgba(var(--st-ember-rgb), .07); }
 .change-list .change-diff code { white-space: pre-wrap; word-break: break-word; }
 .change-list .change-expected { min-width: 18rem; }
 @media (max-width: 575.98px) { .change-list .change-expected { min-width: 100%; } }
+
+/* Fix first (1.82): a colored edge per tier (known exploited, internet + likely, internet, internal + likely); the
+   reason is always written out too, so color is never the only signal. */
+.fix-list li { border-left: 3px solid var(--st-hud-line); padding-left: .6rem; }
+.fix-list li.fix-tier-1, .fix-list li.fix-tier-2 { border-left-color: var(--st-fail); }
+.fix-list li.fix-tier-3, .fix-list li.fix-tier-4 { border-left-color: var(--st-warn); }

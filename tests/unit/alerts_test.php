@@ -58,6 +58,6 @@ return [
         $slack = WebhookSender::format('slack', $alert);
         Assert::contains('RDP &lt;open&gt; &amp; exposed', $slack['blocks'][0]['text']['text'], 'Slack control characters escaped');
         $json = WebhookSender::format('json', $alert);
-        Assert::same(['source', 'severity', 'client', 'title', 'text', 'items', 'link', 'sent_at'], array_keys($json));
+        Assert::same(['source', 'severity', 'client', 'title', 'text', 'items', 'link', 'actions', 'sent_at'], array_keys($json));
     },
 ];

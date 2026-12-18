@@ -139,37 +139,30 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
-### 1.81.0 (2026-12-12): The weekly Warnings ticket can be turned off
+### 1.85.0 (2026-12-18): Coverage and metrics
 
-- **Weekly Warnings ticket on or off.** Administration → Integrations → ITFlow has a new **Weekly Warnings ticket**
-  tickbox under **Open ITFlow tickets for findings**. Untick it if the Fail and known-exploited tickets are enough:
-  other Warnings then get no ticket and stay in Sentinel's findings, dashboard and reports. Ticked again later, only
-  Warnings found from then on count as new, so old ones don't come back as a burst (the ticket still lists every open
-  Warning).
-- It stays on after the upgrade, so nothing changes until you untick it. No migrations; agents don't need updating.
-
-### 1.80.0 (2026-12-08): Polish: clearer workflows, cleaner pages, better on phones
-
-- **A clear first day.** Administration → Overview shows a **Finish setup** list (scan worker running, email on, a
-  second admin, backups, HTTPS) until it is done. A new client shows **Get started with this client**: record the
-  authorization, run the first scan, add an agent, send a report. After the first authorization you go straight back
-  to the client, where **Scan now** is next.
-- **A work queue on the dashboard:** findings assigned to you, plus overdue, due soon and unassigned across your
-  clients, one click each. The Getting started checklist folds away once you have begun.
-- **Email a report** from its page: up to five recipients, prefilled from the client's report recipients, with the
-  report attached. Same permission as creating reports; demo and archived clients never email, and each person can
-  send 10 an hour.
-- **Findings are easier to work through.** Overdue findings come first within each grade; due dates read "Due in 3
-  days" or "2 days overdue"; owners show by name; a finding's page is titled with the finding, with Fix above Triage.
-- **One look everywhere.** Page buttons (Add client, Add user, Add role, API reference) sit in the page header;
-  buttons are in normal case; destructive buttons are red and the confirm dialog repeats the button's own words;
-  messages have an icon and can be closed; empty pages say what to do next.
-- **Better on phones.** Lists show the key columns with the rest on a second line, tabs scroll instead of wrapping,
-  the permission table keeps its first column in view, and buttons are easier to tap.
-- **Plain wording.** Counts read "1 problem needs attention", not "1 problem(s) need(s)"; the audit log says "Signed
-  in" and "Two-factor set up"; Help shows numbered steps with search first; long settings (ITFlow tickets, Microsoft
-  sign-in, outbound events) show only what applies.
+- **Coverage.** A new page (and a card on each client's Overview) lists where Sentinel isn't watching a client as it
+  should: no authorization covering today, no scan in 14 days, a site authorized for internal scanning without an
+  agent, an agent not heard from in a day, computers in the RMM the agents' network scans never found, and clients
+  not linked to the RMM. Each line links to where you fix it.
+- **Metrics.** Time to fix for the last 30, 90, 180 or 365 days: fixes, median days and share fixed on time, per
+  client and grade, overdue now and by week. Per technician with the new **View team metrics** permission (admins).
+- **Scope suggestions.** The public addresses a client's computers use (from NinjaOne) and the single addresses in its
+  SPF records are suggested on its Discovery page, so a new client's first authorization can include its office
+  connection. Nothing is scanned until an authorization is recorded.
 - No migrations; agents don't need updating.
+
+### 1.84.0 (2026-12-18): Alerts you can act on
+
+- **Buttons in Teams and Slack.** A new Fail alert has **Open in Sentinel**, **Assign to me** and **Accept the risk**;
+  the scan summary has **Fix first**. They open Sentinel with that action ready (the finding with Assign to me
+  highlighted, or with Accept the risk chosen and the note ready); you sign in and confirm there, nothing is done from
+  the chat. New-Fail emails list the same links. Signed out? Sentinel opens the same page after you sign in.
+- **Authorization reminders.** 30 and 7 days before a client's authorization to scan (or a site's internal one) ends
+  with no renewal recorded that follows on without a gap, the users who can manage authorizations and see that client
+  get a notification and an email, once each, so scanning never stops unnoticed. A renewal that starts later is named
+  in the reminder as a gap.
+- One migration (which reminders were sent); agents don't need updating.
 
 ## Contributing
 

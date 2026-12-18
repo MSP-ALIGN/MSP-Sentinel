@@ -149,6 +149,15 @@ final class ScanWorker
             } catch (\Throwable $ex) {
                 error_log('[msp-sentinel] agent scheduling failed: ' . $ex->getMessage());
             }
+            // 1.83: patch quick check first, so a client with new installs is synced in this same tick.
+            try {
+                $patched = $this->inventory?->patchCheck() ?? 0;
+                if ($patched > 0) {
+                    $result .= " Patch check: {$patched} client(s) to re-sync.";
+                }
+            } catch (\Throwable $ex) {
+                error_log('[msp-sentinel] patch check failed: ' . $ex->getMessage());
+            }
             // Internal devices from inventory sources (NinjaOne): a few due clients per tick.
             try {
                 $synced = $this->inventory?->syncDue() ?? 0;
@@ -157,6 +166,27 @@ final class ScanWorker
                 }
             } catch (\Throwable $ex) {
                 error_log('[msp-sentinel] inventory sync failed: ' . $ex->getMessage());
+            }
+            // 1.83: expired triage rules reopen the risks they accepted, and findings a rule decided that became known
+            // exploited reopen (both cheap when there is nothing to do).
+            try {
+                $reopened = \Sentinel\Core\App::triageRules()->expire() + \Sentinel\Core\App::triageRules()->reviewKnownExploited();
+                if ($reopened > 0) {
+                    $result .= " Triage rules: {$reopened} finding(s) reopened.";
+                }
+            } catch (\Throwable $ex) {
+                error_log('[msp-sentinel] triage rule expiry failed: ' . $ex->getMessage());
+            }
+            // 1.84: reminders 30 and 7 days before a client's authorization to scan ends, once a day.
+            try {
+                if ($this->alerts !== null) {
+                    $reminders = new \Sentinel\Scope\AuthorisationReminders($this->db, $this->alerts);
+                    if ($reminders->claimDaily(\Sentinel\Core\App::settings()) && ($n = $reminders->run()) > 0) {
+                        $result .= " Authorization reminders: {$n}.";
+                    }
+                }
+            } catch (\Throwable $ex) {
+                error_log('[msp-sentinel] authorization reminders failed: ' . $ex->getMessage());
             }
             // Daily fix reminders (overdue and due-soon findings) once a day.
             try {

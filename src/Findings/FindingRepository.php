@@ -32,18 +32,25 @@ final class FindingRepository
      *
      * @param array{client?:int,status?:string,severity?:string,type?:string,assignee?:string,due?:string} $f Validated filters.
      *        assignee: 'none' or a user ID (digits); due: 'overdue' or 'soon' (open findings only);
-     *        source: 'external' (internet scan) or 'internal' (inventory sources).
+     *        source: 'external' (internet scan) or 'internal' (inventory sources); fix: 'first' (1.82: the Fix first
+     *        list only, in its order).
      * @return array{rows:list<array<string,mixed>>, total:int}
      */
     public function search(array $f, int $page = 1): array
     {
         [$sqlWhere, $params] = $this->filterSql($f);
         // 1.80: within each grade, overdue work comes first.
-        $order = ($f['due'] ?? '') !== '' ? 'f.due_at, f.id' : "f.status = 'open' DESC, f.severity = 'fail' DESC, (f.status = 'open' AND f.due_at < UTC_TIMESTAMP()) DESC, f.reappeared DESC, f.first_seen DESC, f.id DESC";
+        $order = ($f['fix'] ?? '') === 'first'
+            // 1.82 Fix first: by tier, overdue first, then the likelier exploit and the nearest due date.
+            // The same order as FixFirst::top() (no due date counts as not overdue; the lowest ID breaks ties).
+            ? FixFirst::tierSql() . ', COALESCE(f.due_at < UTC_TIMESTAMP(), 0) DESC, ' . FixFirst::EPSS_SQL . ' DESC, f.due_at IS NULL, f.due_at, f.id'
+            : (($f['due'] ?? '') !== '' ? 'f.due_at, f.id' : "f.status = 'open' DESC, f.severity = 'fail' DESC, (f.status = 'open' AND f.due_at < UTC_TIMESTAMP()) DESC, f.reappeared DESC, f.first_seen DESC, f.id DESC");
         $count = $this->db->prepare("SELECT COUNT(*) FROM findings f JOIN clients c ON c.id = f.client_id WHERE {$sqlWhere}");
         $count->execute($params);
         $stmt = $this->db->prepare(
-            "SELECT f.*, c.name AS client_name, u.username AS triaged_by_username, au.username AS assignee_username, au.display_name AS assignee_display, " . self::GROUP_KEY_SQL . " AS group_key FROM findings f
+            "SELECT f.*, c.name AS client_name, u.username AS triaged_by_username, au.username AS assignee_username, au.display_name AS assignee_display, " . self::GROUP_KEY_SQL . " AS group_key"
+            // 1.82: the Fix first tier and EPSS score, so the list can say why each finding is there.
+            . (($f['fix'] ?? '') === 'first' ? ', ' . FixFirst::tierSql() . ' AS fix_tier, ' . FixFirst::EPSS_SQL . ' AS fix_epss' : '') . " FROM findings f
              JOIN clients c ON c.id = f.client_id LEFT JOIN users u ON u.id = f.triaged_by LEFT JOIN users au ON au.id = f.assigned_to
              WHERE {$sqlWhere} ORDER BY {$order}
              LIMIT :lim OFFSET :off"
@@ -86,16 +93,22 @@ final class FindingRepository
         [$sqlWhere, $params] = $this->filterSql($f);
         $key = self::GROUP_KEY_SQL;
         // Due filters: the nearest deadline first (as the flat list); otherwise the most important first.
-        $order = ($f['due'] ?? '') !== ''
-            ? "MIN(CASE WHEN f.status = 'open' THEN f.due_at END), group_key"
-            : "SUM(f.status = 'open') > 0 DESC, MAX(f.severity = 'fail') DESC, MAX(f.status = 'open' AND f.due_at < UTC_TIMESTAMP()) DESC, COUNT(*) DESC, MIN(f.first_seen) DESC, group_key";
+        $order = match (true) {
+            // 1.82 Fix first: the group's best tier, then overdue, the likelier exploit and the nearest due date.
+            // The same order as FixFirst::top() (no due date counts as not overdue; the lowest ID breaks ties).
+            ($f['fix'] ?? '') === 'first' => 'MIN(' . FixFirst::tierSql() . '), MAX(COALESCE(f.due_at < UTC_TIMESTAMP(), 0)) DESC, MAX(' . FixFirst::EPSS_SQL . ") DESC,
+                MIN(f.due_at) IS NULL, MIN(f.due_at), MIN(f.id)",
+            ($f['due'] ?? '') !== '' => "MIN(CASE WHEN f.status = 'open' THEN f.due_at END), group_key",
+            default => "SUM(f.status = 'open') > 0 DESC, MAX(f.severity = 'fail') DESC, MAX(f.status = 'open' AND f.due_at < UTC_TIMESTAMP()) DESC, COUNT(*) DESC, MIN(f.first_seen) DESC, group_key",
+        };
         $count = $this->db->prepare("SELECT COUNT(DISTINCT {$key}) FROM findings f JOIN clients c ON c.id = f.client_id WHERE {$sqlWhere}");
         $count->execute($params);
         $stmt = $this->db->prepare(
             "SELECT {$key} AS group_key, f.client_id, MIN(c.name) AS client_name, f.finding_type, MIN(f.title) AS title, MIN(NULLIF(f.cve_id, '')) AS cve_id,
                     COUNT(*) AS n, SUM(f.status = 'open') AS open_n, MAX(f.severity = 'fail') AS any_fail, MIN(f.first_seen) AS first_seen,
                     MIN(CASE WHEN f.status = 'open' THEN f.due_at END) AS due_at, COUNT(DISTINCT f.status) AS statuses,
-                    COUNT(DISTINCT COALESCE(f.assigned_to, 0)) AS owners, MAX(f.reappeared) AS reappeared
+                    COUNT(DISTINCT COALESCE(f.assigned_to, 0)) AS owners, MAX(f.reappeared) AS reappeared"
+            . (($f['fix'] ?? '') === 'first' ? ', MIN(' . FixFirst::tierSql() . ') AS fix_tier, MAX(' . FixFirst::EPSS_SQL . ') AS fix_epss' : '') . "
              FROM findings f JOIN clients c ON c.id = f.client_id
              WHERE {$sqlWhere}
              GROUP BY group_key, f.client_id, f.finding_type
@@ -177,6 +190,10 @@ final class FindingRepository
         } elseif (($f['due'] ?? '') === 'soon') {
             $where[] = "f.status = 'open' AND f.due_at >= UTC_TIMESTAMP() AND f.due_at < UTC_TIMESTAMP() + INTERVAL " . FixWorkflow::DUE_SOON_DAYS . ' DAY';
         }
+        // Fix first (1.82): open findings on the Fix first list only (FixFirst tiers 1-4).
+        if (($f['fix'] ?? '') === 'first') {
+            $where[] = "f.status = 'open' AND " . FixFirst::tierSql() . ' > 0';
+        }
         // Text (1.34): title, target or CVE contains it (bound, LIKE wildcards escaped).
         $q = \Sentinel\Search\SearchService::normalise((string) ($f['q'] ?? ''));
         if ($q !== '') {
@@ -229,10 +246,11 @@ final class FindingRepository
      *
      * @param string $status Validated: accepted|false_positive|open.
      * @param string $note   Required, validated by the caller.
-     * @param int|null $userId Who decided; null for an integration (a decision made in ITFlow, 1.68).
+     * @param int|null $userId Who decided; null for an integration (a decision made in ITFlow, 1.68) or a rule.
+     * @param int|null $ruleId The triage rule that made this decision (1.83); null for a person's own decision.
      * @return string|null The previous status, or null if nothing changed (resolved, or already that status).
      */
-    public function triage(int $id, string $status, string $note, ?int $userId): ?string
+    public function triage(int $id, string $status, string $note, ?int $userId, ?int $ruleId = null): ?string
     {
         if (!in_array($status, ['accepted', 'false_positive', 'open'], true)) {
             throw new \InvalidArgumentException('Invalid triage status.');
@@ -250,8 +268,9 @@ final class FindingRepository
             // A decision has been made, so the "reappeared" flag has done its job.
             // Reopening by hand keeps the original deadline (opened_at and any admin-set date): accepting and
             // reopening must never be a way to reset an overdue finding. Only admins move due dates.
-            $this->db->prepare('UPDATE findings SET status = :s, triage_note = :n, triaged_by = :u, triaged_at = UTC_TIMESTAMP(), reappeared = 0, updated_at = UTC_TIMESTAMP() WHERE id = :id')
-                ->execute(['s' => $status, 'n' => $note, 'u' => $userId, 'id' => $id]);
+            $this->db->prepare('UPDATE findings SET status = :s, triage_note = :n, triaged_by = :u, triaged_at = UTC_TIMESTAMP(), reappeared = 0, updated_at = UTC_TIMESTAMP(),
+                                triage_rule_id = :r WHERE id = :id')
+                ->execute(['s' => $status, 'n' => $note, 'u' => $userId, 'r' => $ruleId, 'id' => $id]);
             $this->db->prepare('INSERT INTO finding_events (finding_id, event, user_id, note, created_at) VALUES (:f, :e, :u, :n, UTC_TIMESTAMP())')
                 ->execute(['f' => $id, 'e' => 'triaged_' . $status, 'u' => $userId, 'n' => $note]);
             $this->db->commit();
