@@ -62,6 +62,7 @@ $w = $ov['window'];
         <?php endif; ?>
         
     </section>
+    <?php $fixItems = $ov['fix_first'] ?? []; $fixCount = (int) ($ov['fix_first_count'] ?? 0); $fixClientId = (int) $client['id']; $fixHeadingId = 'h-c-fix'; require __DIR__ . '/../partials/fix_first.php'; ?>
     <section class="hud hud-score" id="score-history" aria-labelledby="h-c-score">
         <div class="d-flex flex-wrap align-items-center gap-2">
             <h2 id="h-c-score" class="hud-title mb-0"><?= e(__('Risk score history')) ?></h2>

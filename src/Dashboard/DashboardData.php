@@ -372,22 +372,6 @@ final class DashboardData
     }
 
     /**
-     * The worst open findings (Fail first, known-exploited first).
-     *
-     * @return list<array<string,mixed>>
-     */
-    public function topExposures(int $limit = 6, ?int $clientId = null): array
-    {
-        return $this->db->query(
-            "SELECT f.id, f.severity, f.title, f.target, c.name AS client, c.id AS client_id, (k.cve_id IS NOT NULL) AS kev
-             FROM findings f JOIN clients c ON c.id = f.client_id AND c.is_archived = 0 LEFT JOIN kev_catalog k ON k.cve_id = f.cve_id
-             WHERE f.status = 'open'" . ($clientId !== null ? ' AND c.id = ' . (int) $clientId : '') . $this->only('c.id') . "
-             ORDER BY f.severity = 'fail' DESC, (k.cve_id IS NOT NULL) DESC, f.finding_type = 'port' DESC, f.first_seen DESC
-             LIMIT " . max(1, min(20, $limit))
-        )->fetchAll();
-    }
-
-    /**
      * Certificates expired or expiring within $days days.
      *
      * @return list<array{endpoint:string, name:string, client:string, client_id:int, days:int}>

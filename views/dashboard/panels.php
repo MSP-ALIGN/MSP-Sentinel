@@ -105,17 +105,8 @@ $feedOk = static fn (?int $age): bool => $age !== null && $age <= 2 * 86400;
         </ul>
     </section>
 
-    <section class="hud hud-exposures" aria-labelledby="h-top">
-        <h2 id="h-top" class="hud-title"><?= e(__('Top exposures')) ?></h2>
-        <?php if ($d['top'] === []): ?><p class="hud-empty"><?= e(__('Nothing open. Good.')) ?></p><?php endif; ?>
-        <ul class="hud-list">
-            <?php foreach ($d['top'] as $f): ?>
-            <li><span class="sev-tag sev-<?= e($f['severity']) ?>"><i class="bi <?= $f['severity'] === 'fail' ? 'bi-x-octagon' : 'bi-exclamation-triangle' ?>" aria-hidden="true"></i> <?= e($f['severity'] === 'fail' ? __('Fail') : __('Warning')) ?></span>
-                <a href="<?= e(url('/findings/' . (int) $f['id'])) ?>"><?= e($f['title']) ?></a><?php if ((int) $f['kev'] === 1): ?> <span class="kev-tag"><?= e(__('KEV')) ?></span><?php endif; ?>
-                <span class="hud-meta"><?= e($f['client']) ?> · <code><?= e($f['target']) ?></code></span></li>
-            <?php endforeach; ?>
-        </ul>
-    </section>
+    <?php // 1.82: Fix first replaces Top exposures (the same place, ranked by exploitation and exposure). ?>
+    <?php $fixItems = $d['fixFirst']; $fixCount = $d['fixFirstCount']; $fixClientId = null; $fixHeadingId = 'h-fix'; require __DIR__ . '/../partials/fix_first.php'; ?>
 
     <section class="hud hud-feed" aria-labelledby="h-feed">
         <h2 id="h-feed" class="hud-title"><?= e(__('Activity')) ?> <span class="live-dot" aria-hidden="true"></span></h2>

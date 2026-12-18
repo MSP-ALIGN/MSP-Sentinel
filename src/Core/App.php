@@ -556,6 +556,12 @@ final class App
         return new FindingRepository(self::db());
     }
 
+    /** The Fix first ranking (1.82): the few open issues to fix first. */
+    public static function fixFirst(): \Sentinel\Findings\FixFirst
+    {
+        return new \Sentinel\Findings\FixFirst(self::db());
+    }
+
     /** Builds findings from the current scan data. */
     public static function findingsEngine(): FindingsEngine
     {

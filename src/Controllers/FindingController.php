@@ -53,13 +53,14 @@ final class FindingController extends Controller
             },
             'due' => in_array($request->query('due'), ['overdue', 'soon'], true) ? $request->query('due') : '',
             'source' => in_array($request->query('source'), FindingRepository::SOURCES, true) ? $request->query('source') : '',
+            'fix' => $request->query('fix') === 'first' ? 'first' : '', // 1.82: the Fix first list
             'group' => preg_match('/^[0-9a-f]{40}$/', $request->query('group')) === 1 ? $request->query('group') : '',
             'q' => \Sentinel\Search\SearchService::normalise($request->query('q')),
             'client_ids' => App::auth()->clientIds(), // only the user's clients (1.41)
         ];
         // Grouped by issue unless asked for one row per target (or showing one whole group).
         $grouped = $request->query('view') !== 'flat' && $filters['group'] === '';
-        if ($filters['due'] !== '' && $request->query('status') === '') {
+        if (($filters['due'] !== '' || $filters['fix'] !== '') && $request->query('status') === '') {
             $filters['status'] = 'open'; // only open findings are ever due
         }
         $page = max(1, min(10000, (int) $request->query('page')));
@@ -76,6 +77,7 @@ final class FindingController extends Controller
             'clients' => $repo->clientsWithFindings(App::auth()->clientIds()),
             'counts' => $repo->counts(null, App::auth()->clientIds()),
             'fixCounts' => App::fixWorkflow()->counts((int) $this->user()['id'], App::auth()->clientIds()),
+            'fixFirstCount' => App::fixFirst()->count(App::auth()->clientIds()),
             'assignable' => App::fixWorkflow()->assignableUsers(null, App::auth()->clientIds()),
         ]);
     }

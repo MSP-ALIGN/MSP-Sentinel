@@ -67,6 +67,9 @@ final class ReportBuilder
         $warns = array_values(array_filter($open, static fn (array $f): bool => $f['severity'] === 'warn'));
         $certs = array_filter($open, static fn (array $f): bool => $f['finding_type'] === 'tls' && (str_ends_with((string) $f['finding_key'], ':cert_validity') || str_ends_with((string) $f['finding_key'], ':cert_expiring') || str_ends_with((string) $f['finding_key'], ':cert_expired')));
 
+        // 1.82: the open issues in Fix first order (used for Top risks and Fix these first).
+        $ranked = self::fixFirstOrder(self::byIssue($open));
+
         // 1.58.2: the same score and level as the dashboard (DashboardData::rate), so a report never disagrees with it.
         $rate = DashboardData::rate($open);
         $level = $rate['level'];
@@ -106,11 +109,17 @@ final class ReportBuilder
             ],
             // The same issue on several targets is listed once, with all its targets (1.31). The template groups
             // 'open' and 'fixed' itself, so the snapshot holds each finding once; top risks keep only their targets.
+            // 1.82: top risks in Fix first order (known exploited, then reachable from the internet, ...), each with why.
             'top' => array_map(static function (array $g): array {
                 unset($g['items']);
                 return $g;
-            }, array_slice(self::byIssue($open), 0, 5)),
-            'open_issue_count' => count(self::byIssue($open)),
+            }, array_slice($ranked, 0, \Sentinel\Findings\FixFirst::CARD_SIZE)),
+            // The issues on the Fix first list only (the technical report lists them before the full findings), with
+            // only their targets that are on the list, as the dashboard counts them.
+            'fix_first' => array_map(static fn (array $g): array => ['title' => (string) $g['title'], 'severity' => (string) $g['severity'],
+                'targets' => $g['fix_targets'], 'fix_reason' => $g['fix_reason']],
+                array_slice(array_values(array_filter($ranked, static fn (array $g): bool => $g['fix_tier'] > 0)), 0, \Sentinel\Findings\FixFirst::CARD_SIZE)),
+            'open_issue_count' => count($ranked),
             'open' => $open,
             'decided' => $decided,
             'fixed' => $fixed,
@@ -173,6 +182,51 @@ final class ReportBuilder
         return array_values($groups);
     }
 
+    /**
+     * Issues (byIssue()) in Fix first order (1.82), as FixFirst::top() orders them: by their best tier (FixFirst::tier
+     * over the issue's findings; issues not on the list after all that are), then overdue first, then the higher EPSS
+     * score, then the nearest due date (counting only the issue's findings on the list); otherwise the order they came
+     * in. Each gets 'fix_tier' (0 = not on the list), 'fix_reason' ('' when not on the list) and 'fix_targets' (the
+     * targets of its findings on the list).
+     *
+     * @param list<array<string,mixed>> $issues
+     * @return list<array<string,mixed>>
+     */
+    public static function fixFirstOrder(array $issues): array
+    {
+        $now = gmdate('Y-m-d H:i:s');
+        foreach ($issues as $i => &$g) {
+            $tier = 0;
+            $epss = 0.0;
+            $overdue = false;
+            $due = null;
+            $targets = [];
+            // Only the issue's findings on the list count, as in FixFirst::top() (which groups those alone).
+            foreach ($g['items'] ?? [$g] as $f) {
+                $t = \Sentinel\Findings\FixFirst::tier($f);
+                if ($t === 0) {
+                    continue;
+                }
+                $tier = $tier === 0 ? $t : min($tier, $t);
+                $epss = max($epss, (float) ($f['epss'] ?? 0));
+                $d = ($f['due_at'] ?? null) !== null ? (string) $f['due_at'] : null;
+                $overdue = $overdue || ($d !== null && $d < $now);
+                $due = $d !== null && ($due === null || $d < $due) ? $d : $due;
+                $targets[] = (string) $f['target'];
+            }
+            $g['fix_tier'] = $tier;
+            $g['fix_reason'] = \Sentinel\Findings\FixFirst::reason($tier, $epss);
+            $g['fix_targets'] = $targets;
+            $g['_sort'] = [$tier === 0 ? 9 : $tier, $overdue ? 0 : 1, -$epss, $due === null ? 1 : 0, (string) $due, $i];
+        }
+        unset($g);
+        usort($issues, static fn (array $a, array $b): int => $a['_sort'] <=> $b['_sort']);
+        return array_map(static function (array $g): array {
+            unset($g['_sort']);
+            return $g;
+        }, $issues);
+    }
+
     /** A short title for lists and file names. */
     public static function title(string $kind, string $clientName, string $start, string $end): string
     {
@@ -188,7 +242,7 @@ final class ReportBuilder
     {
         $stmt = $this->db->prepare(
             "SELECT f.id, f.finding_key, f.finding_type, f.severity, f.title, f.detail, f.target, f.evidence, f.cve_id, f.status,
-                    f.source, f.triage_note, f.triaged_at, f.resolved_reason, u.display_name AS triaged_by_name, f.reappeared, f.first_seen, f.last_seen, f.resolved_at,
+                    f.source, f.due_at, f.triage_note, f.triaged_at, f.resolved_reason, u.display_name AS triaged_by_name, f.reappeared, f.first_seen, f.last_seen, f.resolved_at,
                     (k.cve_id IS NOT NULL) AS in_kev, k.required_action AS kev_action, k.due_date AS kev_due, ep.score AS epss, ep.percentile AS epss_percentile
              FROM findings f
              LEFT JOIN users u ON u.id = f.triaged_by

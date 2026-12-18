@@ -104,6 +104,7 @@ if ($exec && $sh !== null && $score !== null): ?>
 <?php foreach ($r['top'] as $i => $f): ?>
 <div class="risk <?= e($f['severity']) ?>">
     <h3><span class="rank"><?= (int) $i + 1 ?>.</span> <?= $sev((string) $f['severity']) ?> <?= e($f['title']) ?></h3>
+    <?php if (($f['fix_reason'] ?? '') !== ''): ?><p class="small"><span class="label"><?= e(__('Why first:')) ?></span> <?= e($f['fix_reason']) ?></p><?php endif; ?>
     <p class="small muted"><?= e(__('Where: {target}', ['target' => implode(', ', array_slice($f['targets'] ?? [$f['target']], 0, 5)) . (count($f['targets'] ?? []) > 5 ? ' ' . __('and {n} more', ['n' => count($f['targets']) - 5]) : '')])) ?></p>
     <p><span class="label"><?= e(__('What it means for you:')) ?></span> <?= e($f['meaning']) ?></p>
     <p><span class="label"><?= e(__('What we\'re doing:')) ?></span> <?= e($f['fix']) ?></p>
@@ -113,6 +114,15 @@ if ($exec && $sh !== null && $score !== null): ?>
 <p class="small muted"><?= e(__('{n} more open issue(s) are listed in the Technical findings report.', ['n' => $issueCount - count($r['top'])])) ?></p>
 <?php endif; ?>
 <?php else: ?>
+<?php if (($r['fix_first'] ?? []) !== []): // 1.82; reports made before have no such list ?>
+<h2 class="sec"><?= e(__('Fix these first')) ?></h2>
+<p class="small muted"><?= e(__('Known to be exploited first, then Fails reachable from the internet, then likely-exploited Fails inside the network. Details are under Open findings.')) ?></p>
+<ol class="fix-first">
+<?php foreach ($r['fix_first'] as $f): ?>
+    <li><?= $sev((string) $f['severity']) ?> <strong><?= e($f['title']) ?></strong> <span class="small muted">· <?= e($f['fix_reason']) ?> · <?= e(count($f['targets']) > 1 ? __('on {n} targets', ['n' => count($f['targets'])]) : (string) ($f['targets'][0] ?? '')) ?></span></li>
+<?php endforeach; ?>
+</ol>
+<?php endif; ?>
 <h2 class="sec"><?= e(__('Open findings')) ?></h2>
 <?php if ($r['open'] === []): ?><p><?= e(__('No open findings.')) ?></p><?php endif; ?>
 <?php foreach (['fail' => __('Fail: fix now'), 'warn' => __('Warning: fix soon')] as $level => $heading):

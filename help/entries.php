@@ -68,11 +68,24 @@ return [
         ],
         [
             'section' => 'tasks',
+            'title' => 'Fix first',
+            'paragraphs' => [
+                'Fix first (1.82) is the short list of open problems to fix before anything else. It is on the dashboard (every client you can see), on each client\'s Overview, as the first quick link on the Findings page, and in reports.',
+                '1. Known to be exploited: the vulnerability is in CISA\'s list of known-exploited vulnerabilities (KEV), whatever its grade and wherever it was found.',
+                '2. Reachable from the internet and likely to be exploited: a Fail found by the external scan whose vulnerability has an EPSS score of 10% or more (EPSS estimates the chance it is exploited in the next 30 days).',
+                '3. Any other Fail reachable from the internet.',
+                '4. A Fail inside the network (agents and RMM data) with an EPSS score of 10% or more.',
+                'Within each step, overdue problems come first, then the more likely exploit. The same problem on several targets counts once. Each item says why it is on the list, who owns it and its open ticket, if any: a problem someone is working on stays in place until it is fixed. Accepted risks and false positives leave the list. Warnings and other internal Fails are not on it; they stay in the full findings list.',
+                'The executive report\'s Top risks follow the same order, with why; the technical report starts with Fix these first.',
+            ],
+        ],
+        [
+            'section' => 'tasks',
             'title' => 'Owners, due dates and verify fix',
             'paragraphs' => [
                 'To give a finding an owner: open it and pick an active technician or admin, or click Assign to me. The owner gets a notification and an email (unless they chose no emails, or assigned it to themselves). Viewers see owners but cannot change them.',
                 'Due dates: 7 days for known-exploited vulnerabilities (CISA KEV), 14 days for other Fails and 30 days for Warnings, from when the finding was first seen or last reopened. Admins change these under Administration → Settings → Due dates, and can set one finding\'s date (with a reason). Accepted risks, false positives and resolved findings are never due. Reopening a decision by hand keeps the original date; a finding that comes back after being resolved gets a new one.',
-                'Above the list: Assigned to me, Unassigned, Overdue and Due within 2 days. Each day after 07:00 UTC, owners get one note and one email listing their overdue findings and those due within 2 days; the team addresses and the webhook get a summary per client, including unassigned findings.',
+                'Above the list: Fix first (1.82), Assigned to me, Unassigned, Overdue and Due within 2 days. Each day after 07:00 UTC, owners get one note and one email listing their overdue findings and those due within 2 days; the team addresses and the webhook get a summary per client, including unassigned findings.',
                 'To check a fix, click Verify fix. Sentinel rechecks only that finding: one address and port (then its certificate and web checks), or one domain\'s email records. It waits for the client\'s scan window (it runs now if the window is open). Someone allowed to scan outside the window (admins) can tick Now, even outside the scan window to run it within a minute; bulk rechecks always wait (1.79.1). It runs only while the target is authorized and scanning is not paused, at most once every 10 minutes per finding, and is logged in the scan log.',
                 'The result goes into the history, with a notification: Fixed (rechecked and gone, so resolved), Still present, No longer reachable (nothing answers on the port; the problem itself could not be checked), Already resolved (by another check first) or Not verified (with the reason). Sentinel never says Fixed unless the recheck proved it.',
             ],
@@ -436,6 +449,13 @@ return [
         ],
     ],
     'releases' => [
+        [
+            'version' => '1.82.0',
+            'date' => '2026-12-18',
+            'items' => [
+                'Fix first: the few open problems to fix before anything else (known exploited, then Fails reachable from the internet, then likely-exploited Fails inside the network), on the dashboard, each client\'s Overview, the Findings page and in reports. Each item says why it is there, who owns it and its ticket.',
+            ],
+        ],
         [
             'version' => '1.81.0',
             'date' => '2026-12-12',

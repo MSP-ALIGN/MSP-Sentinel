@@ -22,10 +22,32 @@ Read what Sentinel found, decide what to do with each finding, and get it fixed 
      its owner, history and ticket. If the Warning was accepted or marked a false positive, it opens again as a Fail
      with a new deadline: the decision was about the Warning.
    - **Info** items are shown on the client's pages but are not findings.
-3. Use the filters (client, status, grade, type, owner, due) and the quick links **Assigned to me**, **Overdue** and
-   **Due soon**. To find one finding by text, see [Search](search.md).
+3. Use the filters (client, status, grade, type, owner, due) and the quick links **Fix first**, **Assigned to me**,
+   **Overdue** and **Due soon**. To find one finding by text, see [Search](search.md).
 4. Open a finding. Its page shows the evidence, **Why it matters** and **How to fix**, the owner and due date, and the
    full history.
+
+## Fix first
+
+**Fix first** (1.82) is the short list of open problems to fix before anything else, in four steps:
+
+1. **Known to be exploited**: the vulnerability is in CISA's known-exploited list (KEV), whatever its grade and
+   wherever it was found.
+2. **Reachable from the internet and likely to be exploited**: a Fail from the external scan whose vulnerability has
+   an EPSS score of 10% or more (EPSS estimates the chance of exploitation in the next 30 days).
+3. **Any other Fail reachable from the internet.**
+4. **Inside the network and likely to be exploited**: a Fail from the agents or RMM data with an EPSS score of 10% or
+   more.
+
+Within each step, overdue problems come first, then the more likely exploit. The same problem on several targets
+counts once. Each item says why it is there, its owner and its open ticket: a problem someone is working on stays in
+place until it is fixed. Accepted risks and false positives leave the list. Warnings and other internal Fails are not
+on it; they stay in the full list.
+
+It is on the dashboard (the top five across your clients, in place of the earlier Top exposures), on each client's
+**Overview** (that client's top five), as the first quick link on **Findings** (the whole list, grouped or one row
+per target), and in reports: the executive summary's **Top risks** follow the same order with **Why first**, and the
+technical report starts with **Fix these first**.
 
 Vulnerabilities say whether they are **confirmed** for the exact version or only **possible** (version unknown, or a
 distribution build that may already carry the fix). Sentinel never guesses a version.

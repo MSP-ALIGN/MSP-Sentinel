@@ -111,7 +111,7 @@ return [
         }
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
         $dash = $admin->get('/')->body;
-        foreach (['Threat level', 'Client risk grid', 'Top exposures', 'Activity', 'Attack surface', 'Certificates, next 30 days', 'Worker', 'data-refresh-url="/dashboard/live"', 'class="gauge'] as $s) {
+        foreach (['Threat level', 'Client risk grid', 'Fix first', 'Activity', 'Attack surface', 'Certificates, next 30 days', 'Worker', 'data-refresh-url="/dashboard/live"', 'class="gauge'] as $s) {
             Assert::contains($s, $dash);
         }
         // 1.57: the threat level is a sonar of every client: a dot per client, linking to it, its name escaped.

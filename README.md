@@ -139,6 +139,19 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
+### 1.82.0 (2026-12-18): Fix first
+
+- **Fix first: the few problems to fix before anything else.** Known-exploited vulnerabilities come first, then Fails
+  reachable from the internet that are likely to be exploited (EPSS 10% or more), then other Fails reachable from the
+  internet, then likely-exploited Fails inside the network. Overdue first within each step; the same problem on
+  several targets counts once.
+- **Where:** the dashboard (top five across your clients, in place of Top exposures), each client's Overview (its top
+  five), the first quick link on Findings (the whole list, with why each item is there), and reports: the executive
+  summary's Top risks follow the same order with "Why first", and the technical report starts with "Fix these first".
+- **Work in progress stays visible:** each item shows its owner and open ticket and keeps its place until it is
+  fixed. Accepted risks and false positives leave the list.
+- No migrations; agents don't need updating.
+
 ### 1.81.0 (2026-12-12): The weekly Warnings ticket can be turned off
 
 - **Weekly Warnings ticket on or off.** Administration → Integrations → ITFlow has a new **Weekly Warnings ticket**
@@ -147,29 +160,6 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
   Warnings found from then on count as new, so old ones don't come back as a burst (the ticket still lists every open
   Warning).
 - It stays on after the upgrade, so nothing changes until you untick it. No migrations; agents don't need updating.
-
-### 1.80.0 (2026-12-08): Polish: clearer workflows, cleaner pages, better on phones
-
-- **A clear first day.** Administration → Overview shows a **Finish setup** list (scan worker running, email on, a
-  second admin, backups, HTTPS) until it is done. A new client shows **Get started with this client**: record the
-  authorization, run the first scan, add an agent, send a report. After the first authorization you go straight back
-  to the client, where **Scan now** is next.
-- **A work queue on the dashboard:** findings assigned to you, plus overdue, due soon and unassigned across your
-  clients, one click each. The Getting started checklist folds away once you have begun.
-- **Email a report** from its page: up to five recipients, prefilled from the client's report recipients, with the
-  report attached. Same permission as creating reports; demo and archived clients never email, and each person can
-  send 10 an hour.
-- **Findings are easier to work through.** Overdue findings come first within each grade; due dates read "Due in 3
-  days" or "2 days overdue"; owners show by name; a finding's page is titled with the finding, with Fix above Triage.
-- **One look everywhere.** Page buttons (Add client, Add user, Add role, API reference) sit in the page header;
-  buttons are in normal case; destructive buttons are red and the confirm dialog repeats the button's own words;
-  messages have an icon and can be closed; empty pages say what to do next.
-- **Better on phones.** Lists show the key columns with the rest on a second line, tabs scroll instead of wrapping,
-  the permission table keeps its first column in view, and buttons are easier to tap.
-- **Plain wording.** Counts read "1 problem needs attention", not "1 problem(s) need(s)"; the audit log says "Signed
-  in" and "Two-factor set up"; Help shows numbered steps with search first; long settings (ITFlow tickets, Microsoft
-  sign-in, outbound events) show only what applies.
-- No migrations; agents don't need updating.
 
 ## Contributing
 

@@ -69,7 +69,7 @@ fixes.
 Order to be agreed; each is designed with the owner first.
 
 - [ ] **Release dry run** with 1.81.x (this week; see Week 0).
-- [ ] **Fix first.** A short "fix these first" list per client and across clients, ranked by known exploitation (CISA
+- [x] **Fix first** (1.82.0). A short "fix these first" list per client and across clients, ranked by known exploitation (CISA
   KEV), the EPSS score and whether the problem is reachable from the internet, so a long findings list becomes the
   few that matter.
 - [ ] **Faster triage.** Decide once for many clients (accept-risk or false-positive rules by finding type, product or
