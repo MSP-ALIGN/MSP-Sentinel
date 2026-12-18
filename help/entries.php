@@ -68,6 +68,18 @@ return [
         ],
         [
             'section' => 'tasks',
+            'title' => 'Triage rules',
+            'paragraphs' => [
+                'A triage rule (1.83) decides one issue once for many clients: accept the risk or mark it a false positive for the clients you choose. It needs the Make triage rules permission (admins have it).',
+                '1. Open one finding of the issue. Under Decide for many clients, Sentinel says how many open findings of the same issue your clients have.',
+                '2. Choose the decision, the clients (this client, chosen clients, or every client if you see them all) and a note.',
+                '3. Make rule. The matching open findings are decided now, and new or returning ones as soon as they appear, without alerts or tickets, for 12 months.',
+                'A rule matches the same finding type and CVE (or, without a CVE, the same title), from the same kind of check, at the grade it was made on. It never decides a known-exploited finding (one that becomes known-exploited later reopens), the issue at another grade, a bundle of many vulnerabilities (missing updates on a server, a program with several CVEs), or a false positive whose evidence changed. Each decided finding\'s history names the rule.',
+                'Findings → Triage rules lists them. Renew keeps a rule another 12 months (an expired one then decides its open findings again). When a rule expires, the risks it accepted reopen; false positives stay. Delete stops it deciding new findings; what it decided stays decided.',
+            ],
+        ],
+        [
+            'section' => 'tasks',
             'title' => 'Fix first',
             'paragraphs' => [
                 'Fix first (1.82) is the short list of open problems to fix before anything else. It is on the dashboard (every client you can see), on each client\'s Overview, as the first quick link on the Findings page, and in reports.',
@@ -271,7 +283,7 @@ return [
                 'Sign in with Microsoft, set up automatically (1.63): under Integrations, enter your password and click Connect to Microsoft 365. Open microsoft.com/devicelogin, enter the code Sentinel shows and sign in as an Entra admin (Global Administrator, Application Administrator or Cloud Application Administrator). Sentinel then creates the app registration itself (sign-in permissions only, consent for the organization, a 24-month client secret) and saves it; nothing to copy or install. Link your own Microsoft account under My profile, test it, then turn the switch on. Sentinel\'s own 2FA code is skipped when Microsoft\'s token proves a recent MFA; if Entra requires MFA for this app (Conditional Access or Security defaults), tick "Microsoft sign-in replaces Sentinel\'s 2FA code" so every Microsoft sign-in goes straight in (password sign-ins still need the code). Sentinel reminds admins 30 and 7 days before the secret expires: click Connect to Microsoft 365 again to renew it. Signing in to another tenant than the saved one changes nothing, unless you ticked "Switch to another Microsoft tenant" (that clears every user\'s Microsoft link and turns password sign-in back on for them). If your tenant blocks sign-in with a code (Conditional Access), set the app up by hand.',
                 'Admin-side Microsoft sign-in (1.75): link a user to their Microsoft 365 account yourself on their page (Users → edit → Microsoft account: search the directory, pick the account, confirm with your password); the user is told. Under Integrations → Sign in with Microsoft, "Require Microsoft sign-in" makes everyone sign in with Microsoft, so Sentinel passwords stop working, except on one or two emergency accounts (active Admins who see every client, marked on their user page; they keep password sign-in and Sentinel\'s code in case Microsoft is unavailable). Every 15 minutes Sentinel asks Microsoft whether linked accounts are still enabled: a disabled or deleted Microsoft 365 account is signed out of Sentinel and its sign-in and API tokens are refused until Microsoft shows it enabled again (admins are notified). If Microsoft can\'t be asked, nobody is blocked and admins are told after 45 minutes. This needs the read-users permission: servers set up before 1.75 click "Connect to Microsoft 365" once more to grant it.',
                 'MSP Align: connect it, then link each client on its Compliance page (see "Compliance").',
-                'NinjaOne: create an API app with the Monitoring scope and the Client credentials grant, connect it, then link each client to its NinjaOne organization on the client\'s Devices page. Sentinel reads devices, operating systems, antivirus, BitLocker, missing Windows updates and installed software every 6 hours, and changes nothing in NinjaOne. Network devices, phones and devices waiting for approval are left out.',
+                'NinjaOne: create an API app with the Monitoring scope and the Client credentials grant, connect it, then link each client to its NinjaOne organization on the client\'s Devices page. Sentinel reads devices, operating systems, antivirus, BitLocker, missing Windows updates and installed software every 6 hours, and changes nothing in NinjaOne. Every 30 minutes it also asks which computers installed patches (1.83): a client with one that has open missing-update or vulnerability findings is synced at once (at most every 2 hours), so fixed problems close within minutes. Network devices, phones and devices waiting for approval are left out.',
                 'Breach monitoring (XposedOrNot): verify each client domain in your XposedOrNot account (verified domains are domains you have proved you own there, by a DNS record or email), then paste the API key and tick Check weekly. The free key is meant for low-volume use; paid xonAPI+ keys work the same way. Check now runs at most once an hour. See "Breach monitoring details".',
             ],
         ],
@@ -449,6 +461,14 @@ return [
         ],
     ],
     'releases' => [
+        [
+            'version' => '1.83.0',
+            'date' => '2026-12-18',
+            'items' => [
+                'Triage rules: decide one issue once for many clients (accept the risk or false positive), now and for new findings, for 12 months; known-exploited findings are never decided by a rule. Findings → Triage rules lists, renews and deletes them.',
+                'Patch quick check: every 30 minutes Sentinel asks NinjaOne which computers installed patches, and re-syncs a client at once when one has open findings.',
+            ],
+        ],
         [
             'version' => '1.82.0',
             'date' => '2026-12-18',

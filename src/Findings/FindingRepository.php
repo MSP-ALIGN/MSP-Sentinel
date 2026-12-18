@@ -246,10 +246,11 @@ final class FindingRepository
      *
      * @param string $status Validated: accepted|false_positive|open.
      * @param string $note   Required, validated by the caller.
-     * @param int|null $userId Who decided; null for an integration (a decision made in ITFlow, 1.68).
+     * @param int|null $userId Who decided; null for an integration (a decision made in ITFlow, 1.68) or a rule.
+     * @param int|null $ruleId The triage rule that made this decision (1.83); null for a person's own decision.
      * @return string|null The previous status, or null if nothing changed (resolved, or already that status).
      */
-    public function triage(int $id, string $status, string $note, ?int $userId): ?string
+    public function triage(int $id, string $status, string $note, ?int $userId, ?int $ruleId = null): ?string
     {
         if (!in_array($status, ['accepted', 'false_positive', 'open'], true)) {
             throw new \InvalidArgumentException('Invalid triage status.');
@@ -267,8 +268,9 @@ final class FindingRepository
             // A decision has been made, so the "reappeared" flag has done its job.
             // Reopening by hand keeps the original deadline (opened_at and any admin-set date): accepting and
             // reopening must never be a way to reset an overdue finding. Only admins move due dates.
-            $this->db->prepare('UPDATE findings SET status = :s, triage_note = :n, triaged_by = :u, triaged_at = UTC_TIMESTAMP(), reappeared = 0, updated_at = UTC_TIMESTAMP() WHERE id = :id')
-                ->execute(['s' => $status, 'n' => $note, 'u' => $userId, 'id' => $id]);
+            $this->db->prepare('UPDATE findings SET status = :s, triage_note = :n, triaged_by = :u, triaged_at = UTC_TIMESTAMP(), reappeared = 0, updated_at = UTC_TIMESTAMP(),
+                                triage_rule_id = :r WHERE id = :id')
+                ->execute(['s' => $status, 'n' => $note, 'u' => $userId, 'r' => $ruleId, 'id' => $id]);
             $this->db->prepare('INSERT INTO finding_events (finding_id, event, user_id, note, created_at) VALUES (:f, :e, :u, :n, UTC_TIMESTAMP())')
                 ->execute(['f' => $id, 'e' => 'triaged_' . $status, 'u' => $userId, 'n' => $note]);
             $this->db->commit();

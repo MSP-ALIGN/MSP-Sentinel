@@ -139,6 +139,19 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
+### 1.83.0 (2026-12-18): Faster triage
+
+- **Triage rules: decide once for many clients.** From a finding's page, **Decide for many clients** accepts the
+  risk or marks a false positive for this client, chosen clients, or every client. The matching open findings are
+  decided now, and new or returning ones as they appear, without alerts or tickets, for 12 months. A rule matches the
+  same finding type and CVE (or title) at the same grade, and never decides a known-exploited finding. **Findings →
+  Triage rules** lists, renews and deletes them; when a rule expires, the risks it accepted reopen. A new permission,
+  **Make triage rules**, which admins have.
+- **Patch quick check.** Every 30 minutes Sentinel asks NinjaOne which computers installed OS or software patches.
+  When one has open findings, its client is synced right away, so fixed problems (and their tickets) close within
+  minutes instead of up to 6 hours. Nothing is scanned.
+- One migration (triage rules, the last patch check per client); agents don't need updating.
+
 ### 1.82.0 (2026-12-18): Fix first
 
 - **Fix first: the few problems to fix before anything else.** Known-exploited vulnerabilities come first, then Fails
@@ -151,15 +164,6 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 - **Work in progress stays visible:** each item shows its owner and open ticket and keeps its place until it is
   fixed. Accepted risks and false positives leave the list.
 - No migrations; agents don't need updating.
-
-### 1.81.0 (2026-12-12): The weekly Warnings ticket can be turned off
-
-- **Weekly Warnings ticket on or off.** Administration → Integrations → ITFlow has a new **Weekly Warnings ticket**
-  tickbox under **Open ITFlow tickets for findings**. Untick it if the Fail and known-exploited tickets are enough:
-  other Warnings then get no ticket and stay in Sentinel's findings, dashboard and reports. Ticked again later, only
-  Warnings found from then on count as new, so old ones don't come back as a burst (the ticket still lists every open
-  Warning).
-- It stays on after the upgrade, so nothing changes until you untick it. No migrations; agents don't need updating.
 
 ## Contributing
 

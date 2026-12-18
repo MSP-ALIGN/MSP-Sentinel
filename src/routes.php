@@ -180,6 +180,12 @@ $router->add('POST', '/findings/{id}/triage', [FindingController::class, 'triage
 $router->add('POST', '/findings/{id}/assign', [FindingController::class, 'assign'], ['perm' => 'findings.assign', 'client' => 'finding']);
 $router->add('POST', '/findings/{id}/verify', [FindingController::class, 'verify'], ['perm' => 'findings.verify', 'client' => 'finding']);
 $router->add('POST', '/findings/{id}/due', [FindingController::class, 'due'], ['perm' => 'findings.due', 'client' => 'finding']);
+// 1.83: triage rules (decide an issue once for many clients). Rules are checked against the user's clients in the
+// controller (TriageRules::canManage); a rule made from a finding also needs that finding's client.
+$router->add('GET', '/findings/rules', [\Sentinel\Controllers\TriageRuleController::class, 'index'], ['perm' => 'findings.rules']);
+$router->add('POST', '/findings/{id}/rule', [\Sentinel\Controllers\TriageRuleController::class, 'create'], ['perm' => 'findings.rules', 'client' => 'finding']);
+$router->add('POST', '/findings/rules/{id}/renew', [\Sentinel\Controllers\TriageRuleController::class, 'renew'], ['perm' => 'findings.rules']);
+$router->add('POST', '/findings/rules/{id}/delete', [\Sentinel\Controllers\TriageRuleController::class, 'delete'], ['perm' => 'findings.rules']);
 $router->add('POST', '/findings/bulk', [FindingController::class, 'bulk'], ['perm' => ['findings.triage', 'findings.assign', 'findings.verify', 'findings.due']]);
 
 // Reports: everyone views and downloads saved reports; technicians and admins create; admins delete and set schedules and branding

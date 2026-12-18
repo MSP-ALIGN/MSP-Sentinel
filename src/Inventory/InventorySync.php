@@ -43,6 +43,58 @@ final class InventorySync
     ) {
     }
 
+    /** Minutes between patch quick checks of one client (1.83). */
+    public const PATCH_CHECK_MINUTES = 30;
+    /** A client is re-synced by the patch check at most once in this many minutes, so the check never turns the 6-hourly
+     *  sync into a half-hourly one. */
+    public const PATCH_RESYNC_MINUTES = 120;
+    /** Each check looks this many minutes before the previous one, so an install NinjaOne reports late is not missed. */
+    private const PATCH_OVERLAP_MINUTES = 15;
+
+    /**
+     * Patch quick check (1.83, worker): for linked clients with open update or vulnerability findings on their devices,
+     * not checked for PATCH_CHECK_MINUTES and not fully synced in the last PATCH_RESYNC_MINUTES, ask the source which
+     * devices installed patches since the last check (with a PATCH_OVERLAP_MINUTES overlap). A client where such a device
+     * has open update or vulnerability findings is made due for a full sync now (the same as "Sync now"), so those are
+     * re-judged within minutes instead of at the next 6-hourly sync. Nothing is scanned; a failing check is logged and
+     * retried next time (the regular sync is unaffected).
+     *
+     * @return int clients made due
+     */
+    public function patchCheck(): int
+    {
+        $due = 0;
+        $started = microtime(true);
+        foreach ($this->sources as $name => $source) {
+            if (!$source instanceof PatchInstallSource) {
+                continue;
+            }
+            foreach ($this->repo->linksForPatchCheck($name, self::PATCH_CHECK_MINUTES, self::PATCH_RESYNC_MINUTES, 10) as $link) {
+                if (microtime(true) - $started > self::TICK_SECONDS / 2) {
+                    return $due;
+                }
+                $clientId = (int) $link['client_id'];
+                // From the last check (first time: the last full sync, at most a day back): nothing is missed between checks.
+                $since = $link['patch_checked_at'] ?? $link['last_sync_at'];
+                $sinceTs = ($since !== null ? (int) strtotime($since . ' UTC') : time() - 86400) - self::PATCH_OVERLAP_MINUTES * 60;
+                $now = gmdate('Y-m-d H:i:s');
+                try {
+                    $devices = $source->installedSince((string) $link['org_id'], max($sinceTs, time() - 86400));
+                } catch (\Throwable $ex) {
+                    error_log('[msp-sentinel] patch check of client ' . $clientId . ' (' . $name . ') failed: ' . mb_substr($ex->getMessage(), 0, 300));
+                    $this->repo->markPatchChecked($clientId, $name, $now); // try again next time, not every tick
+                    continue;
+                }
+                $this->repo->markPatchChecked($clientId, $name, $now);
+                if ($devices !== [] && $this->repo->hasOpenDeviceFindings($clientId, $name, $devices)) {
+                    $this->repo->requestSync($clientId, $name);
+                    $due++;
+                }
+            }
+        }
+        return $due;
+    }
+
     /**
      * Sync the clients that are due (worker).
      *

@@ -12,6 +12,10 @@ use Sentinel\Core\Csrf;
 use Sentinel\Findings\FindingRepository;
 
 require __DIR__ . '/../partials/finding_badges.php';
+// 1.83: the triage rules page, for those who make rules.
+if (can('findings.rules')) {
+    ob_start(); ?><a class="btn btn-sm btn-outline-primary" href="<?= e(url('/findings/rules')) ?>"><i class="bi bi-funnel me-1" aria-hidden="true"></i><?= e(__('Triage rules')) ?></a><?php \Sentinel\Core\View::setActions((string) ob_get_clean());
+}
 $q = static fn (array $over): array => array_filter(array_merge(['client' => $filters['client'] ?: null, 'status' => $filters['status'] === '' ? 'all' : $filters['status'],
     'severity' => $filters['severity'] ?: null, 'type' => $filters['type'] ?: null, 'assignee' => $filters['assignee'] ?: null, 'due' => $filters['due'] ?: null, 'fix' => $filters['fix'] ?: null, 'source' => $filters['source'] ?: null,
     'view' => $grouped ? null : 'flat', 'group' => $filters['group'] ?: null, 'q' => $filters['q'] ?: null], $over), static fn ($v) => $v !== null && $v !== '');

@@ -27,6 +27,35 @@ Read what Sentinel found, decide what to do with each finding, and get it fixed 
 4. Open a finding. Its page shows the evidence, **Why it matters** and **How to fix**, the owner and due date, and the
    full history.
 
+## Triage rules: decide once for many clients
+
+When the same issue is the same decision everywhere (a lab console the clients agreed to keep, a scanner result
+that is always wrong on one product), make a **triage rule** instead of deciding it client by client (1.83). It needs
+the **Make triage rules** permission (admins have it; it can be given to senior technicians in **Roles**).
+
+1. Open one finding of the issue. Under **Decide for many clients**, Sentinel says how many open findings of the same
+   issue your clients have.
+2. Choose **Accept the risk** or **False positive**, the clients (**This client only**, **Chosen clients**, or, if
+   you see every client, **Every client, also clients added later**), and a note saying why.
+3. **Make rule**. The matching open findings of those clients are decided now, and new or returning ones are decided
+   as soon as they appear, without an alert or ticket, for 12 months.
+
+A rule matches the issue as the findings list groups it (the same finding type and the same CVE, or, without a CVE,
+the same title), from the same kind of check, at the grade the rule was made on. It never decides:
+
+- a known-exploited finding (one that becomes known-exploited later is reopened);
+- the issue at another grade (a Warning that became a Fail needs a look);
+- a bundle of many vulnerabilities in one finding (missing updates on a server, a program with several CVEs);
+- a false positive that reopened because its evidence changed.
+
+Each decided finding's history names the rule and its note, and each decision is sent as a `finding.triaged` event.
+
+**Findings → Triage rules** lists the rules with what each decided and when it expires. **Renew** keeps a rule for
+another 12 months (an expired rule then decides its open findings again). When a rule expires, the risks it accepted
+reopen so someone looks at them again; false positives stay. **Delete** stops a rule deciding new findings; what it
+already decided stays decided, and its accepted risks are no longer reopened for review. Users who see only some
+clients make, see and manage rules for those clients only. Every rule change is in the audit log.
+
 ## Fix first
 
 **Fix first** (1.82) is the short list of open problems to fix before anything else, in four steps:

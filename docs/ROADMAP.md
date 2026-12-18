@@ -72,7 +72,7 @@ Order to be agreed; each is designed with the owner first.
 - [x] **Fix first** (1.82.0). A short "fix these first" list per client and across clients, ranked by known exploitation (CISA
   KEV), the EPSS score and whether the problem is reachable from the internet, so a long findings list becomes the
   few that matter.
-- [ ] **Faster triage.** Decide once for many clients (accept-risk or false-positive rules by finding type, product or
+- [x] **Faster triage** (1.83.0). Decide once for many clients (accept-risk or false-positive rules by finding type, product or
   device model), and recheck straight away when NinjaOne reports a patch installed.
 - [ ] **Alerts you can act on.** Teams and Slack alerts with buttons (assign to me, accept the risk, open a ticket),
   and reminders before a client's authorization expires so scans never stop quietly.

@@ -881,6 +881,64 @@ final class InventoryRepository
     }
 
     /**
+     * Links due for a patch quick check (1.83): not archived or demo clients, last synced fine but not in the last
+     * $resyncMinutes (a pending "Sync now" counts as not synced fine), not checked for $minutes, and with open update or
+     * vulnerability findings on this source's devices (nothing a patch could fix otherwise).
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function linksForPatchCheck(string $source, int $minutes, int $resyncMinutes, int $limit): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT l.* FROM source_links l JOIN clients c ON c.id = l.client_id AND c.is_archived = 0 AND c.is_demo = 0
+             WHERE l.source = :s AND l.last_sync_status = 'ok' AND l.last_sync_at IS NOT NULL
+               AND l.last_sync_at < UTC_TIMESTAMP() - INTERVAL :r MINUTE
+               AND (l.patch_checked_at IS NULL OR l.patch_checked_at < UTC_TIMESTAMP() - INTERVAL :m MINUTE)
+               AND EXISTS (SELECT 1 FROM findings f JOIN devices d ON d.id = f.device_id
+                           WHERE f.client_id = l.client_id AND f.status = 'open' AND f.finding_type IN ('patch', 'vuln') AND d.source = l.source AND d.removed_at IS NULL)
+             ORDER BY l.patch_checked_at IS NOT NULL, l.patch_checked_at LIMIT :lim"
+        );
+        $stmt->bindValue('s', $source);
+        $stmt->bindValue('r', $resyncMinutes, PDO::PARAM_INT);
+        $stmt->bindValue('m', $minutes, PDO::PARAM_INT);
+        $stmt->bindValue('lim', $limit, PDO::PARAM_INT);
+        $stmt->execute();
+        return $stmt->fetchAll();
+    }
+
+    /** Record when a client's link was last asked for new patch installs (1.83). */
+    public function markPatchChecked(int $clientId, string $source, string $at): void
+    {
+        $this->db->prepare('UPDATE source_links SET patch_checked_at = :at WHERE client_id = :c AND source = :s')
+            ->execute(['at' => $at, 'c' => $clientId, 's' => $source]);
+    }
+
+    /**
+     * Whether any of these source devices (source IDs, untrusted: bound one by one) of the client has open update or
+     * vulnerability findings (the ones a patch can fix).
+     *
+     * @param list<string> $sourceIds
+     */
+    public function hasOpenDeviceFindings(int $clientId, string $source, array $sourceIds): bool
+    {
+        $stmt = $this->db->prepare("SELECT 1 FROM findings f JOIN devices d ON d.id = f.device_id
+                                    WHERE f.client_id = :c AND f.status = 'open' AND f.finding_type IN ('patch', 'vuln') AND d.source = :s AND d.source_id = :sid AND d.removed_at IS NULL LIMIT 1");
+        foreach (array_slice($sourceIds, 0, 5000) as $sid) {
+            $stmt->execute(['c' => $clientId, 's' => $source, 'sid' => (string) $sid]);
+            if ($stmt->fetchColumn() !== false) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Make a client's sync due now (the same as "Sync now"; the worker runs it within a minute). */
+    public function requestSync(int $clientId, string $source): void
+    {
+        $this->db->prepare('UPDATE source_links SET last_sync_at = NULL WHERE client_id = :c AND source = :s')->execute(['c' => $clientId, 's' => $source]);
+    }
+
+    /**
      * Link a client to an organisation (replacing an earlier link of that client).
      *
      * @throws \DomainException When the organisation is already linked to another client.

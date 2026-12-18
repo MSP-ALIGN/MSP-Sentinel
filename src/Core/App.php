@@ -565,7 +565,13 @@ final class App
     /** Builds findings from the current scan data. */
     public static function findingsEngine(): FindingsEngine
     {
-        return new FindingsEngine(self::db(), self::endpoints(), self::vulns(), new \Sentinel\Web\WebsiteRepository(self::db()), self::fixWorkflow(), self::inventory(), self::eolFeed());
+        return new FindingsEngine(self::db(), self::endpoints(), self::vulns(), new \Sentinel\Web\WebsiteRepository(self::db()), self::fixWorkflow(), self::inventory(), self::eolFeed(), self::triageRules());
+    }
+
+    /** Triage rules (1.83): decide an issue once for many clients. */
+    public static function triageRules(): \Sentinel\Findings\TriageRules
+    {
+        return new \Sentinel\Findings\TriageRules(self::db(), self::findings());
     }
 
     /**

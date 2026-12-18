@@ -140,6 +140,24 @@ final class FindingController extends Controller
                 return array_map(static fn (array $r): array => $r + ['link' => (int) $r['itflow_ticket_id'] > 0 && $r['itflow_client_id'] !== null
                     ? \Sentinel\Itflow\ItflowClient::ticketUrl($base, (int) $r['itflow_client_id'], (int) $r['itflow_ticket_id'], $http) : ''], $t->fetchAll());
             })((int) $finding['id']),
+            // 1.83: "Decide for many clients" (findings.rules): where this issue is open among the user's clients, and the
+            // clients a rule may cover. Null without the permission, or for a resolved, archived or known-exploited one.
+            'ruleForm' => (static function (array $f): ?array {
+                if (!App::auth()->can('findings.rules') || $f['status'] === 'resolved' || (int) $f['client_archived'] === 1) {
+                    return null;
+                }
+                $mine = App::auth()->clientIds();
+                // Where the same issue (same kind and grade) is open, among the user's clients only.
+                $spread = App::triageRules()->spread($f, $mine);
+                $kev = false;
+                if ((string) ($f['cve_id'] ?? '') !== '') {
+                    $k = App::db()->prepare('SELECT 1 FROM kev_catalog WHERE cve_id = :c');
+                    $k->execute(['c' => $f['cve_id']]);
+                    $kev = $k->fetchColumn() !== false;
+                }
+                return ['kev' => $kev, 'bundle' => \Sentinel\Findings\TriageRules::isBundle($f), 'seesAll' => $mine === null, 'findings' => $spread['findings'], 'clients' => $spread['clients'],
+                    'choices' => array_map(static fn (array $c): array => ['id' => (int) $c['id'], 'name' => (string) $c['name']], App::clients()->all(false, $mine))];
+            })($finding),
         ], $status);
     }
 
