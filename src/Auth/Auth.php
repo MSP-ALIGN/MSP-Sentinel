@@ -164,7 +164,11 @@ final class Auth
      */
     public function beginPending(array $user): void
     {
+        $returnTo = Session::get('return_to'); // 1.84: kept for after the second factor (checked again when used)
         Session::reset();
+        if (is_string($returnTo) && self::safeReturnPath($returnTo) !== null) {
+            Session::set('return_to', $returnTo);
+        }
         Csrf::rotate();
         Session::set('pending_uid', (int) $user['id']);
         Session::set('pending_sv', (int) $user['session_version']);
@@ -222,7 +226,11 @@ final class Auth
     {
         $id = (int) $user['id'];
         $fresh = $this->users->find($id) ?? $user;
+        $returnTo = Session::get('return_to'); // 1.84: kept across the new session (checked again when used)
         Session::reset();
+        if (is_string($returnTo) && self::safeReturnPath($returnTo) !== null) {
+            Session::set('return_to', $returnTo);
+        }
         Csrf::rotate();
         Session::set('uid', $id);
         Session::set('sv', (int) $fresh['session_version']);
@@ -232,6 +240,45 @@ final class Auth
         $this->users->touchLastLogin($id);
         $this->audit->log('auth.login', $id, (string) $user['username'], null, null, ['method' => $method], $request->ip());
         $this->current = false;
+    }
+
+    /**
+     * 1.84: where to go after signing in, for a GET page that sent a signed-out user to the sign-in page (a button in an
+     * alert, a link in an email). Only this site's own relative paths: see safeReturnPath(). Null for anything else.
+     */
+    public static function returnTarget(Request $request): ?string
+    {
+        if ($request->method !== 'GET') {
+            return null;
+        }
+        $query = $request->queryStrings();
+        return self::safeReturnPath($request->path . ($query !== [] ? '?' . http_build_query($query) : ''));
+    }
+
+    /**
+     * The path itself when it is safe to redirect to after sign-in, else null. Untrusted input: only a relative path on
+     * this site: it starts with one "/" (never "//" or "/\", which browsers read as another host), its path part holds
+     * only letters, digits and "/_-.", the query (if any) only URL-safe characters, no control characters, at most 500
+     * characters, and never the sign-in pages themselves.
+     */
+    public static function safeReturnPath(string $path): ?string
+    {
+        if (strlen($path) > 500 || preg_match('#^/(?![/\\\\])[A-Za-z0-9/_.\-]*(\?[A-Za-z0-9=&%_.\-+]*)?$#', $path) !== 1) {
+            return null;
+        }
+        $bare = (string) strtok($path, '?');
+        if (in_array($bare, ['/login', '/logout', '/2fa', '/2fa/setup', '/recovery-codes'], true) || str_starts_with($bare, '/sso')) {
+            return null;
+        }
+        return $path;
+    }
+
+    /** The saved return path, once ('/' when none or no longer safe). */
+    public static function takeReturnTo(): string
+    {
+        $path = Session::get('return_to');
+        Session::remove('return_to');
+        return is_string($path) ? (self::safeReturnPath($path) ?? '/') : '/';
     }
 
     /**

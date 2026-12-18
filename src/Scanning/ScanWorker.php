@@ -177,6 +177,17 @@ final class ScanWorker
             } catch (\Throwable $ex) {
                 error_log('[msp-sentinel] triage rule expiry failed: ' . $ex->getMessage());
             }
+            // 1.84: reminders 30 and 7 days before a client's authorization to scan ends, once a day.
+            try {
+                if ($this->alerts !== null) {
+                    $reminders = new \Sentinel\Scope\AuthorisationReminders($this->db, $this->alerts);
+                    if ($reminders->claimDaily(\Sentinel\Core\App::settings()) && ($n = $reminders->run()) > 0) {
+                        $result .= " Authorization reminders: {$n}.";
+                    }
+                }
+            } catch (\Throwable $ex) {
+                error_log('[msp-sentinel] authorization reminders failed: ' . $ex->getMessage());
+            }
             // Daily fix reminders (overdue and due-soon findings) once a day.
             try {
                 if ($this->workflow !== null && $this->alerts !== null && $this->workflow->claimDailyReminders()) {

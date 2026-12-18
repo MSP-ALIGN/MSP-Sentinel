@@ -20,7 +20,15 @@ $eventLabels = [
     'assigned' => __('Assigned'), 'unassigned' => __('Unassigned'), 'due_changed' => __('Due date changed'),
     'verify_requested' => __('Recheck requested'), 'verified' => __('Recheck finished'), 'itflow_ticket' => __('ITFlow ticket'),
 ];
+$act = $act ?? '';
 ?>
+<?php // 1.84: opened from an alert's button: say what to do next (the form below is ready; nothing changed yet). ?>
+<?php $actEditable = (int) $finding['client_archived'] !== 1; ?>
+<?php if ($act === 'assign' && can('findings.assign') && $actEditable && (int) ($finding['assigned_to'] ?? 0) !== (int) $currentUser['id']): ?>
+<div class="alert alert-info" role="status" data-testid="act-hint"><i class="bi bi-person-check me-1" aria-hidden="true"></i><?= e(__('From the alert: click Assign to me under Fix to take this finding.')) ?></div>
+<?php elseif ($act === 'accept' && can('findings.triage') && $actEditable): ?>
+<div class="alert alert-info" role="status" data-testid="act-hint"><i class="bi bi-hand-thumbs-up me-1" aria-hidden="true"></i><?= e(__('From the alert: Accept the risk is chosen under Triage. Write why the client accepts it, then Save decision.')) ?></div>
+<?php endif; ?>
 <div class="row g-3">
     <div class="col-lg-7">
         <div class="card">
@@ -108,7 +116,7 @@ $eventLabels = [
                 <?php if ((int) ($finding['assigned_to'] ?? 0) !== (int) $currentUser['id']): ?>
                 <form method="post" action="<?= e(url('/findings/' . (int) $finding['id'] . '/assign')) ?>" class="d-inline">
                     <?= Csrf::field() ?><input type="hidden" name="assignee" value="me">
-                    <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-person-check me-1" aria-hidden="true"></i><?= e(__('Assign to me')) ?></button>
+                    <button type="submit" class="btn btn-sm <?= $act === 'assign' ? 'btn-primary' : 'btn-outline-secondary' ?>"<?= $act === 'assign' ? ' autofocus' : '' ?>><i class="bi bi-person-check me-1" aria-hidden="true"></i><?= e(__('Assign to me')) ?></button>
                 </form>
                 <?php endif; ?>
                 <?php endif; ?>
@@ -161,7 +169,7 @@ $eventLabels = [
                     <?php $field = 'status'; require __DIR__ . '/../partials/field_error.php'; ?>
                 </fieldset>
                 <label for="note" class="form-label"><?= e(__('Note (required)')) ?></label>
-                <textarea class="form-control<?= !empty($errors['note']) ? ' is-invalid' : '' ?>" id="note" name="note" rows="3" maxlength="2000" required><?= e($values['note']) ?></textarea>
+                <textarea class="form-control<?= !empty($errors['note']) ? ' is-invalid' : '' ?>" id="note" name="note" rows="3" maxlength="2000" required<?= $act === 'accept' ? ' autofocus' : '' ?>><?= e($values['note']) ?></textarea>
                 <?php $field = 'note'; require __DIR__ . '/../partials/field_error.php'; ?>
             </div>
             <div class="card-footer"><button type="submit" class="btn btn-primary btn-sm"><?= e(__('Save decision')) ?></button></div>

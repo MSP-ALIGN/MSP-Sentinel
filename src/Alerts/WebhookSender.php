@@ -129,12 +129,13 @@ final class WebhookSender
     /**
      * Build the payload for a format.
      *
-     * @param array{title:string, text:string, severity:string, client:string, items:list<string>, link:string} $alert
+     * @param array{title:string, text:string, severity:string, client:string, items:list<string>, link:string, actions?:list<array{title:string,url:string}>} $alert
      * @return array<string,mixed>
      */
     public static function format(string $format, array $alert): array
     {
         $lines = array_slice($alert['items'], 0, 20);
+        $buttons = self::buttons($alert);
         return match ($format) {
             'teams' => [
                 'type' => 'message',
@@ -150,7 +151,7 @@ final class WebhookSender
                              ['type' => 'TextBlock', 'wrap' => true, 'text' => self::teamsEscape($alert['text'])]],
                             array_map(static fn (string $l): array => ['type' => 'TextBlock', 'wrap' => true, 'spacing' => 'None', 'text' => '- ' . self::teamsEscape($l)], $lines)
                         ),
-                        'actions' => $alert['link'] !== '' ? [['type' => 'Action.OpenUrl', 'title' => 'Open in Sentinel', 'url' => $alert['link']]] : [],
+                        'actions' => array_map(static fn (array $a): array => ['type' => 'Action.OpenUrl', 'title' => $a['title'], 'url' => $a['url']], $buttons),
                     ],
                 ]],
             ],
@@ -159,7 +160,9 @@ final class WebhookSender
                 'blocks' => array_values(array_filter([
                     ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => '*' . self::slackEscape($alert['title']) . "*\n" . self::slackEscape($alert['text'])]],
                     $lines !== [] ? ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => implode("\n", array_map(static fn (string $l): string => '• ' . self::slackEscape($l), $lines))]] : null,
-                    $alert['link'] !== '' ? ['type' => 'context', 'elements' => [['type' => 'mrkdwn', 'text' => '<' . $alert['link'] . '|Open in Sentinel>']]] : null,
+                    // 1.84: link buttons (they open Sentinel; nothing is done from the chat itself).
+                    $buttons !== [] ? ['type' => 'actions', 'elements' => array_map(static fn (array $a, int $i): array => ['type' => 'button', 'action_id' => 'sentinel_' . $i,
+                        'text' => ['type' => 'plain_text', 'text' => $a['title']], 'url' => $a['url']] + ($i === 0 ? ['style' => 'primary'] : []), $buttons, array_keys($buttons))] : null,
                 ])),
             ],
             default => [
@@ -170,9 +173,32 @@ final class WebhookSender
                 'text' => $alert['text'],
                 'items' => $lines,
                 'link' => $alert['link'],
+                'actions' => $buttons,
                 'sent_at' => gmdate('c'),
             ],
         };
+    }
+
+    /**
+     * The alert's buttons (1.84): "Open in Sentinel" for the link, then the alert's own actions (at most 3 in all). Every
+     * URL is built by Sentinel from its own public address (AlertService::absolute()), never from input; only http(s)
+     * URLs are kept, and titles are plain text (Teams and Slack render button titles literally).
+     *
+     * @param array<string,mixed> $alert
+     * @return list<array{title:string, url:string}>
+     */
+    private static function buttons(array $alert): array
+    {
+        $out = [];
+        if ((string) ($alert['link'] ?? '') !== '') {
+            $out[] = ['title' => 'Open in Sentinel', 'url' => (string) $alert['link']];
+        }
+        foreach (is_array($alert['actions'] ?? null) ? $alert['actions'] : [] as $a) {
+            if (is_array($a) && is_string($a['title'] ?? null) && is_string($a['url'] ?? null)) {
+                $out[] = ['title' => mb_substr($a['title'], 0, 40), 'url' => $a['url']];
+            }
+        }
+        return array_slice(array_values(array_filter($out, static fn (array $a): bool => preg_match('#^https?://#i', $a['url']) === 1)), 0, 3);
     }
 
     /**

@@ -926,6 +926,10 @@ final class App
         } elseif ($opts['auth'] === 'user') {
             $user = $auth->user();
             if ($user === null) {
+                // 1.84: a page opened while signed out (an alert's button) is opened again after signing in.
+                if (!$opts['passive'] && ($target = \Sentinel\Auth\Auth::returnTarget($request)) !== null) {
+                    Session::set('return_to', $target);
+                }
                 return Response::redirect('/login');
             }
             if ((int) $user['must_change_password'] === 1 && !$opts['allow_password_change']) {

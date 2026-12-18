@@ -2,6 +2,18 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.84.0 (2026-12-18): Alerts you can act on
+
+- **Buttons in Teams and Slack.** A new Fail alert has **Open in Sentinel**, **Assign to me** and **Accept the risk**;
+  the scan summary has **Fix first**. They open Sentinel with that action ready (the finding with Assign to me
+  highlighted, or with Accept the risk chosen and the note ready); you sign in and confirm there, nothing is done from
+  the chat. New-Fail emails list the same links. Signed out? Sentinel opens the same page after you sign in.
+- **Authorization reminders.** 30 and 7 days before a client's authorization to scan (or a site's internal one) ends
+  with no renewal recorded that follows on without a gap, the users who can manage authorizations and see that client
+  get a notification and an email, once each, so scanning never stops unnoticed. A renewal that starts later is named
+  in the reminder as a gap.
+- One migration (which reminders were sent); agents don't need updating.
+
 ### 1.83.0 (2026-12-18): Faster triage
 
 - **Triage rules: decide once for many clients.** From a finding's page, **Decide for many clients** accepts the

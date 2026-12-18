@@ -99,7 +99,7 @@ final class AuthController extends Controller
             $left = App::recoveryCodes()->remaining($id);
             Session::flash('warning', __('You signed in with a recovery code. {n} codes left. Create new ones from your profile if you are running low.', ['n' => $left]));
         }
-        return Response::redirect('/');
+        return Response::redirect(\Sentinel\Auth\Auth::takeReturnTo()); // 1.84: the page that asked for sign-in, if any
     }
 
     /** GET /2fa/setup: forced enrolment for users without 2FA. */

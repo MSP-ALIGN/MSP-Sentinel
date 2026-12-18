@@ -195,6 +195,8 @@ final class Settings
         'due_days_fail' => '14',
         'due_days_warn' => '30',
         'fix_reminders_last_run' => '',
+        // 1.84: the UTC day the authorization expiry reminders last ran.
+        'auth_reminders_last_run' => '',
     ];
 
     /** Settings that hold secrets: stored encrypted with the app key, never shown again. */

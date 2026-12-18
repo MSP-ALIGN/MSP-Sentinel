@@ -117,7 +117,7 @@ return [
         $posts = array_map(static fn (string $l): array => json_decode($l, true), file($ctx->webhookLog, FILE_IGNORE_NEW_LINES));
         Assert::true(count($posts) >= 2, 'webhook got the immediate alert and the digest');
         foreach ($posts as $p) {
-            Assert::same(['source', 'severity', 'client', 'title', 'text', 'items', 'link', 'sent_at'], array_keys($p), 'summary only');
+            Assert::same(['source', 'severity', 'client', 'title', 'text', 'items', 'link', 'actions', 'sent_at'], array_keys($p), 'summary only');
         }
 
         $page = $admin->get('/')->body;

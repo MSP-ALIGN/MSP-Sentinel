@@ -2,6 +2,19 @@
 
 Earlier releases of MSP Sentinel, newest first. The latest ones are under [What's new](../README.md#whats-new) in the README, and every change is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.82.0 (2026-12-18): Fix first
+
+- **Fix first: the few problems to fix before anything else.** Known-exploited vulnerabilities come first, then Fails
+  reachable from the internet that are likely to be exploited (EPSS 10% or more), then other Fails reachable from the
+  internet, then likely-exploited Fails inside the network. Overdue first within each step; the same problem on
+  several targets counts once.
+- **Where:** the dashboard (top five across your clients, in place of Top exposures), each client's Overview (its top
+  five), the first quick link on Findings (the whole list, with why each item is there), and reports: the executive
+  summary's Top risks follow the same order with "Why first", and the technical report starts with "Fix these first".
+- **Work in progress stays visible:** each item shows its owner and open ticket and keeps its place until it is
+  fixed. Accepted risks and false positives leave the list.
+- No migrations; agents don't need updating.
+
 ### 1.81.0 (2026-12-12): The weekly Warnings ticket can be turned off
 
 - **Weekly Warnings ticket on or off.** Administration → Integrations → ITFlow has a new **Weekly Warnings ticket**

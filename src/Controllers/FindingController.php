@@ -86,7 +86,10 @@ final class FindingController extends Controller
     public function show(Request $request, array $params): Response
     {
         $finding = App::findings()->find((int) ($params['id'] ?? 0)) ?? throw new HttpException(404);
-        return $this->showPage($finding, []);
+        // 1.84: a button in a Teams/Slack/email alert opens the finding with an action ready (?act=assign or accept). It
+        // only preselects and points to the form: nothing changes until the user submits it (GET never changes state).
+        $act = in_array($request->query('act'), ['assign', 'accept'], true) && $finding['status'] === 'open' ? $request->query('act') : '';
+        return $this->showPage($finding, [], $act === 'accept' ? ['status' => 'accepted'] : [], 200, $act);
     }
 
     /**
@@ -96,7 +99,7 @@ final class FindingController extends Controller
      * @param array<string,string> $errors
      * @param array<string,string> $values
      */
-    private function showPage(array $finding, array $errors, array $values = [], int $status = 200): Response
+    private function showPage(array $finding, array $errors, array $values = [], int $status = 200, string $act = ''): Response
     {
         // A breached address is shown in full only with 'breach.addresses' (1.40.1); others see it masked, as on the
         // client's Website & email page. The detail starts with the address (FindingsEngine).
@@ -108,6 +111,7 @@ final class FindingController extends Controller
         return $this->page('findings/show', (string) $finding['title'], [
             'titleClass' => 'is-long',
             'finding' => $finding,
+            'act' => $act, // 1.84: 'assign' or 'accept' when opened from an alert's button
             'events' => App::findings()->events((int) $finding['id']),
             'errors' => $errors,
             'values' => $values + ['status' => '', 'note' => ''],

@@ -207,6 +207,8 @@ return [
             'paragraphs' => [
                 'Sentinel tells you straight away when a Fail finding is new or comes back. After each scan it sends a summary of what changed, and admins are told when a scan or a threat feed fails. Accepted risks and false positives never cause alerts.',
                 'The bell in the top bar shows unread alerts. Open Notifications to read them, then click Mark all as read.',
+                'Alerts in Teams and Slack have buttons (1.84): Open in Sentinel, Assign to me and Accept the risk for a new Fail, and Fix first for the scan summary. They open Sentinel with that action ready; you sign in and confirm there, nothing is done from the chat.',
+                'Authorizations to scan: 30 and 7 days before a client\'s authorization (or a site\'s internal one) ends with no renewal recorded, the users who can manage authorizations and see that client get a notification and an email.',
                 'On My profile → Preferences, choose which emails you get: immediate alerts, the scan summary, both, or none, then Save changes.',
                 'Admins set up email and the webhook under Administration → Settings → Alerts. Email needs a mail server with STARTTLS or TLS (plain connections only to a relay on this server). Up to 5 team addresses get every immediate alert and summary. The webhook posts a short summary and a link to Teams, Slack or any tool that accepts JSON; it must be an https address on the public internet. Use the test buttons to check each one.',
                 'The SMTP password and the webhook address are stored encrypted and never shown again; leave the field empty to keep the saved value. Changing the mail server\'s address clears the saved password. Messages that fail are retried up to 3 times, and the last results are listed on the settings page.',
@@ -461,6 +463,14 @@ return [
         ],
     ],
     'releases' => [
+        [
+            'version' => '1.84.0',
+            'date' => '2026-12-18',
+            'items' => [
+                'Alerts you can act on: Teams, Slack and JSON alerts have buttons (Open in Sentinel, Assign to me, Accept the risk; Fix first in the scan summary) that open Sentinel with the action ready. New-Fail emails list the same links.',
+                'Reminders 30 and 7 days before a client\'s (or a site\'s internal) authorization to scan ends, to the users who manage authorizations for that client.',
+            ],
+        ],
         [
             'version' => '1.83.0',
             'date' => '2026-12-18',
