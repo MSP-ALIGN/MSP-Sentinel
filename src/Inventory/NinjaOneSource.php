@@ -192,6 +192,9 @@ final class NinjaOneSource implements InventorySource, PatchInstallSource
                     'os_build' => self::str($os['buildNumber'] ?? ''),
                     'os_release' => self::str($os['releaseId'] ?? ''),
                     'ip_addresses' => array_values(array_filter(array_map([self::class, 'str'], is_array($d['ipAddresses'] ?? null) ? $d['ipAddresses'] : []))),
+                    // 1.85: the address the computer reaches the internet from, as NinjaOne saw it (untrusted; checked by
+                    // InventorySync before it becomes a scope suggestion).
+                    'public_ip' => self::str($d['publicIP'] ?? ''),
                     // MAC addresses (1.50): matched against the agent's devices first. Normalised; anything else dropped.
                     'mac_addresses' => array_values(array_unique(array_filter(array_map([self::class, 'mac'],
                         is_array($d['macAddresses'] ?? null) ? array_slice($d['macAddresses'], 0, 20) : [])))),

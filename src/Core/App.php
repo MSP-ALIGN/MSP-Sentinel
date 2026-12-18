@@ -556,6 +556,18 @@ final class App
         return new FindingRepository(self::db());
     }
 
+    /** Coverage gaps (1.85). "Not linked to the RMM" counts only when an RMM source is set up. */
+    public static function coverage(): \Sentinel\Dashboard\Coverage
+    {
+        return new \Sentinel\Dashboard\Coverage(self::db(), self::inventorySources() !== []);
+    }
+
+    /** Time-to-fix metrics (1.85). */
+    public static function fixMetrics(): \Sentinel\Findings\FixMetrics
+    {
+        return new \Sentinel\Findings\FixMetrics(self::db());
+    }
+
     /** The Fix first ranking (1.82): the few open issues to fix first. */
     public static function fixFirst(): \Sentinel\Findings\FixFirst
     {

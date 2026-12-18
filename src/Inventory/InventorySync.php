@@ -96,6 +96,50 @@ final class InventorySync
     }
 
     /**
+     * 1.85: the public addresses the client's computers reach the internet from (as the source reports them) become
+     * scope suggestions on the client's Discovery page, so a new client's authorization can be drafted from them. Only
+     * an address a server uses or two or more computers share (a lone laptop's is often someone else's network), only
+     * public ones (the same check as typed scope entries), in canonical form, and none already in the active scope; nothing is
+     * looked up or scanned, and a suggestion grants nothing until an authorization is recorded. Dismissed ones stay
+     * dismissed. Demo clients get none. A failure here is logged and never fails the sync.
+     *
+     * @param list<array<string,mixed>> $devices the snapshot's devices ('public_ip' untrusted)
+     */
+    private function suggestPublicAddresses(int $clientId, string $label, array $devices): void
+    {
+        try {
+            $count = [];
+            $server = [];
+            foreach ($devices as $d) {
+                $ip = \Sentinel\Scope\ScopeService::canonicalTarget(trim((string) ($d['public_ip'] ?? '')));
+                if ($ip !== null && filter_var($ip, FILTER_VALIDATE_IP) !== false) {
+                    $count[$ip] = ($count[$ip] ?? 0) + 1;
+                    $server[$ip] = ($server[$ip] ?? false) || ($d['device_class'] ?? '') === 'server';
+                }
+            }
+            // Only an office connection: an address a server uses, or one several computers share. A single laptop's
+            // address is often a home, hotel or cafe connection (someone else's network), so it is never suggested.
+            $count = array_filter($count, static fn (int $n, string $ip): bool => $n >= 2 || $server[$ip], ARRAY_FILTER_USE_BOTH);
+            arsort($count);
+            if ($count === [] || (int) $this->db->query('SELECT is_demo FROM clients WHERE id = ' . $clientId)->fetchColumn() === 1) {
+                return;
+            }
+            $client = \Sentinel\Core\App::clients()->find($clientId);
+            $entries = \Sentinel\Core\App::authorisations()->activeEntries($clientId, \Sentinel\Scope\ScopeService::today((string) ($client['timezone'] ?? 'UTC')));
+            $parser = \Sentinel\Core\App::scopeParser();
+            $suggestions = \Sentinel\Core\App::suggestions();
+            foreach (array_slice($count, 0, 50, true) as $ip => $n) {
+                if (\Sentinel\Scope\ScopeService::matches($entries, (string) $ip) || is_string($parser->parse((string) $ip))) {
+                    continue; // already in scope, or not a public address
+                }
+                $suggestions->upsert($clientId, 'ip', (string) $ip, 'rmm', __('public address of {n} computer(s) in {source}', ['n' => $n, 'source' => $label]), false);
+            }
+        } catch (\Throwable $ex) {
+            error_log('[msp-sentinel] scope suggestions from ' . $label . ' for client ' . $clientId . ' failed: ' . $ex->getMessage());
+        }
+    }
+
+    /**
      * Sync the clients that are due (worker).
      *
      * @return int Clients synced (successfully or not).
@@ -189,6 +233,7 @@ final class InventorySync
             }
             try {
                 $stats = $this->repo->saveSnapshot($clientId, $sourceName, $snapshot);
+                $this->suggestPublicAddresses($clientId, $source->label(), $snapshot['devices'] ?? []);
                 $this->repo->refreshMerges($clientId); // the agent's copies of these machines show as one (1.38)
             } catch (\Throwable $ex) {
                 // Anything unexpected (bad data, a database error): record it on the link so it shows, and move on.

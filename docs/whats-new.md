@@ -2,6 +2,19 @@
 
 Earlier releases of MSP Sentinel, newest first. The latest ones are under [What's new](../README.md#whats-new) in the README, and every change is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.83.0 (2026-12-18): Faster triage
+
+- **Triage rules: decide once for many clients.** From a finding's page, **Decide for many clients** accepts the
+  risk or marks a false positive for this client, chosen clients, or every client. The matching open findings are
+  decided now, and new or returning ones as they appear, without alerts or tickets, for 12 months. A rule matches the
+  same finding type and CVE (or title) at the same grade, and never decides a known-exploited finding. **Findings →
+  Triage rules** lists, renews and deletes them; when a rule expires, the risks it accepted reopen. A new permission,
+  **Make triage rules**, which admins have.
+- **Patch quick check.** Every 30 minutes Sentinel asks NinjaOne which computers installed OS or software patches.
+  When one has open findings, its client is synced right away, so fixed problems (and their tickets) close within
+  minutes instead of up to 6 hours. Nothing is scanned.
+- One migration (triage rules, the last patch check per client); agents don't need updating.
+
 ### 1.82.0 (2026-12-18): Fix first
 
 - **Fix first: the few problems to fix before anything else.** Known-exploited vulnerabilities come first, then Fails

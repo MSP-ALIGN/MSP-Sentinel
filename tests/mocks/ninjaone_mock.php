@@ -35,11 +35,12 @@ $orgFrom = static function (): ?int {
 };
 $devices = [
     ['id' => 11, 'organizationId' => 901, 'systemName' => 'HARBOUR-LT-01', 'dnsName' => 'harbour-lt-01.harbour.example', 'nodeClass' => 'WINDOWS_WORKSTATION', 'approvalStatus' => 'APPROVED',
-     'os' => ['name' => 'Windows 10 Pro', 'buildNumber' => '19045', 'releaseId' => '22H2'], 'ipAddresses' => ['10.30.0.11'], 'macAddresses' => ['00-1B-21-3A-4F-11', 'not-a-mac', '00:00:00:00:00:00', '01:00:5E:00:00:FB', 'Ethernet 001B213A4F12', '001b.213a.4f13'], 'lastContact' => time() - 600],
+     'os' => ['name' => 'Windows 10 Pro', 'buildNumber' => '19045', 'releaseId' => '22H2'], 'ipAddresses' => ['10.30.0.11'], 'publicIP' => '10.99.0.1', 'macAddresses' => ['00-1B-21-3A-4F-11', 'not-a-mac', '00:00:00:00:00:00', '01:00:5E:00:00:FB', 'Ethernet 001B213A4F12', '001b.213a.4f13'], 'lastContact' => time() - 600],
     ['id' => 12, 'organizationId' => 901, 'systemName' => 'HARBOUR-SRV-01', 'dnsName' => '', 'nodeClass' => 'WINDOWS_SERVER', 'approvalStatus' => 'APPROVED',
-     'os' => ['name' => 'Windows Server 2022 Standard', 'buildNumber' => '20348', 'releaseId' => '21H2'], 'ipAddresses' => ['10.30.0.12'], 'lastContact' => time() - 300],
+     'os' => ['name' => 'Windows Server 2022 Standard', 'buildNumber' => '20348', 'releaseId' => '21H2'], 'ipAddresses' => ['10.30.0.12'], 'lastContact' => time() - 300,
+     'publicIP' => '203.0.113.77'], // 1.85: a public address (a scope suggestion); device 13 shares it, device 11 has a private one
     ['id' => 13, 'organizationId' => 901, 'systemName' => 'HARBOUR-LT-02', 'nodeClass' => 'WINDOWS_WORKSTATION', 'approvalStatus' => 'APPROVED',
-     'os' => ['name' => 'Windows 11 Pro', 'buildNumber' => '26200', 'releaseId' => '25H2'], 'ipAddresses' => ['10.30.0.13'], 'lastContact' => time() - 60],
+     'os' => ['name' => 'Windows 11 Pro', 'buildNumber' => '26200', 'releaseId' => '25H2'], 'ipAddresses' => ['10.30.0.13'], 'lastContact' => time() - 60, 'publicIP' => '203.0.113.77'],
     ['id' => 14, 'organizationId' => 901, 'systemName' => 'HARBOUR-SW-01', 'nodeClass' => 'NMS_SWITCH', 'approvalStatus' => 'APPROVED'],
     ['id' => 15, 'organizationId' => 901, 'systemName' => 'HARBOUR-NEW', 'nodeClass' => 'WINDOWS_WORKSTATION', 'approvalStatus' => 'PENDING'],
     ['id' => 16, 'organizationId' => 900, 'systemName' => 'BROKEN-LT-01', 'nodeClass' => 'WINDOWS_WORKSTATION', 'approvalStatus' => 'APPROVED', 'os' => ['name' => 'Windows 11 Pro', 'buildNumber' => '26200']],

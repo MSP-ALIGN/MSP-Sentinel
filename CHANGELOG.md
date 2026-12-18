@@ -2,6 +2,19 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.85.0 (2026-12-18): Coverage and metrics
+
+- **Coverage.** A new page (and a card on each client's Overview) lists where Sentinel isn't watching a client as it
+  should: no authorization covering today, no scan in 14 days, a site authorized for internal scanning without an
+  agent, an agent not heard from in a day, computers in the RMM the agents' network scans never found, and clients
+  not linked to the RMM. Each line links to where you fix it.
+- **Metrics.** Time to fix for the last 30, 90, 180 or 365 days: fixes, median days and share fixed on time, per
+  client and grade, overdue now and by week. Per technician with the new **View team metrics** permission (admins).
+- **Scope suggestions.** The public addresses a client's computers use (from NinjaOne) and the single addresses in its
+  SPF records are suggested on its Discovery page, so a new client's first authorization can include its office
+  connection. Nothing is scanned until an authorization is recorded.
+- No migrations; agents don't need updating.
+
 ### 1.84.0 (2026-12-18): Alerts you can act on
 
 - **Buttons in Teams and Slack.** A new Fail alert has **Open in Sentinel**, **Assign to me** and **Accept the risk**;

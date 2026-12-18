@@ -11,6 +11,9 @@
       "NS": [
         "ns1.dnshost.example",
         "ns2.dnshost.example"
+      ],
+      "TXT": [
+        "v=spf1 ip4:203.0.113.88 ip4:198.51.100.0/24 ip6:2001:db8:10::88 ip4:10.1.2.3 include:mailhost.example -all"
       ]
     },
     "mail.discovery.example": {

@@ -48,6 +48,7 @@ final class Permissions
         'breach.addresses' => ['findings', 'See breached addresses', 'See breached email addresses in full (others see them masked).'],
 
         'reports.create' => ['reports', 'Create reports', 'Create client and summary reports.'],
+        'metrics.team' => ['reports', 'View team metrics', 'See time-to-fix numbers per technician on the Metrics page (1.85). Everyone sees them per client.'],
         'prospects.scan' => ['reports', 'Run prospect scans', 'Run quick public checks of a domain that is not a client yet (DNS, public certificate logs and one visit to its home page) and print the one-page report.'],
         'reports.schedule' => ['reports', 'Schedule reports', 'Set a client\'s monthly report schedule.'],
         'reports.delete' => ['reports', 'Delete reports', 'Delete issued reports.'],

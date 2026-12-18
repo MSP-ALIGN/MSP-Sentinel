@@ -47,8 +47,9 @@ If an entry is already in another client's scope, Sentinel warns you: it is usua
 ## Discover forgotten hostnames (optional)
 
 1. Open the client's **Discovery** page (under Manage) and click **Discover now**.
-2. Sentinel reads DNS and public certificate logs and suggests names under the client's own domains. Nothing connects
-   to the client's systems.
+2. Sentinel reads DNS and public certificate logs and suggests names under the client's own domains, and the single
+   addresses in their SPF records. Nothing connects to the client's systems. When the client is linked to NinjaOne,
+   the public addresses its computers use are suggested too, even before the first authorization (1.85).
 3. An admin ticks the ones that belong to the client and clicks **Add selected to a new authorization**. Ask the client
    to approve the additions, then save: the new authorization replaces the old one.
 

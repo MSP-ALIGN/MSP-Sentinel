@@ -76,7 +76,7 @@ Order to be agreed; each is designed with the owner first.
   device model), and recheck straight away when NinjaOne reports a patch installed.
 - [x] **Alerts you can act on** (1.84.0). Teams and Slack alerts with buttons (assign to me, accept the risk, open a ticket),
   and reminders before a client's authorization expires so scans never stop quietly.
-- [ ] **Coverage and metrics.** Scope suggestions when a client is onboarded (NinjaOne public addresses, mail records,
+- [x] **Coverage and metrics** (1.85.0). Scope suggestions when a client is onboarded (NinjaOne public addresses, mail records,
   public certificate logs); a coverage view (devices never scanned, agents offline, gaps in scope); time to fix per
   client and per technician.
 

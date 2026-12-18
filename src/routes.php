@@ -174,6 +174,9 @@ $router->add('POST', '/scans/{id}/cancel', [ScanController::class, 'cancel'], ['
 
 // Findings: everyone views; technicians and admins triage
 $router->add('GET', '/findings', [FindingController::class, 'index']);
+// 1.85: coverage gaps and time-to-fix metrics (read-only, the user's clients only; per technician needs metrics.team).
+$router->add('GET', '/coverage', [\Sentinel\Controllers\InsightsController::class, 'coverage']);
+$router->add('GET', '/metrics', [\Sentinel\Controllers\InsightsController::class, 'metrics']);
 $router->add('GET', '/findings/{id}', [FindingController::class, 'show'], ['client' => 'finding']);
 $router->add('POST', '/findings/{id}/triage', [FindingController::class, 'triage'], ['perm' => 'findings.triage', 'client' => 'finding']);
 // Fix workflow: technicians and admins assign and verify; only admins set a finding's own due date.

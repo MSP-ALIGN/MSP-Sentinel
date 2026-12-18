@@ -68,6 +68,15 @@ return [
         ],
         [
             'section' => 'tasks',
+            'title' => 'Coverage and metrics',
+            'paragraphs' => [
+                'Coverage (in the main menu, 1.85) lists per client what Sentinel isn\'t watching as it should: no authorization covering today, no scan in 14 days, a site authorized for internal scanning without an agent, an agent not heard from in a day, computers in the RMM the agents\' network scans never found, and clients not linked to the RMM. Each links to where you fix it; a client\'s own gaps are on its Overview.',
+                'Metrics shows, for the last 30, 90, 180 or 365 days, how many findings were fixed, the median days to fix and the share fixed on time, per client and in total, with overdue findings by week. Per technician only with View team metrics (admins). A fix is a finding the checks no longer see; findings closed because their device left the RMM are not fixes.',
+                'Scope suggestions: the public addresses a client\'s computers use (from NinjaOne) and the single addresses in its SPF records are suggested on the client\'s Discovery page. They grant nothing until you record an authorization with them.',
+            ],
+        ],
+        [
+            'section' => 'tasks',
             'title' => 'Triage rules',
             'paragraphs' => [
                 'A triage rule (1.83) decides one issue once for many clients: accept the risk or mark it a false positive for the clients you choose. It needs the Make triage rules permission (admins have it).',
@@ -463,6 +472,15 @@ return [
         ],
     ],
     'releases' => [
+        [
+            'version' => '1.85.0',
+            'date' => '2026-12-18',
+            'items' => [
+                'Coverage: a page (and a card on each client\'s Overview) listing where Sentinel isn\'t watching a client as it should: authorization, recent scans, agents, computers the agents never found, RMM link.',
+                'Metrics: time to fix per client and grade, fixed on time, overdue now and by week; per technician with the new View team metrics permission.',
+                'Scope suggestions from NinjaOne\'s public addresses and from SPF records, on the client\'s Discovery page.',
+            ],
+        ],
         [
             'version' => '1.84.0',
             'date' => '2026-12-18',
