@@ -96,8 +96,8 @@ earlier report is then marked:
 - **fixed**: the finding is gone, its host was tested to the end, and the retest ran the same test (for open ports:
   all ports again, or the same port list as before);
 - **still open**;
-- **not retested**: anything else (the host wasn't tested again, or wasn't tested to the end, or that test didn't run
-  this time).
+- **not retested**: anything else (the host wasn't tested again or answered nothing at all, that test didn't run or
+  finish there this time, or a password test met an error or a lockout). Check that nothing blocks Sentinel, and test again.
 
 ## Findings
 

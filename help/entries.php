@@ -473,6 +473,18 @@ return [
     ],
     'releases' => [
         [
+            'version' => '1.85.2',
+            'date' => '2026-12-22',
+            'items' => [
+                'An open port that suddenly gives no answer is not closed at once: never while Sentinel is offline, otherwise when a second scan at least 20 hours later finds the same. A refused port closes at once. After closing a port at the firewall, use Verify fix.',
+                'Retest letters say "fixed" only when that test really ran to the end on that host, and the host answered.',
+                'Empty or cut-short NVD and known-exploited data is refused; website CVEs wait for data on a new version; lookups that keep failing are tried daily instead of never.',
+                'Internal scans stop when their authorization ends, also in the middle of a scan.',
+                'Backups are checked before they count, a full disk never replaces good ones, and databases over 4 GB are backed up whole.',
+                'Agent updates no longer run into Sentinel\'s request limit; a scan result that is too large no longer holds up the next ones. Update the agents.',
+            ],
+        ],
+        [
             'version' => '1.85.1',
             'date' => '2026-12-22',
             'items' => [

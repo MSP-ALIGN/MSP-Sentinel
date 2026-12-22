@@ -56,6 +56,15 @@ if ($path === '/rest/json/cves/2.0') {
         echo json_encode(['totalResults' => 2500, 'startIndex' => $start, 'vulnerabilities' => $items]);
         exit;
     }
+    // 1.85.2: HTTP 200 without CVE data, and a list shorter than its own count: both are failures, never "no CVEs".
+    if ($match === 'cpe:2.3:a:example:brokenanswer:1.0') {
+        echo '{"message":"temporarily unavailable"}';
+        exit;
+    }
+    if ($match === 'cpe:2.3:a:example:shortanswer:1.0') {
+        echo json_encode(['totalResults' => 5, 'startIndex' => 0, 'vulnerabilities' => [['cve' => ['id' => 'CVE-2097-0101', 'descriptions' => [], 'metrics' => [], 'configurations' => []]]]]);
+        exit;
+    }
     if ($match === 'cpe:2.3:a:example:ratelimited:1.0') {
         http_response_code(429);
         header('Retry-After: 120');

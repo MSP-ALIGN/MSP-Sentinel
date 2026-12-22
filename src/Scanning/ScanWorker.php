@@ -91,6 +91,8 @@ final class ScanWorker
          * GET requests per web service, no login, no exploit). Null leaves the daily scan without them.
          */
         private readonly ?\Closure $edgeEngine = null,
+        /** 1.85.2: whether Sentinel itself is online, asked only when a host doesn't answer at all. */
+        private readonly ?Connectivity $connectivity = null,
     ) {
         $this->log ??= static function (string $line): void {
         };
@@ -503,16 +505,24 @@ final class ScanWorker
                 $summary['hosts_failed']++;
                 continue;
             }
-            $this->scans->recordHost($clientId, $siteId, (string) $ip, array_values(array_unique($hostnames)), $ports, $parsed['open'], $parsed['complete'] && $result['exit'] === 0, $jobId);
-            $this->trackPorts($clientId, (string) $ip, $parsed['complete'] && $result['exit'] === 0 ? $ports : []);
+            $conclusive = $parsed['complete'] && $result['exit'] === 0;
+            // Known open ports that gave no answer this time are held: not closed, not "fixed" (see held()).
+            [$held, $why] = $conclusive ? $this->held($clientId, (string) $ip, $parsed, $ports, isset($summary['verify_probe'])) : [[], ''];
+            $judged = array_values(array_diff($ports, $held));
+            if ($held !== []) {
+                $summary['hosts_held'] = ($summary['hosts_held'] ?? 0) + 1;
+            }
+            $this->scans->recordHost($clientId, $siteId, (string) $ip, array_values(array_unique($hostnames)), $judged, $parsed['open'], $conclusive, $jobId);
+            $this->trackPorts($clientId, (string) $ip, $conclusive ? $judged : []);
             if (isset($summary['verify_probe'])) {
                 $openPorts = array_column($parsed['open'], 'port');
                 foreach ($ports as $p) {
                     // Only a complete scan proves a port open or no longer reachable.
-                    $summary['verify_probe'][$ip . ':' . $p] = ['state' => $parsed['complete'] && $result['exit'] === 0 ? (in_array($p, $openPorts, true) ? 'open' : 'closed') : 'unknown'];
+                    $summary['verify_probe'][$ip . ':' . $p] = ['state' => $conclusive && !in_array($p, $held, true) ? (in_array($p, $openPorts, true) ? 'open' : 'closed') : 'unknown'];
                 }
             }
-            $this->scans->logFinish($logId, 'scanned', __('{n} open port(s)', ['n' => count($parsed['open'])]) . ($parsed['complete'] ? '' : ' ' . __('(incomplete)')));
+            $this->scans->logFinish($logId, 'scanned', mb_substr(__('{n} open port(s)', ['n' => count($parsed['open'])]) . ($parsed['complete'] ? '' : ' ' . __('(incomplete)'))
+                . ($why !== '' ? '. ' . $why : ''), 0, 300));
             $summary['hosts_scanned']++;
             $summary['open_ports'] += count($parsed['open']);
             // Certificates and web pages on the open ports just found (same scope and stop rules).
@@ -520,6 +530,9 @@ final class ScanWorker
             $this->checkEndpoints($jobId, $clientId, (string) $ip, array_values(array_unique($hostnames)), $services, $shouldStop, $summary);
         }
 
+        if (($summary['hosts_held'] ?? 0) > 0) {
+            $summary['messages'][] = __('On {n} address(es), ports known to be open did not answer this time. They were not closed or marked fixed yet (see the scan log).', ['n' => $summary['hosts_held']]);
+        }
         if ($stopReason !== null) {
             $status = $this->scans->cancelRequested($jobId) ? 'cancelled' : 'partial';
             $summary['messages'][] = $stopReason;
@@ -723,8 +736,18 @@ final class ScanWorker
                 $summary['hosts_failed']++;
                 continue;
             }
-            $complete = $parsed['complete'] && $result['exit'] === 0;
+            // No answer at all (blocked, or gone), or ports that failed while Sentinel is offline, prove nothing: not counted as
+            // tested (1.85.2), so a retest letter never says "fixed" because the client's firewall blocked Sentinel.
+            $offline = ($parsed['silent'] || $parsed['no_route']) && $this->connectivity !== null && !$this->connectivity->online();
+            $complete = $parsed['complete'] && $result['exit'] === 0 && !$parsed['silent'] && !$offline;
+            if ($offline || $parsed['silent']) {
+                $summary['messages'][] = $offline ? __('{ip}: Sentinel seems to be offline; not counted as tested.', ['ip' => $ip])
+                    : __('{ip}: no answer on any port; not counted as tested. Check that nothing blocks Sentinel.', ['ip' => $ip]);
+            }
             $checks = ['hostscripts' => $parsed['hostscripts']];
+            if ($parsed['silent'] && !$offline && $parsed['complete'] && $result['exit'] === 0) {
+                $checks['silent'] = true; // the scan itself was fine: a second one like it closes the findings (pentestIssues)
+            }
             if (in_array('udp_common', $tests, true) && $this->probes !== null && !$shouldStop($ip)) {
                 $checks['udp'] = $this->probes->udpChecks($ip);
             }
@@ -738,9 +761,11 @@ final class ScanWorker
                 $plan = $engagements->credsPlan($e); // re-read: another run may have finished meanwhile
                 if (isset($plan['done'][$ip])) {
                     $checks['creds'] = $plan['done'][$ip]; // already tested in this engagement: never again
+                    $checks['creds_complete'] = !isset($plan['incomplete'][$ip]);
                 } else {
                     $checks['creds'] = $this->creds->check($ip, $parsed['open'], fn (): bool => $shouldStop($ip) || !$allowed($ip, $names),
                         $plan['retest'] === null ? null : ($plan['retest'][$ip] ?? []));
+                    $checks['creds_complete'] = $this->creds->complete;
                 }
             }
             // Check templates (1.76): read-only detection checks against this host's web services and named ports; the
@@ -1365,6 +1390,49 @@ final class ScanWorker
         } catch (\Throwable $ex) {
             error_log('[msp-sentinel] change tracking (ports) failed for client ' . $clientId . ': ' . $ex->getMessage());
         }
+    }
+
+    /** Hours between two scans without an answer before a port that was open counts as closed. */
+    private const SILENT_HOURS = 20;
+
+    /**
+     * Known open ports of a finished scan that must not be closed yet, with the scan-log text saying why (1.85.2). A port
+     * that refuses is closed at once. One that gives no answer may have been closed at the firewall (a fix), but looks the
+     * same when Sentinel loses its connection or the client's firewall starts blocking Sentinel, even halfway through a
+     * host. So a port without an answer is held:
+     * - always while Sentinel is offline ("network unreachable" alone doesn't say so: a router at the far side answers that
+     *   too, for an address that was given up);
+     * - otherwise until a scan at least SILENT_HOURS later finds the same. "Verify fix" is believed at once: someone says it
+     *   was closed. Seeing the port open again clears the mark (ScanRepository::recordHost).
+     *
+     * @param array<string,mixed> $parsed NmapXmlParser::parse()
+     * @param list<int>           $ports  the ports scanned
+     * @return array{0:list<int>, 1:string}
+     */
+    private function held(int $clientId, string $ip, array $parsed, array $ports, bool $verify): array
+    {
+        $stmt = $this->db->prepare("SELECT s.id, s.port, s.silent_since IS NOT NULL AND s.silent_since <= UTC_TIMESTAMP() - INTERVAL " . self::SILENT_HOURS . " HOUR AS twice
+                                    FROM services s JOIN assets a ON a.id = s.asset_id WHERE a.client_id = :c AND a.ip = :ip AND s.is_open = 1 AND s.protocol = 'tcp'");
+        $stmt->execute(['c' => $clientId, 'ip' => $ip]);
+        $quiet = [];
+        foreach ($stmt->fetchAll() as $s) {
+            $reason = in_array((int) $s['port'], $ports, true) ? NmapXmlParser::unanswered($parsed, (int) $s['port']) : '';
+            if ($reason !== '') {
+                $quiet[(int) $s['port']] = $s;
+            }
+        }
+        if ($quiet === []) {
+            return [[], ''];
+        }
+        if ($this->connectivity !== null && !$this->connectivity->online()) {
+            return [array_keys($quiet), __('No answer from ports known to be open, and Sentinel itself seems to be offline: earlier results are kept.')];
+        }
+        $held = $verify ? [] : array_filter($quiet, static fn (array $s): bool => (int) $s['twice'] !== 1);
+        if ($held === []) {
+            return [[], ''];
+        }
+        $this->db->exec('UPDATE services SET silent_since = COALESCE(silent_since, UTC_TIMESTAMP()) WHERE id IN (' . implode(',', array_map(static fn (array $s): int => (int) $s['id'], $held)) . ')');
+        return [array_keys($held), __('Port(s) {list} known to be open gave no answer: kept until a later scan finds the same.', ['list' => implode(', ', array_slice(array_keys($held), 0, 10))])];
     }
 
     /**

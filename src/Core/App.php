@@ -316,7 +316,7 @@ final class App
             // Vendor default passwords (engagements only): 5 seconds between attempts; the test suite may shorten it.
             new \Sentinel\Scanning\DefaultCredentials($connector, self::webhookTestMode() ? (float) $config->get('testing.creds_spacing', 5.0) : 5.0),
             new \Sentinel\Scanning\SmbShares($connector), static fn (string $pace): \Sentinel\Checks\Engine => self::checkEngine($pace, $connector),
-            static fn (): \Sentinel\Checks\Engine => self::edgeEngine($connector));
+            static fn (): \Sentinel\Checks\Engine => self::edgeEngine($connector), \Sentinel\Scanning\Connectivity::fromConfig($config));
     }
 
     /**

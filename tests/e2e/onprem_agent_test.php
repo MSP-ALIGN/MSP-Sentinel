@@ -336,6 +336,102 @@ return [
         $sweep([['ip' => '10.90.0.45']]);
         Assert::same(1, (int) $ctx->db->query("SELECT COUNT(*) FROM devices WHERE source = 'agent' AND site_id = {$site} AND ip_addresses = '10.90.0.45'")->fetchColumn(), 'no MAC: one record by address');
     },
+    'a running scan stops when its authorization ends; large results arrive compressed (1.85.2)' => function (TestContext $ctx) use ($setup, $agentDir): void {
+        [$cid, $site] = $setup($ctx);
+        $config = json_decode((string) file_get_contents($agentDir($ctx) . '/agent.json'), true);
+        $agentId = (int) $config['agent_id'];
+        $auth = $ctx->db->query("SELECT id, valid_until FROM internal_authorisations WHERE site_id = {$site} AND revoked_at IS NULL ORDER BY id DESC LIMIT 1")->fetch();
+        $jobId = App::agents()->queueJob($agentId, $cid, $site, (int) $auth['id'], 'full', 'manual', null, [22, 80], 24);
+        App::agents()->markSent($jobId);
+        $stop = static fn (): array => (array) (json_decode($ctx->api('POST', '/agent/v1/poll', $config['token'], ['running' => [$jobId], 'idle' => false])->body, true)['stop'] ?? []);
+        Assert::true(!in_array($jobId, $stop(), true), "authorized today: it goes on");
+        $ctx->db->exec("UPDATE internal_authorisations SET valid_until = UTC_DATE() - INTERVAL 1 DAY WHERE id = {$auth['id']}");
+        Assert::true(in_array($jobId, $stop(), true), 'its last day is over: Sentinel stops it at the next check-in');
+        $ctx->db->exec("UPDATE internal_authorisations SET valid_until = '{$auth['valid_until']}' WHERE id = {$auth['id']}");
+
+        // The agent knows the end itself, from the signed authorization (Sentinel may be out of reach by then).
+        $agent = App::agents()->authenticate('Bearer ' . $config['token']);
+        $signed = App::agentService()->signedJob(App::agents()->job($agentId, $jobId), $agent);
+        $verified = (new \Sentinel\AgentClient\JobVerifier(App::agentSigner()->publicKey(), $agentId, $site, $cid))->verify($signed['payload'], $signed['signature'], []);
+        Assert::true(is_array($verified), is_string($verified) ? $verified : '');
+        Assert::same(strtotime($auth['valid_until'] . ' 00:00:00 UTC') + 86400, $verified['authorised_until'], 'the end of the last day at the site');
+        @unlink($ctx->nmapLog);
+        $reflect = new ReflectionClass(\Sentinel\AgentClient\Runner::class);
+        $runner = $reflect->newInstanceWithoutConstructor();
+        $nmap = new \Sentinel\Scanning\NmapRunner((string) (require $ctx->configPath)['testing']['agent_nmap_path'], 60);
+        foreach ($reflect->getConstructor()->getParameters() as $p) {
+            if ($p->isPromoted() && $p->isDefaultValueAvailable()) {
+                $reflect->getProperty($p->getName())->setValue($runner, null);
+            }
+        }
+        foreach (['nmap' => $nmap, 'log' => static function (string $l): void {}] as $k => $v) {
+            $reflect->getProperty($k)->setValue($runner, $v);
+        }
+        $r = $runner->run(['authorised_until' => time() - 1] + $verified);
+        Assert::same(['partial', false], [$r['status'], is_file($ctx->nmapLog)], 'past the end: nothing is scanned');
+        // A device nmap gives up on: nothing about it is replaced, and it isn't handed back to be scanned again right away.
+        $r = $runner->run(['ranges' => ['10.99.0.0/24'], 'targets' => ['10.99.0.0/24'], 'listen' => 0, 'udp_ports' => []] + $verified);
+        Assert::same(['done', false, []], [$r['status'], $r['hosts'][0]['scanned'] ?? null, $r['unscanned']], json_encode($r));
+
+        // Results too large for the web server come compressed and are taken in like any others.
+        $http = new \Sentinel\AgentClient\Http($ctx->baseUrl, $config['token'], null, true);
+        $up = $http->post('/agent/v1/jobs/' . $jobId . '/results', ['status' => 'partial', 'messages' => [str_repeat('Large result. ', 200000)],
+            'hosts' => [['ip' => '10.90.0.77', 'mac' => '', 'hostname' => 'gzip-host', 'scanned' => false, 'ports' => []]], 'unscanned' => []], 60, true);
+        Assert::same([200, 1], [$up['status'], $up['data']['accepted'] ?? 0], json_encode($up['data']));
+        // A small body that unpacks to more than the limit is refused, not unpacked into memory.
+        $jobId = App::agents()->queueJob($agentId, $cid, $site, (int) $auth['id'], 'full', 'manual', null, [22], 24);
+        App::agents()->markSent($jobId);
+        $up = $http->post('/agent/v1/jobs/' . $jobId . '/results', ['status' => 'done', 'messages' => [str_repeat('x', 17000000)], 'hosts' => []], 60, true);
+        Assert::same(413, $up['status'], 'over the limit once unpacked');
+        App::agents()->finishJob($jobId, 'cancelled', []);
+
+        // A device that answers nothing keeps its services until a second scan agrees; a certificate check that failed or was
+        // skipped keeps the last result; an answer replaces both.
+        $send = static function (array $host) use ($ctx, $http, $agentId, $cid, $site, $auth): void {
+            $id = App::agents()->queueJob($agentId, $cid, $site, (int) $auth['id'], 'full', 'manual', null, [443], 24);
+            App::agents()->markSent($id);
+            $up = $http->post('/agent/v1/jobs/' . $id . '/results', ['status' => 'partial', 'messages' => [], 'unscanned' => [],
+                'hosts' => [['ip' => '10.90.0.78', 'mac' => '', 'hostname' => 'silent-host', 'scanned' => true] + $host]], 60);
+            Assert::same(200, $up['status']);
+        };
+        $row = static fn (): array => $ctx->db->query("SELECT p.port, p.tls IS NOT NULL AS tls, d.silent_since IS NOT NULL AS silent FROM devices d LEFT JOIN device_ports p ON p.device_id = d.id
+                                                       WHERE d.site_id = {$site} AND d.ip_addresses = '10.90.0.78'")->fetch(PDO::FETCH_NUM) ?: [];
+        $tls = ['port' => 443, 'service' => 'https', 'tls' => ['ok' => true, 'subject_cn' => 'silent-host.example', 'not_after' => '2020-01-01 00:00:00']];
+        $send(['ports' => [$tls]]);
+        Assert::same([443, 1, 0], array_map('intval', $row()), 'recorded');
+        $send(['ports' => [['port' => 443, 'service' => 'https']]]);
+        Assert::same([443, 1, 0], array_map('intval', $row()), 'no certificate result this time: the last one is kept');
+        $send(['ports' => [['port' => 443, 'service' => 'ssh', 'product' => 'Example SSH']]]);
+        Assert::same([443, 0, 0], array_map('intval', $row()), 'another service took the port: the old certificate is gone');
+        $send(['ports' => [$tls]]);
+        // Found in every scan, but nmap never finishes with it: it is not removed as "gone" after a month.
+        $ctx->db->exec("UPDATE devices SET last_full_seen = UTC_TIMESTAMP() - INTERVAL 60 DAY WHERE site_id = {$site} AND ip_addresses = '10.90.0.78'");
+        $id = App::agents()->queueJob($agentId, $cid, $site, (int) $auth['id'], 'full', 'manual', null, [443], 24);
+        App::agents()->markSent($id);
+        $http->post('/agent/v1/jobs/' . $id . '/results', ['status' => 'done', 'messages' => [], 'unscanned' => [], 'hosts' => [['ip' => '10.90.0.78', 'mac' => '', 'hostname' => 'silent-host', 'scanned' => false, 'ports' => []]]], 60);
+        Assert::same(null, $ctx->db->query("SELECT removed_at FROM devices WHERE site_id = {$site} AND ip_addresses = '10.90.0.78'")->fetchColumn(), 'kept');
+        $send(['ports' => [], 'silent' => true]);
+        $send(['ports' => [], 'silent' => true]);
+        Assert::same([443, 1, 1], array_map('intval', $row()), 'silent: kept');
+        $ctx->db->exec("UPDATE devices SET silent_since = silent_since - INTERVAL 7 DAY WHERE site_id = {$site} AND ip_addresses = '10.90.0.78'");
+        $send(['ports' => [], 'silent' => true]);
+        Assert::same(null, $row()[0], 'silent again a week later: closed');
+
+        // A scheduled full scan that failed is tried again after a day, not at every worker run; light sweeps go on.
+        $ctx->db->exec("DELETE FROM agent_jobs WHERE site_id = {$site} AND kind = 'full' AND status IN ('done', 'partial')");
+        $ctx->db->exec("UPDATE agent_jobs SET status = 'cancelled' WHERE site_id = {$site} AND status IN ('queued', 'sent')");
+        $full = static fn (): int => (int) $ctx->db->query("SELECT COUNT(*) FROM agent_jobs WHERE site_id = {$site} AND kind = 'full' AND trigger_type = 'scheduled' AND status = 'queued'")->fetchColumn();
+        App::agentService()->scheduleDue();
+        Assert::same(1, $full(), 'due');
+        $ctx->db->exec("UPDATE agent_jobs SET status = 'failed' WHERE site_id = {$site} AND kind = 'full' AND trigger_type = 'scheduled' AND status = 'queued'");
+        App::agentService()->scheduleDue();
+        Assert::same(0, $full(), 'just failed: not again at once');
+        $ctx->db->exec("UPDATE agent_jobs SET status = 'cancelled' WHERE site_id = {$site} AND status = 'queued'");
+        $ctx->db->exec("UPDATE agent_jobs SET created_at = created_at - INTERVAL 21 HOUR WHERE site_id = {$site} AND status = 'failed'");
+        App::agentService()->scheduleDue();
+        Assert::same(1, $full(), 'a day later: tried again');
+        $ctx->db->exec("UPDATE agent_jobs SET status = 'cancelled' WHERE site_id = {$site} AND status = 'queued'");
+    },
     'kill switch and revocation stop the agent' => function (TestContext $ctx) use ($setup, $agentDir, $runAgent): void {
         [$cid, $site] = $setup($ctx);
         $config = json_decode((string) file_get_contents($agentDir($ctx) . '/agent.json'), true);

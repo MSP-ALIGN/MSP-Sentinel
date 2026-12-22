@@ -100,6 +100,7 @@ final class FindingsEngine
         // Vulnerability findings of services still waiting for NVD data are left alone:
         // missing data is not evidence that a problem was fixed.
         $awaiting = $this->vulns->servicesAwaitingData($clientId);
+        $awaitingSites = $this->vulns->componentsAwaitingData($clientId); // 1.85.2: website components too
         $awaitingDevices = $this->inventory?->devicesAwaitingData($clientId) ?? [];
         $stats = ['opened' => 0, 'reopened' => 0, 'resolved' => 0, 'current' => count($current), 'opened_ids' => [], 'reopened_ids' => [], 'resolved_ids' => [], 'escalated_ids' => [], 'evidence_changed_ids' => []];
         $this->db->beginTransaction();
@@ -133,8 +134,10 @@ final class FindingsEngine
                 $sameEvidence = $row['evidence'] === $issue['evidence'];
                 // 1.85.1: a decision on a CVE finding survives an update that only changes the version (see decisionHolds).
                 $holds = self::decisionHolds($key, $row, $issue);
-                // An accepted risk covers what was there when it was accepted, not a serious CVE that joined since.
-                $serious = $status === 'accepted' || ($status === 'resolved' && ($row['resolved_from'] ?? '') === 'accepted') ? self::newSerious($key, $row, $issue) : [];
+                // An accepted risk covers what was there when it was accepted, not a serious CVE that joined since. The same for
+                // a false positive on a server's missing updates, whose evidence (the build) doesn't change when CVEs are added.
+                $decision = $status === 'resolved' ? (string) ($row['resolved_from'] ?? '') : $status;
+                $serious = $decision === 'accepted' || ($decision === 'false_positive' && !self::isCveKey($key)) ? self::newSerious($key, $row, $issue) : [];
                 if ($status === 'resolved') {
                     // Seen again. If a decision was made before it resolved and the evidence is the same,
                     // that decision still applies; otherwise it is open again.
@@ -154,17 +157,17 @@ final class FindingsEngine
                     $stats['reopened']++;
                     $stats['reopened_ids'][] = $id;
                     $stats['evidence_changed_ids'][] = $id; // 1.83: a triage rule never decides it again
-                } elseif ($status === 'false_positive' && !$sameEvidence) {
-                    // 1.85.1: only the version changed (no new CVE, no stronger match): the decision stays, and says so.
-                    $this->event($id, 'version_changed', null, __('The evidence changed ({old} → {new}) but no new CVE appeared and the match is no stronger, so it stays a false positive.',
-                        ['old' => mb_substr((string) $row['evidence'], 0, 120), 'new' => mb_substr($issue['evidence'], 0, 120)]));
-                } elseif ($status === 'accepted' && $serious !== []) {
+                } elseif (in_array($status, ['accepted', 'false_positive'], true) && $serious !== []) {
                     $newStatus = 'open';
-                    $this->event($id, 'evidence_changed', null, __('The risk was accepted before these CVEs were known exploited or graded Fail here, so it was reopened: {list}.',
+                    $this->event($id, 'evidence_changed', null, __('It was decided before these CVEs were known exploited or graded Fail here, so it was reopened: {list}.',
                         ['list' => implode(', ', array_slice($serious, 0, 10)) . (count($serious) > 10 ? ' …' : '')]));
                     $stats['reopened']++;
                     $stats['reopened_ids'][] = $id;
                     $stats['evidence_changed_ids'][] = $id; // a triage rule never accepts it again
+                } elseif ($status === 'false_positive' && !$sameEvidence) {
+                    // 1.85.1: only the version changed (no new CVE, no stronger match): the decision stays, and says so.
+                    $this->event($id, 'version_changed', null, __('The evidence changed ({old} → {new}) but no new CVE appeared and the match is no stronger, so it stays a false positive.',
+                        ['old' => mb_substr((string) $row['evidence'], 0, 120), 'new' => mb_substr($issue['evidence'], 0, 120)]));
                 }
                 // 1.50.1: a Warning accepted or marked false positive that becomes a Fail (an expiring certificate that
                 // expired) needs attention again: the decision was about the Warning.
@@ -220,6 +223,10 @@ final class FindingsEngine
                 }
                 if ($row['finding_type'] === 'vuln' && isset($awaiting[$row['target']])) {
                     continue; // new version, data not there yet: decide when it is
+                }
+                if (str_starts_with((string) $row['finding_key'], 'webvuln:')
+                    && array_filter($awaitingSites, static fn (string $prefix): bool => str_starts_with((string) $row['finding_key'], $prefix)) !== []) {
+                    continue; // the website runs a new version of this software without data yet
                 }
                 if ($row['finding_type'] === 'vuln' && $row['device_id'] !== null && isset($awaitingDevices[(int) $row['device_id']])
                     && str_starts_with((string) $row['finding_key'], 'devvuln:')) {
@@ -753,6 +760,7 @@ final class FindingsEngine
         }
         $repo = new \Sentinel\Engagements\EngagementRepository($this->db);
         $decided = []; // origin|ip|test => ['id' => engagement that decides, 'full' => it scanned all ports]
+        $silent = []; // origin|ip => [engagement, time]: the newest engagement got no answer at all there (1.85.2)
         foreach ($engagements as $e) {
             $tests = array_values(array_filter(explode(',', (string) $e['tests'])));
             $full = in_array('tcp_full', $tests, true);
@@ -763,6 +771,22 @@ final class FindingsEngine
             $scannedAt = [];
             foreach ($results as $r) {
                 $scannedAt[(string) $r['origin'] . '|' . (string) $r['ip']] = (string) $r['scanned_at'];
+            }
+            // A host that answered nothing proves nothing by itself (something may block Sentinel). Two engagements in a row, at
+            // least 20 hours apart, that both got no answer do: whatever was found there earlier is no longer reachable.
+            foreach ($results as $r) {
+                $at = (string) $r['origin'] . '|' . (string) $r['ip'];
+                if (($r['checks_list']['silent'] ?? false) !== true) {
+                    $silent[$at] = null; // it answered (or wasn't tested to the end) in between
+                    continue;
+                }
+                if (!array_key_exists($at, $silent)) {
+                    $silent[$at] = ['id' => (int) $e['id'], 'at' => (string) $r['scanned_at']];
+                } elseif ($silent[$at] !== null && strtotime($silent[$at]['at']) - strtotime((string) $r['scanned_at']) >= 20 * 3600) {
+                    foreach (['', 'nse_safe', 'udp_common', 'anon_access', 'default_creds', 'templates'] as $t) {
+                        $decided[$at . '|' . $t] ??= ['id' => $silent[$at]['id'], 'full' => true];
+                    }
+                }
             }
             foreach (\Sentinel\Engagements\EngagementFindings::analyse($results) as $f) {
                 if (!in_array($f['severity'], ['fail', 'warn'], true)) {
@@ -794,15 +818,7 @@ final class FindingsEngine
             }
             // This engagement decides the slots it really covered for each host (also where it found nothing).
             foreach ($results as $r) {
-                if ((int) ($r['complete'] ?? 0) !== 1) {
-                    continue; // stopped, timed out or failed: proves nothing about what is absent
-                }
-                $c = (array) ($r['checks_list'] ?? []);
-                $smb = in_array(445, array_map(static fn ($p): int => (int) ($p['port'] ?? 0), (array) ($r['ports_list'] ?? [])), true);
-                $ran = ['' => true, 'nse_safe' => in_array('nse_safe', $tests, true), 'udp_common' => isset($c['udp']),
-                        'anon_access' => in_array('anon_access', $tests, true) && (!$smb || isset($c['smb_shares'])), 'default_creds' => isset($c['creds']),
-                        // 1.76: a template run cut short (budget, kill switch) proves nothing about what wasn't checked.
-                        'templates' => isset($c['templates']) && ($c['templates_complete'] ?? false) === true];
+                $ran = \Sentinel\Engagements\EngagementFindings::testsRan($r, $tests);
                 foreach ($ran as $t => $yes) {
                     if ($yes) {
                         $decided[(string) $r['origin'] . '|' . (string) $r['ip'] . '|' . $t] ??= ['id' => (int) $e['id'], 'full' => $full];

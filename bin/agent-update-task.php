@@ -318,12 +318,16 @@ $rm($new);
 mkdir($new, 0755, true);
 foreach ($m['files'] as $path => $hash) {
     try {
-        $r = $http->post('/agent/v1/update/file', ['version' => $wanted, 'path' => $path], 120);
+        $r = \Sentinel\AgentClient\Updater::file($http, $wanted, $path);
     } catch (\Throwable) {
         $r = ['status' => 0, 'data' => []];
     }
     $content = is_string($r['data']['content'] ?? null) ? base64_decode($r['data']['content'], true) : false;
-    if ($r['status'] !== 200 || $content === false || strlen($content) > ReleaseManifest::MAX_FILE_BYTES || !hash_equals($hash, hash('sha256', $content))) {
+    if ($r['status'] !== 200) {
+        $rm($new);
+        $result($wanted, false, 'Could not download the release: ' . ($r['status'] === 0 ? 'Sentinel could not be reached' : 'Sentinel answered HTTP ' . $r['status']) . ' for ' . $path . '. Nothing was changed.');
+    }
+    if ($content === false || strlen($content) > ReleaseManifest::MAX_FILE_BYTES || !hash_equals($hash, hash('sha256', $content))) {
         $rm($new);
         $result($wanted, false, 'Release refused: ' . $path . ' does not match the signed release.');
     }

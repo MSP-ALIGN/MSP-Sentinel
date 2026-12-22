@@ -26,6 +26,9 @@ sudo -u sentinel php bin/backup.php --dir=/var/backups/msp-sentinel --keep=14   
 sudo -u sentinel php bin/backup.php --dir=/var/backups/msp-sentinel --encrypt            # asks for a passphrase
 ```
 
+Each backup is put together in the backup folder and read back before it gets its name, so a failed run (a full disk,
+for example) ends with an error and older backups are kept. The folder needs room for the unpacked database as well.
+
 Without `--dir`, backups go to `storage/backups/`. Later backups never include earlier ones.
 
 ## Restore

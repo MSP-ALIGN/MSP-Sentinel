@@ -240,7 +240,7 @@ final class ScanRepository
             $upsert = $this->db->prepare(
                 "INSERT INTO services (asset_id, port, protocol, is_open, service_name, product, version, extra_info, cpe, first_seen, last_seen, last_job_id)
                  VALUES (:a, :p, 'tcp', 1, :s, :pr, :v, :x, :cpe, UTC_TIMESTAMP(), UTC_TIMESTAMP(), :j)
-                 ON DUPLICATE KEY UPDATE first_seen = IF(is_open = 0, UTC_TIMESTAMP(), first_seen), is_open = 1, closed_at = NULL,
+                 ON DUPLICATE KEY UPDATE first_seen = IF(is_open = 0, UTC_TIMESTAMP(), first_seen), is_open = 1, closed_at = NULL, silent_since = NULL,
                     service_name = VALUES(service_name), product = VALUES(product), version = VALUES(version), extra_info = VALUES(extra_info),
                     cpe = VALUES(cpe), last_seen = UTC_TIMESTAMP(), last_job_id = VALUES(last_job_id)"
             );

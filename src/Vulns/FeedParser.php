@@ -38,8 +38,13 @@ final class FeedParser
      */
     public static function nvdPage(array $page, ?string $productPrefix = null, string $queryVersion = '', string $queryUpdate = ''): array
     {
+        // 1.85.2: an answer without its count or its list (an error page as JSON, "{}") is a failure, never "no CVEs":
+        // storing it would close real findings as fixed.
+        if (!is_int($page['totalResults'] ?? null) || $page['totalResults'] < 0 || !is_array($page['vulnerabilities'] ?? null)) {
+            throw new \RuntimeException('NVD sent an answer without CVE data; keeping the previous one.');
+        }
         $out = [];
-        foreach ((array) ($page['vulnerabilities'] ?? []) as $item) {
+        foreach ($page['vulnerabilities'] as $item) {
             $cve = is_array($item) ? ($item['cve'] ?? null) : null;
             if (!is_array($cve) || !is_string($cve['id'] ?? null) || !Cpe::isCveId($cve['id'])) {
                 continue;

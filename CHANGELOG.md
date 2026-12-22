@@ -2,6 +2,35 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.85.2 (2026-12-22): Missing evidence is never a fix
+
+Fixes from a full review of the program.
+
+- **No answer is not "fixed".** A port known to be open that suddenly gives no answer is no longer closed at once: never
+  while Sentinel itself is offline, otherwise when a second scan at least 20 hours later finds the same. A port that
+  refuses still closes at once, and **Verify fix** is believed at once when Sentinel is online, so use it after closing a
+  port at the firewall. The scan log names the ports. The agents' scans follow the same rule for a whole device, and a
+  scan stopped partway through a device no longer clears its certificate and login page findings.
+- **Retest letters** say "fixed" only when that test really ran to the end on that host, not when it was only chosen. A
+  host that answers nothing (the client's firewall may block Sentinel), a password test that met an error or a lockout,
+  or a check run cut short gives "not retested". Findings from a pen test close when two retests in a row, at least 20
+  hours apart, get no answer at all.
+- **Vulnerability data.** An NVD answer without data, or shorter than its own count, and a known-exploited list with far
+  fewer entries than before are refused; what is stored stays. Website CVEs wait for data when a site moves to a new
+  version. A lookup that keeps failing is tried again daily; it used to stop for good after five failures, so that
+  product never got CVEs. Lookups given up on earlier are tried again at the next run.
+- **Internal scans stop when their authorization ends**, also in the middle of a scan: Sentinel tells the agent at its
+  next check-in, and updated agents stop by themselves.
+- **Backups** are checked before they count: every write, and the finished file is read back. A full disk is now an
+  error and never replaces good backups. Databases over 4 GB are backed up whole. Backups are put together in the backup
+  folder instead of `/tmp`, so it needs room for the unpacked database too.
+- **Agent updates from Sentinel** no longer run into Sentinel's own request limit, which ended them with a misleading "does
+  not match the signed release". A **scan result that is too large** is sent compressed (up to 16 MB unpacked); if it still
+  doesn't fit, the scan ends with that reason instead of holding up every later result, and a full scan that failed is
+  tried again after a day.
+- **Missing server updates** marked as a false positive reopen when one of them becomes known exploited, as accepted ones do.
+- One migration. Update the agents too: the large results and stopping by themselves need the new agent.
+
 ### 1.85.1 (2026-12-22): CVE matches checked against each CVE's own version range
 
 - **Fewer false "confirmed" CVEs.** NVD's product search also returns CVEs whose own version ranges exclude the

@@ -84,6 +84,13 @@ return [
         Assert::same('9.9.9', $ctx->db->query("SELECT update_to FROM agents WHERE id = {$agentId}")->fetchColumn());
         Assert::same([404], $api('/agent/v1/update/file', ['version' => '9.9.9', 'path' => '../../config/config.php']), 'only release files');
         Assert::same([404], $api('/agent/v1/update/file', ['version' => '9.9.9', 'path' => 'tests/run.php']), 'never anything outside the signed list');
+        // A real release has over 500 files, each its own request (1.85.2): they never run into the check-in limit.
+        $http = new \Sentinel\AgentClient\Http($ctx->baseUrl, (string) $c['token'], null, true);
+        $answers = [];
+        for ($i = 0; $i < 600; $i++) {
+            $answers[$http->post('/agent/v1/update/file', ['version' => '9.9.9', 'path' => 'VERSION'])['status']] = true;
+        }
+        Assert::same([200], array_keys($answers), '600 files in a row are all served');
         [$code, $out] = $upRun($ctx);
         Assert::contains('Update to 9.9.9 staged', $out);
         Assert::true(is_file($upDir($ctx) . '/update-request') && is_file($upDir($ctx) . '/update/files/src/marker.txt'), 'staged for the helper');

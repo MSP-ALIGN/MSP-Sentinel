@@ -164,6 +164,27 @@ final class EngagementFindings
         return $list;
     }
 
+    /**
+     * Which tests really ran to the end on one host (1.85.2: shared by the findings and the retest letter): only these
+     * say anything about what is absent. '' is the port scan. A host result that was stopped, timed out or failed proves
+     * nothing. A default-password test that errored or met a lockout, and a template run cut short, are not conclusive.
+     *
+     * @param array<string,mixed> $r     EngagementRepository::results() row (ports_list and checks_list hold untrusted scan data).
+     * @param list<string>        $tests The engagement's chosen tests.
+     * @return array<string,bool>
+     */
+    public static function testsRan(array $r, array $tests): array
+    {
+        $done = (int) ($r['complete'] ?? 0) === 1;
+        $c = (array) ($r['checks_list'] ?? []);
+        $smb = in_array(445, array_map(static fn ($p): int => (int) ($p['port'] ?? 0), (array) ($r['ports_list'] ?? [])), true);
+        $undecided = array_filter((array) ($c['creds'] ?? []), static fn ($x): bool => !is_array($x) || !in_array($x['result'] ?? '', ['login', 'no_auth', 'denied'], true));
+        return ['' => $done, 'nse_safe' => $done && in_array('nse_safe', $tests, true), 'udp_common' => $done && isset($c['udp']),
+                'anon_access' => $done && in_array('anon_access', $tests, true) && (!$smb || isset($c['smb_shares'])),
+                'default_creds' => $done && isset($c['creds']) && $undecided === [] && ($c['creds_complete'] ?? true) === true,
+                'templates' => $done && isset($c['templates']) && ($c['templates_complete'] ?? false) === true];
+    }
+
     /** The engagement test whose results show a finding ('' when any port scan does). */
     public static function testFor(string $key): string
     {

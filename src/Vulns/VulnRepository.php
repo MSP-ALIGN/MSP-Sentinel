@@ -43,8 +43,9 @@ final class VulnRepository
     /**
      * Queries that need fetching: pending, failed, or older than the TTL. Only
      * queries an open service needed in the last 30 days count, and a query
-     * that failed 5 times in a row (e.g. NVD rejects it) is not retried until a
-     * successful fetch resets it. Pending ones come first, then (1.85.1) answers cached before Sentinel checked each
+     * that failed 5 times in a row (NVD rejects it, or was down for hours) is
+     * tried once a day after that, last (1.85.2: it used to be given up on, so
+     * its product never got CVEs again). Pending ones come first, then (1.85.1) answers cached before Sentinel checked each
      * CVE's version range, so the false "confirmed" matches they hold are replaced soon after an update.
      *
      * @return list<string>
@@ -54,9 +55,9 @@ final class VulnRepository
         $stmt = $this->db->prepare(
             "SELECT query FROM cpe_queries
              WHERE last_needed > UTC_TIMESTAMP() - INTERVAL 30 DAY
-               AND (status = 'pending' OR (status = 'error' AND fail_count < 5) OR (status = 'ok' AND fetched_at < UTC_TIMESTAMP() - INTERVAL :ttl DAY)
+               AND (status = 'pending' OR (status = 'error' AND (fail_count < 5 OR failed_at IS NULL OR failed_at < UTC_TIMESTAMP() - INTERVAL 20 HOUR)) OR (status = 'ok' AND fetched_at < UTC_TIMESTAMP() - INTERVAL :ttl DAY)
                     OR (status = 'ok' AND ranges_checked = 0))
-             ORDER BY status = 'pending' DESC, (status = 'ok' AND ranges_checked = 0) DESC, fetched_at LIMIT :lim"
+             ORDER BY status = 'pending' DESC, status = 'error' AND fail_count >= 5, (status = 'ok' AND ranges_checked = 0) DESC, fetched_at LIMIT :lim"
         );
         $stmt->bindValue('ttl', self::QUERY_TTL_DAYS, PDO::PARAM_INT);
         $stmt->bindValue('lim', $limit, PDO::PARAM_INT);
@@ -112,7 +113,7 @@ final class VulnRepository
     /** Record a failed fetch. Previously stored results stay usable. */
     public function markQueryError(string $query, string $error): void
     {
-        $this->db->prepare("UPDATE cpe_queries SET status = IF(fetched_at IS NULL, 'error', status), error = :e, fail_count = fail_count + 1 WHERE query = :q")
+        $this->db->prepare("UPDATE cpe_queries SET status = IF(fetched_at IS NULL, 'error', status), error = :e, fail_count = LEAST(fail_count + 1, 200), failed_at = UTC_TIMESTAMP() WHERE query = :q")
             ->execute(['e' => mb_substr($error, 0, 300), 'q' => $query]);
     }
 
@@ -315,6 +316,48 @@ final class VulnRepository
             }
         }
         return $out;
+    }
+
+    /** Days a version may wait for a first NVD answer, with every lookup failing, before it counts as unknown to NVD. */
+    private const GIVE_UP_DAYS = 14;
+
+    /**
+     * Website components (WordPress, jQuery, ...) on a client's open web services whose version NVD hasn't answered for yet
+     * (1.85.2). Their website CVE findings must not resolve: missing data is not evidence of a fix. A version NVD keeps
+     * refusing for GIVE_UP_DAYS no longer holds them: there will never be data for it.
+     *
+     * @return list<string> the start of their finding keys: "webvuln:ip:port:name:"
+     */
+    public function componentsAwaitingData(int $clientId): array
+    {
+        $stmt = $this->db->prepare("SELECT DISTINCT a.ip, w.port, wc.name, wc.cpe FROM web_components wc JOIN web_pages w ON w.id = wc.web_page_id JOIN assets a ON a.id = w.asset_id
+                                    JOIN services s ON s.asset_id = w.asset_id AND s.port = w.port AND s.protocol = 'tcp' AND s.is_open = 1
+                                    WHERE a.client_id = :c AND wc.cpe <> ''");
+        $stmt->execute(['c' => $clientId]);
+        $out = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $cpe = Cpe::parse((string) $row['cpe']);
+            if ($cpe === null) {
+                continue;
+            }
+            // Like the matcher: data is there as soon as one of the product's queries was answered.
+            $settled = false;
+            foreach (Cpe::matchStrings($cpe) as $query) {
+                $q = $this->query($query);
+                $settled = $settled || ($q['fetched_at'] ?? null) !== null 
+                    || ((int) ($q['fail_count'] ?? 0) >= 5 && strtotime($q['created_at'] . ' UTC') < time() - self::GIVE_UP_DAYS * 86400);
+            }
+            if (!$settled) {
+                $out[] = "webvuln:{$row['ip']}:{$row['port']}:{$row['name']}:";
+            }
+        }
+        return $out;
+    }
+
+    /** Number of entries in the stored known-exploited catalog. */
+    public function kevCount(): int
+    {
+        return (int) $this->db->query('SELECT COUNT(*) FROM kev_catalog')->fetchColumn();
     }
 
     /**

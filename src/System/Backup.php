@@ -49,7 +49,8 @@ final class Backup
     }
 
     /**
-     * Create a backup in $dir. Returns the file path.
+     * Create a backup in $dir. Returns the file path. Every write is checked and the finished file is read back before
+     * it gets its name (1.85.2), so a full disk ends in an error, never in a broken file that looks like a backup.
      *
      * @throws \RuntimeException with a safe message.
      */
@@ -59,8 +60,20 @@ final class Backup
             throw new \RuntimeException('Cannot create the backup folder ' . $dir);
         }
         @chmod($dir, 0700);
-        $work = $this->tempDir();
+        // Work next to the backups, not in /tmp (often kept in memory): the space needed is where backups are kept anyway.
+        // Folders a killed run left behind are removed after a day.
+        foreach (glob($dir . '/.msp-sentinel-backup-*', GLOB_ONLYDIR) ?: [] as $left) {
+            if (!is_link($left) && (int) @filemtime($left) < time() - 86400) {
+                $this->removeTree($left);
+            }
+        }
+        $staging = $this->tempDir($dir);
+        $work = $staging . '/work';
+        $old = umask(0077);
         try {
+            if (!mkdir($work, 0700)) {
+                throw new \RuntimeException('Could not create a temporary folder.');
+            }
             $this->dump($work . '/database.sql');
             $configPath = getenv('SENTINEL_CONFIG') ?: $this->root . '/config/config.php';
             // The config is stored as DATA (JSON), so restoring never runs code from a backup file.
@@ -76,37 +89,39 @@ final class Backup
             foreach ($this->listFiles($work) as $rel) {
                 $files[$rel] = hash_file('sha256', $work . '/' . $rel);
             }
-            file_put_contents($work . '/manifest.json', json_encode(['product' => 'msp-sentinel', 'version' => $this->version, 'created_at' => gmdate('Y-m-d\TH:i:s\Z'), 'files' => $files], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
-            $name = 'msp-sentinel-backup-' . gmdate('Ymd-His') . '-' . bin2hex(random_bytes(3));
-            $staging = $this->tempDir(); // private; removed below even if compression or encryption fails
-            $tar = $staging . '/' . $name . '.tar';
-            $old = umask(0077);
-            try {
-                $phar = new \PharData($tar);
-                $phar->buildFromDirectory($work);
-                $phar->compress(\Phar::GZ);
-                unset($phar);
-                @unlink($tar);
-                $gz = $tar . '.gz';
-                if ($passphrase !== null) {
-                    $target = $dir . '/' . $name . '.tar.gz.enc';
-                    self::encryptFile($gz, $target, $passphrase);
-                    @unlink($gz);
-                } else {
-                    $target = $dir . '/' . $name . '.tar.gz';
-                    if (!@rename($gz, $target)) {
-                        copy($gz, $target);
-                        @unlink($gz);
-                    }
-                }
-                @chmod($target, 0600);
-            } finally {
-                umask($old);
-                $this->removeTree($staging);
+            if (file_put_contents($work . '/manifest.json', json_encode(['product' => 'msp-sentinel', 'version' => $this->version, 'created_at' => gmdate('Y-m-d\TH:i:s\Z'), 'files' => $files], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)) === false) {
+                throw new \RuntimeException('Could not write the backup (is the disk full?).');
             }
-            return $target;
+            // The system's tar (1.85.2), not PharData: that silently kept only size modulo 4 GB of a larger database dump.
+            $gz = $staging . '/backup.tar.gz';
+            $top = array_values(array_diff(scandir($work) ?: [], ['.', '..']));
+            $this->run([$this->findBinary(['tar'], 'tar'), '--create', '--gzip', '--file=' . $gz, '--directory=' . $work, '--owner=0', '--group=0', '--numeric-owner', '--', ...$top],
+                null, 'Could not write the backup (is the disk full?)');
+            $this->removeTree($work); // free the space before the next copy is written
+            $name = 'msp-sentinel-backup-' . gmdate('Ymd-His') . '-' . bin2hex(random_bytes(3)) . '.tar.gz';
+            $ready = $gz;
+            if ($passphrase !== null) {
+                $name .= '.enc';
+                $ready = $gz . '.enc';
+                self::encryptFile($gz, $ready, $passphrase);
+                // Read the finished file back: it must decrypt to exactly what was packed.
+                if (!hash_equals((string) hash_file('sha256', $gz), self::decryptedHash($ready, $passphrase))) {
+                    throw new \RuntimeException('The encrypted backup did not read back correctly.');
+                }
+                @unlink($gz);
+            } else {
+                $this->run([$this->findBinary(['gzip'], 'gzip'), '--test', $gz], null, 'The backup did not read back correctly');
+            }
+            self::sync($ready);
+            @chmod($ready, 0600);
+            // Only a finished, checked file gets a backup's name; both are in one folder, so this is a plain rename.
+            if (!@rename($ready, $dir . '/' . $name)) {
+                throw new \RuntimeException('Could not put the backup in ' . $dir . '.');
+            }
+            return $dir . '/' . $name;
         } finally {
-            $this->removeTree($work);
+            umask($old);
+            $this->removeTree($staging);
         }
     }
 
@@ -137,7 +152,8 @@ final class Backup
         if (!is_file($file)) {
             throw new \RuntimeException('Backup file not found.');
         }
-        $work = $this->tempDir();
+        // Next to the backup file when that folder is writable (it can be larger than /tmp), else the system's.
+        $work = $this->tempDir(is_writable(dirname($file)) ? dirname($file) : null);
         try {
             $gz = $work . '/backup.tar.gz';
             if (str_ends_with($file, '.enc')) {
@@ -145,26 +161,26 @@ final class Backup
                     throw new \RuntimeException('This backup is encrypted: set SENTINEL_BACKUP_PASSPHRASE or enter the passphrase.');
                 }
                 self::decryptFile($file, $gz, $passphrase);
-            } else {
-                copy($file, $gz);
+            } elseif (!copy($file, $gz)) {
+                throw new \RuntimeException('Could not copy the backup (is the disk full?).');
             }
             $out = $work . '/files';
             mkdir($out, 0700);
-            $phar = new \PharData($gz);
-            // Refuse paths that would escape the folder (PharData also normalises them).
-            foreach (new \RecursiveIteratorIterator($phar) as $entry) {
-                $rel = substr((string) $entry->getPathname(), strlen('phar://' . $gz . '/'));
-                if (str_contains($rel, '..') || str_starts_with($rel, '/')) {
+            $tar = $this->findBinary(['tar'], 'tar');
+            // Only plain files and folders with safe names, checked before anything is unpacked: no links, no paths that
+            // would escape the folder.
+            foreach (explode("\n", trim($this->output([$tar, '--list', '--verbose', '--gzip', '--numeric-owner', '--file=' . $gz], 'The backup could not be read'))) as $line) {
+                if (preg_match('~^([-d])\S*\s+\S+\s+\d+\s+\S+\s+\S+\s(.+)$~', $line, $m) !== 1 || str_starts_with($m[2], '/') || self::climbs($m[2])) {
                     throw new \RuntimeException('The backup contains an unsafe path.');
                 }
             }
-            $phar->extractTo($out);
+            $this->run([$tar, '--extract', '--gzip', '--file=' . $gz, '--directory=' . $out, '--no-same-owner', '--no-same-permissions', '--keep-old-files'], null, 'The backup could not be unpacked');
             $manifest = json_decode((string) @file_get_contents($out . '/manifest.json'), true);
             if (!is_array($manifest) || ($manifest['product'] ?? '') !== 'msp-sentinel' || !is_array($manifest['files'] ?? null)) {
                 throw new \RuntimeException('This is not an MSP Sentinel backup (no valid manifest).');
             }
             foreach ($manifest['files'] as $rel => $sha) {
-                if (!is_string($rel) || str_contains($rel, '..') || !is_file($out . '/' . $rel) || !hash_equals((string) $sha, (string) hash_file('sha256', $out . '/' . $rel))) {
+                if (!is_string($rel) || self::climbs($rel) || !is_file($out . '/' . $rel) || !hash_equals((string) $sha, (string) hash_file('sha256', $out . '/' . $rel))) {
                     throw new \RuntimeException('The backup is damaged: ' . (is_string($rel) ? $rel : '?') . ' does not match its checksum.');
                 }
             }
@@ -192,7 +208,7 @@ final class Backup
                 // Only files listed (and checked) in the manifest, written fresh: an existing file or a
                 // symlink at the destination is removed first, so nothing is written through a link.
                 foreach (array_keys($manifest['files']) as $rel) {
-                    if (!str_starts_with($rel, 'storage/') || str_contains($rel, '..') || str_starts_with(basename($rel), '.')) {
+                    if (!str_starts_with($rel, 'storage/') || self::climbs($rel) || str_starts_with(basename($rel), '.')) {
                         continue;
                     }
                     $dest = $this->root . '/' . $rel;
@@ -306,6 +322,12 @@ final class Backup
         }
     }
 
+    /** True when a path has a ".." folder in it (a name like "v1..2.txt" is fine). */
+    private static function climbs(string $path): bool
+    {
+        return preg_match('~(^|/)\.\.(/|$)~', $path) === 1;
+    }
+
     /** Remove an opened backup's temporary folder (when not restoring). */
     public function discard(string $work): void
     {
@@ -324,12 +346,12 @@ final class Backup
         if ($src === false || $dst === false) {
             throw new \RuntimeException('Cannot open files for encryption.');
         }
-        fwrite($dst, self::MAGIC . $salt . $header);
+        self::write($dst, self::MAGIC . $salt . $header);
         $chunk = fread($src, self::CHUNK);
         while (true) {
             $next = feof($src) ? '' : fread($src, self::CHUNK);
             $last = $next === '' || $next === false;
-            fwrite($dst, sodium_crypto_secretstream_xchacha20poly1305_push($state, (string) $chunk, '',
+            self::write($dst, sodium_crypto_secretstream_xchacha20poly1305_push($state, (string) $chunk, '',
                 $last ? SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_FINAL : SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_MESSAGE));
             if ($last) {
                 break;
@@ -337,19 +359,80 @@ final class Backup
             $chunk = $next;
         }
         fclose($src);
-        fclose($dst);
+        if (!fflush($dst) || !fclose($dst)) {
+            throw new \RuntimeException('Could not write the file (is the disk full?).');
+        }
         sodium_memzero($key);
     }
 
-    /** Decrypt a file made by encryptFile(). Throws on a wrong passphrase or any tampering. */
+    /**
+     * Write all of $data, or throw: a full disk makes fwrite() write less without an exception (1.85.2).
+     *
+     * @param resource $fh
+     */
+    private static function write($fh, string $data): void
+    {
+        if (@fwrite($fh, $data) !== strlen($data)) {
+            throw new \RuntimeException('Could not write the file (is the disk full?).');
+        }
+    }
+
+    /** Flush a finished file to the disk itself, so an error that only shows then is caught. */
+    private static function sync(string $file): void
+    {
+        $fh = @fopen($file, 'r+b');
+        if ($fh === false || !@fsync($fh) || !fclose($fh)) {
+            throw new \RuntimeException('Could not write the backup to the disk.');
+        }
+    }
+
+    /** SHA-256 of what an encrypted backup decrypts to, without writing it anywhere. Throws like decryptFile(). */
+    private static function decryptedHash(string $in, string $passphrase): string
+    {
+        $hash = hash_init('sha256');
+        self::decryptTo($in, $passphrase, static function (string $data) use ($hash): void {
+            hash_update($hash, $data);
+        });
+        return hash_final($hash);
+    }
+
+    /** Decrypt a file made by encryptFile(). Throws on a wrong passphrase, any tampering or a full disk; $out is then removed. */
     public static function decryptFile(string $in, string $out, string $passphrase): void
     {
-        $src = fopen($in, 'rb');
+        $dst = fopen($out, 'wb');
+        if ($dst === false) {
+            throw new \RuntimeException('Cannot write the decrypted file.');
+        }
+        try {
+            self::decryptTo($in, $passphrase, static function (string $data) use ($dst): void {
+                self::write($dst, $data);
+            });
+            if (!fflush($dst)) {
+                throw new \RuntimeException('Could not write the file (is the disk full?).');
+            }
+            fclose($dst);
+        } catch (\Throwable $ex) {
+            fclose($dst);
+            @unlink($out);
+            throw $ex;
+        }
+    }
+
+    /**
+     * Decrypt a file made by encryptFile(), handing each checked piece to $sink. Pieces come before the end of the file is
+     * known to be intact, so the caller must discard them when this throws (wrong passphrase, tampering, a cut-off file).
+     *
+     * @param callable(string):void $sink
+     */
+    private static function decryptTo(string $in, string $passphrase, callable $sink): void
+    {
+        $src = @fopen($in, 'rb');
         if ($src === false) {
             throw new \RuntimeException('Cannot open the backup.');
         }
-        $head = fread($src, strlen(self::MAGIC) + SODIUM_CRYPTO_PWHASH_SALTBYTES + SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_HEADERBYTES);
-        if (!is_string($head) || !str_starts_with($head, self::MAGIC) || strlen($head) !== strlen(self::MAGIC) + SODIUM_CRYPTO_PWHASH_SALTBYTES + SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_HEADERBYTES) {
+        $length = strlen(self::MAGIC) + SODIUM_CRYPTO_PWHASH_SALTBYTES + SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_HEADERBYTES;
+        $head = fread($src, $length);
+        if (!is_string($head) || !str_starts_with($head, self::MAGIC) || strlen($head) !== $length) {
             throw new \RuntimeException('Not an encrypted MSP Sentinel backup.');
         }
         $salt = substr($head, strlen(self::MAGIC), SODIUM_CRYPTO_PWHASH_SALTBYTES);
@@ -358,10 +441,6 @@ final class Backup
             SODIUM_CRYPTO_PWHASH_OPSLIMIT_MODERATE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_ALG_ARGON2ID13);
         $state = sodium_crypto_secretstream_xchacha20poly1305_init_pull($header, $key);
         sodium_memzero($key);
-        $dst = fopen($out, 'wb');
-        if ($dst === false) {
-            throw new \RuntimeException('Cannot write the decrypted file.');
-        }
         $final = false;
         while (!feof($src)) {
             $c = fread($src, self::CHUNK + SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_ABYTES);
@@ -370,17 +449,13 @@ final class Backup
             }
             $r = sodium_crypto_secretstream_xchacha20poly1305_pull($state, $c);
             if ($r === false || $final) {
-                fclose($dst);
-                @unlink($out);
                 throw new \RuntimeException('Wrong passphrase, or the backup file is damaged.');
             }
-            fwrite($dst, $r[0]);
+            $sink($r[0]);
             $final = $r[1] === SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_FINAL;
         }
         fclose($src);
-        fclose($dst);
         if (!$final) {
-            @unlink($out);
             throw new \RuntimeException('The backup file is incomplete (truncated).');
         }
     }
@@ -479,6 +554,25 @@ final class Backup
         }
     }
 
+    /**
+     * Like run(), returning what the command printed (at most 64 MB).
+     *
+     * @param list<string> $cmd
+     */
+    private function output(array $cmd, string $what): string
+    {
+        $proc = proc_open($cmd, [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+        if (!is_resource($proc)) {
+            throw new \RuntimeException($what . ': could not start ' . basename($cmd[0]) . '.');
+        }
+        $out = (string) stream_get_contents($pipes[1], 67108864);
+        fclose($pipes[1]);
+        if (proc_close($proc) !== 0) {
+            throw new \RuntimeException($what . '.');
+        }
+        return $out;
+    }
+
     /** A temporary 0600 client options file with the database credentials. */
     private function optionsFile(): string
     {
@@ -492,7 +586,7 @@ final class Backup
     }
 
     /** First binary found on PATH (or in /usr/bin). */
-    private function findBinary(array $names): string
+    private function findBinary(array $names, string $package = 'the MariaDB client'): string
     {
         foreach ($names as $n) {
             foreach (array_merge(explode(':', (string) getenv('PATH')), ['/usr/bin', '/usr/local/bin']) as $d) {
@@ -501,14 +595,16 @@ final class Backup
                 }
             }
         }
-        throw new \RuntimeException('Not found: ' . implode(' or ', $names) . ' (install the MariaDB client).');
+        throw new \RuntimeException('Not found: ' . implode(' or ', $names) . ' (install ' . $package . ').');
     }
 
-    /** A new private temporary folder. */
-    private function tempDir(): string
+    /** A new private temporary folder: hidden inside $base, or in the system's temporary folder. */
+    private function tempDir(?string $base = null): string
     {
-        $dir = sys_get_temp_dir() . '/msp-sentinel-backup-' . bin2hex(random_bytes(8));
-        mkdir($dir, 0700);
+        $dir = ($base !== null ? rtrim($base, '/') . '/.' : sys_get_temp_dir() . '/') . 'msp-sentinel-backup-' . bin2hex(random_bytes(8));
+        if (!@mkdir($dir, 0700)) {
+            throw new \RuntimeException('Could not create a temporary folder in ' . dirname($dir) . '.');
+        }
         return $dir;
     }
 

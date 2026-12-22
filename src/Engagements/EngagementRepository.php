@@ -252,13 +252,17 @@ final class EngagementRepository
      * tried again, one attempt each. Null when it isn't a retest.
      *
      * @param array<string,mixed> $e find()
-     * @return array{done:array<string,list<array<string,mixed>>>, retest:?array<string,array<string,string>>}
+     * @return array{done:array<string,list<array<string,mixed>>>, retest:?array<string,array<string,string>>, incomplete:array<string,true>}
      */
     public function credsPlan(array $e): array
     {
         $done = [];
+        $incomplete = []; // addresses where a run was stopped before it got through every service (1.85.2)
         foreach ($this->results((int) $e['id']) as $r) {
             if (is_array($r['checks_list']['creds'] ?? null)) {
+                if (($r['checks_list']['creds_complete'] ?? true) !== true) {
+                    $incomplete[(string) $r['ip']] = true;
+                }
                 $done[(string) $r['ip']] = array_merge($done[(string) $r['ip']] ?? [], $r['checks_list']['creds']);
             }
         }
@@ -273,7 +277,7 @@ final class EngagementRepository
                 }
             }
         }
-        return ['done' => $done, 'retest' => $retest];
+        return ['done' => $done, 'retest' => $retest, 'incomplete' => $incomplete];
     }
 
     /** The engagement's scan jobs (external tests), newest first. @return list<array<string,mixed>> */

@@ -53,15 +53,32 @@ return [
             'test' => EngagementFindings::testFor($key)];
         $before = [$f('smb1', '2001:db8::5', '2001:db8::5'), $f('ftp_anon', '203.0.113.3:21', '203.0.113.3'), $f('telnet', '203.0.113.4:23', '203.0.113.4'),
             $f('snmp_private', '203.0.113.6:161/udp', '203.0.113.6')];
-        $c = EngagementReport::compare($before, [], ['2001:db8::5' => true, '203.0.113.3' => true, '203.0.113.4' => false, '203.0.113.6' => true], ['nse_safe', 'tcp_full'], ['nse_safe', 'anon_access', 'udp_common', 'tcp_full']);
+        $c = EngagementReport::compare($before, [], ['2001:db8::5' => ['' => true, 'nse_safe' => true], '203.0.113.3' => ['' => true], '203.0.113.4' => ['' => false], '203.0.113.6' => ['' => true, 'udp_common' => false]], ['nse_safe', 'tcp_full'], ['nse_safe', 'anon_access', 'udp_common', 'tcp_full']);
         $s = array_column($c['items'], 'status', 'title');
         Assert::same('fixed', $s['smb1'], 'IPv6 host without a port, same test ran again');
         Assert::same('not_retested', $s['ftp_anon'], 'anonymous access was not tested again');
         Assert::same('not_retested', $s['telnet'], 'host not tested to the end');
         Assert::same('not_retested', $s['snmp_private'], 'no UDP checks in the retest');
-        $open = EngagementReport::compare($before, [$f('smb1', '2001:db8::5', '2001:db8::5')], ['2001:db8::5' => true], ['nse_safe'], ['nse_safe']);
+        $open = EngagementReport::compare($before, [$f('smb1', '2001:db8::5', '2001:db8::5')], ['2001:db8::5' => ['' => true, 'nse_safe' => true]], ['nse_safe'], ['nse_safe']);
         Assert::same('open', array_column($open['items'], 'status', 'title')['smb1']);
-        $ports = EngagementReport::compare([$f('telnet', '203.0.113.4:23', '203.0.113.4')], [], ['203.0.113.4' => true], [], ['tcp_full']);
+        $ports = EngagementReport::compare([$f('telnet', '203.0.113.4:23', '203.0.113.4')], [], ['203.0.113.4' => ['' => true]], [], ['tcp_full']);
         Assert::same('not_retested', $ports['items'][0]['status'], 'all ports first, fewer in the retest: not retested');
+        // 1.85.2: a chosen test that never ran, or didn't finish, on the host proves nothing: from the results themselves.
+        $before = [$f('default_login', '203.0.113.7:21', '203.0.113.7'), $f('tpl:example-cve', '203.0.113.7:443', '203.0.113.7'), $f('telnet', '203.0.113.7:23', '203.0.113.7')];
+        $tests = ['tcp_full', 'default_creds', 'templates'];
+        $letter = static function (array $checks, int $complete = 1) use ($before, $tests): array {
+            $ran = EngagementFindings::testsRan(['ip' => '203.0.113.7', 'complete' => $complete, 'ports_list' => [['port' => 443]], 'checks_list' => $checks], $tests);
+            return array_column(EngagementReport::compare($before, [], ['203.0.113.7' => $ran], $tests, $tests)['items'], 'status', 'title');
+        };
+        $creds = static fn (string $result): array => [['port' => 21, 'service' => 'ftp', 'result' => $result]];
+        Assert::same(['default_login' => 'not_retested', 'tpl:example-cve' => 'not_retested', 'telnet' => 'fixed'], $letter([]), 'canceled after the port scan: only the port is judged');
+        Assert::same(['default_login' => 'fixed', 'tpl:example-cve' => 'fixed', 'telnet' => 'fixed'], $letter(['creds' => $creds('denied'), 'templates' => [], 'templates_complete' => true]), 'everything ran');
+        Assert::same('not_retested', $letter(['templates' => [], 'templates_complete' => false])['tpl:example-cve'], 'template run cut short');
+        foreach (['error', 'locked'] as $r) {
+            Assert::same('not_retested', $letter(['creds' => $creds($r)])['default_login'], 'a password test that ended in ' . $r);
+        }
+        Assert::same('not_retested', $letter(['creds' => [], 'creds_complete' => false])['default_login'], 'a password test stopped before its turn');
+        Assert::same('fixed', $letter(['creds' => []])['default_login'], 'finished: the service is gone');
+        Assert::same(['not_retested'], array_values(array_unique($letter(['creds' => [], 'templates' => [], 'templates_complete' => true], 0))), 'host scan not finished: nothing is judged');
     },
 ];

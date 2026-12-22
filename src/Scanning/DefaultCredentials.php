@@ -62,6 +62,9 @@ final class DefaultCredentials
 
     private readonly float $spacing;
 
+    /** Whether the last check() got through every service (1.85.2): false when it was stopped or ran out of time. */
+    public bool $complete = true;
+
     /** @param float $spacing seconds between two attempts on a host (5; shorter only in the test suite; never above 5) */
     public function __construct(private readonly Connector $connector, float $spacing = 5.0)
     {
@@ -108,6 +111,7 @@ final class DefaultCredentials
                 $out[] = ['port' => $port, 'service' => $kind] + $r;
             }
         }
+        $this->complete = !$shouldStop() && microtime(true) <= $this->deadline;
         return $out;
     }
 
@@ -193,6 +197,9 @@ final class DefaultCredentials
     {
         if ($kind === 'http_basic') {
             $tls = $this->asksBasic($ip, $port, $tls);
+            if ($tls === 'error') {
+                return ['result' => 'error', 'user' => '', 'masked' => '', 'tried' => 0];
+            }
             if ($tls === null) {
                 return null; // no Basic authentication here, or Windows sign-in: nothing is tried
             }
@@ -370,9 +377,10 @@ final class DefaultCredentials
 
     /**
      * Whether the start page asks for Basic authentication: the scheme that answered (true: HTTPS), or null. The likely
-     * scheme is tried first, the other only if it got no HTTP answer at all.
+     * scheme is tried first, the other only if it got no HTTP answer at all. 'error' when neither answered (1.85.2: that
+     * says nothing about its password, so it is reported, not left out).
      */
-    private function asksBasic(string $ip, int $port, bool $tls): ?bool
+    private function asksBasic(string $ip, int $port, bool $tls): bool|string|null
     {
         foreach ([$tls, !$tls] as $scheme) {
             $r = $this->httpGet($ip, $port, $scheme, null);
@@ -384,7 +392,7 @@ final class DefaultCredentials
                 return $r['status'] === 401 && preg_match('/^WWW-Authenticate:\s*Basic\b/mi', $r['headers']) === 1 ? $scheme : null;
             }
         }
-        return null;
+        return 'error';
     }
 
     private function httpBasic(string $ip, int $port, bool $tls, string $user, string $pass): string

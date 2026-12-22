@@ -117,8 +117,13 @@ final class FeedUpdater
             $url = $this->nvdBase . '/rest/json/cves/2.0?' . http_build_query([
                 'virtualMatchString' => $query, 'startIndex' => $page * self::NVD_PAGE, 'resultsPerPage' => self::NVD_PAGE,
             ]);
-            $parsed = FeedParser::nvdPage($this->http->getJson($url, $this->nvdKey !== null ? ['apiKey: ' . $this->nvdKey] : []), $prefix, $queryVersion, $queryUpdate);
+            $answer = $this->http->getJson($url, $this->nvdKey !== null ? ['apiKey: ' . $this->nvdKey] : []);
+            $parsed = FeedParser::nvdPage($answer, $prefix, $queryVersion, $queryUpdate);
             $total = $parsed['total'];
+            // A page with fewer rows than NVD itself counts is cut short: a failure, never "the rest was fixed" (1.85.2).
+            if (count($answer['vulnerabilities']) < min(self::NVD_PAGE, $total - $page * self::NVD_PAGE)) {
+                throw new \RuntimeException('NVD sent an incomplete answer; keeping the previous one.');
+            }
             foreach ($parsed['cves'] as $cve) {
                 $cves[$cve['cve_id']] = $cve;
             }
@@ -169,6 +174,11 @@ final class FeedUpdater
             $rows = FeedParser::kev($this->http->getJson($this->kevUrl));
             if (count($rows) < 1) {
                 throw new \RuntimeException('The KEV catalog was empty; keeping the previous copy.');
+            }
+            // The catalog only grows: far fewer entries than stored is a broken download, not removed vulnerabilities (1.85.2).
+            $known = $this->repo->kevCount();
+            if ($known >= 100 && count($rows) < $known * 0.9) {
+                throw new \RuntimeException('The KEV catalog had only ' . count($rows) . ' of ' . $known . ' known entries; keeping the previous copy.');
             }
             $this->repo->replaceKev($rows);
             $this->repo->feedStatus('kev', true, count($rows) . ' known exploited vulnerabilities.', count($rows));
