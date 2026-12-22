@@ -10,7 +10,7 @@ declare(strict_types=1);
  * - cpe_queries.ranges_checked = 0 marks answers cached before this; the feeds job fetches them again first.
  * - The confidence of a match gains 'unverified' (no usable range, or a version too vague to check, such as "4"):
  *   shown, never a Fail or its own ticket. service_vulns, software_vulns and component_vulns.
- * - findings.cve_set: the CVEs a multi-CVE finding listed (sorted, comma-separated), so a false-positive decision is
+ * - findings.cve_set: the CVEs a finding listed and how each stood (Confidence::mark), so a false-positive decision is
  *   kept when only the installed version changes and reopened only when a new CVE appears.
  *
  * Idempotent: each column is added only when missing, and each ENUM is widened only when it lacks 'unverified'
@@ -24,7 +24,7 @@ return [
     'up' => static function (PDO $db, Migrator $m): void {
         $m->addColumnIfMissing('cpe_query_cves', 'match_range', "ENUM('in','unbounded','legacy') NOT NULL DEFAULT 'legacy'");
         $m->addColumnIfMissing('cpe_queries', 'ranges_checked', 'TINYINT(1) NOT NULL DEFAULT 0');
-        $m->addColumnIfMissing('findings', 'cve_set', 'TEXT NULL');
+        $m->addColumnIfMissing('findings', 'cve_set', 'MEDIUMTEXT NULL');
         foreach (['service_vulns' => "ENUM('confirmed','distro','possible','unverified')", 'software_vulns' => "ENUM('confirmed','distro','possible','unverified')",
                   'component_vulns' => "ENUM('confirmed','possible','unverified')"] as $table => $type) {
             $col = $db->prepare('SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = \'confidence\'');

@@ -197,7 +197,17 @@ return [
         App::vulnMatcher()->matchClient($id, 0);
         App::findingsEngine()->refreshClient($id);
         Assert::same('false_positive', $finding($ctx, $id, $key)['status'], 'weaker match: kept');
-        // Better data puts the version inside the range: stronger than when it was last decided, so reopened.
+        // Back to what it was when it was decided: nothing the decision didn't cover, so still kept.
+        $ctx->db->exec("UPDATE cpe_query_cves SET match_range = 'in' WHERE query = '{$q}'");
+        App::vulnMatcher()->matchClient($id, 0);
+        App::findingsEngine()->refreshClient($id);
+        Assert::same('false_positive', $finding($ctx, $id, $key)['status'], 'confirmed again, as when it was decided: kept');
+        // Decided while it was only unverified, then better data puts the version inside the range: reopened.
+        $ctx->db->exec("UPDATE cpe_query_cves SET match_range = 'unbounded' WHERE query = '{$q}'");
+        App::vulnMatcher()->matchClient($id, 0);
+        $ctx->db->exec("UPDATE findings SET status = 'open' WHERE id = " . (int) $f['id']);
+        App::findingsEngine()->refreshClient($id);
+        $ctx->db->exec("UPDATE findings SET status = 'false_positive' WHERE id = " . (int) $f['id']);
         $ctx->db->exec("UPDATE cpe_query_cves SET match_range = 'in' WHERE query = '{$q}'");
         App::vulnMatcher()->matchClient($id, 0);
         App::findingsEngine()->refreshClient($id);

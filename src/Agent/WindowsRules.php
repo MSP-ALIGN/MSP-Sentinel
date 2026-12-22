@@ -78,7 +78,8 @@ final class WindowsRules
             . ((string) $target['match_state'] !== 'matched' ? ' ' . __('Microsoft\'s data could not be fully compared at the last check, so newer missing fixes may not be listed yet; these were found missing earlier and the server\'s build still lacks them.') : '');
         // The evidence changes when the server's build changes, not with every newly published CVE.
         return ['code' => 'windows_updates', 'severity' => $severity, 'text' => $title, 'detail' => $detail,
-                'evidence' => 'windows_updates|' . $build, 'cve' => (string) $worst['cve']];
+                'evidence' => 'windows_updates|' . $build, 'cve' => (string) $worst['cve'],
+                'exploited' => array_map('strval', array_keys($exploited))];
     }
 
     /**

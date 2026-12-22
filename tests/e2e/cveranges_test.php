@@ -238,6 +238,80 @@ return [
         Assert::same($before, $state(), 'a dry run writes nothing');
         $ctx->db->exec("DELETE FROM kev_catalog WHERE cve_id = 'CVE-2009-2935'");
     },
+    'mixed groups: an unverified known-exploited CVE never leads; decisions reopen for what they never covered' => function (TestContext $ctx) use ($snapshot, $finding): void {
+        $db = $ctx->db;
+        $db->exec("INSERT INTO clients (name, timezone, scan_window_start, scan_window_end, created_at, updated_at) VALUES ('Mixed Example Ltd', 'UTC', '00:00:00', '23:59:00', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
+        $cid = (int) $db->lastInsertId();
+        $db->exec("INSERT INTO source_links (client_id, source, org_id, org_name, linked_at, last_sync_at, last_sync_status) VALUES ({$cid}, 'ninjaone', 'org-mixed-1', 'Mixed Org', UTC_TIMESTAMP(), UTC_TIMESTAMP(), 'ok')");
+        $snapshot($ctx, $cid, ['m-1' => ['mixed-pc', 'Windows 11 Pro', [['Google Chrome', '159.0.8154.113']]]]);
+        $db->exec("REPLACE INTO cves (cve_id, summary, cvss_score, cvss_severity, cvss_version, fetched_at) VALUES ('CVE-2097-0001', 'Made up.', 7.5, 'HIGH', '3.1', UTC_TIMESTAMP()),
+                   ('CVE-2097-0002', 'Made up.', 9.8, 'CRITICAL', '3.1', UTC_TIMESTAMP()), ('CVE-2097-0003', 'Made up.', 9.1, 'CRITICAL', '3.1', UTC_TIMESTAMP())");
+        $db->exec("REPLACE INTO kev_catalog (cve_id, vendor, product, name, date_added, due_date, required_action) VALUES ('CVE-2097-0002', 'Example', 'Example', 'Test entry', '2026-01-01', '2026-01-22', 'Update.')");
+        $sw = (int) $db->query("SELECT s.id FROM device_software s JOIN devices d ON d.id = s.device_id WHERE d.client_id = {$cid}")->fetchColumn();
+        $set = static function (array $cves) use ($db, $sw, $cid): array {
+            $db->exec("DELETE FROM software_vulns WHERE software_id = {$sw}");
+            foreach ($cves as $cve => $conf) {
+                $db->exec("INSERT INTO software_vulns (software_id, cve_id, confidence, first_seen, last_seen) VALUES ({$sw}, '{$cve}', '{$conf}', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
+            }
+            return App::findingsEngine()->refreshClient($cid);
+        };
+        $key = 'devvuln:ninjaone:m-1:Google Chrome';
+        $decide = static function (string $status) use ($db, $cid): void {
+            $db->exec("UPDATE findings SET status = '{$status}' WHERE client_id = {$cid}");
+        };
+
+        // A confirmed High beside a higher-scoring unverified known-exploited CVE.
+        $set(['CVE-2097-0001' => 'confirmed', 'CVE-2097-0002' => 'unverified']);
+        $f = $finding($ctx, $cid, $key);
+        Assert::same('CVE-2097-0001', (string) $f['cve_id'], 'the confirmed CVE leads');
+        Assert::same('warn', (string) $f['severity']);
+        Assert::notContains('Known exploited', (string) $f['title']);
+        Assert::contains('1 of these CVEs are unverified', (string) $f['detail'], 'not called confirmed');
+        Assert::contains('CVE-2097-0002', (string) $f['detail'], 'still shown');
+        $sql = static fn (string $expr): int => (int) $db->query("SELECT {$expr} FROM findings f LEFT JOIN kev_catalog k ON k.cve_id = f.cve_id WHERE f.id = " . (int) $f['id'])->fetchColumn();
+        Assert::same(0, $sql(\Sentinel\Findings\Confidence::kevSql()), 'no known-exploited ticket or deadline');
+        Assert::same(0, $sql(\Sentinel\Findings\FixFirst::tierSql()), 'not on Fix first');
+
+        // False positive: the group was confirmed already; the listed CVE's own match gets stronger.
+        $decide('false_positive');
+        $set(['CVE-2097-0001' => 'confirmed', 'CVE-2097-0002' => 'unverified']);
+        Assert::same('false_positive', $finding($ctx, $cid, $key)['status'], 'nothing changed: kept');
+        $set(['CVE-2097-0001' => 'confirmed']);
+        $set(['CVE-2097-0001' => 'confirmed', 'CVE-2097-0002' => 'unverified']);
+        Assert::same('false_positive', $finding($ctx, $cid, $key)['status'], 'a CVE that drops out for a run and comes back: kept');
+        $stats = $set(['CVE-2097-0001' => 'confirmed', 'CVE-2097-0002' => 'confirmed']);
+        Assert::same('open', $finding($ctx, $cid, $key)['status'], 'unverified to confirmed inside a confirmed group: reopened');
+        Assert::same([(int) $f['id']], $stats['reopened_ids'], 'and alerted');
+
+        // Accepted: a Fail was accepted; ordinary changes keep it, a new known-exploited or Fail-grade CVE reopens it.
+        $set(['CVE-2097-0003' => 'confirmed']);
+        $decide('accepted');
+        $set(['CVE-2097-0003' => 'confirmed', 'CVE-2097-0001' => 'confirmed']);
+        Assert::same('accepted', $finding($ctx, $cid, $key)['status'], 'a new High (Warning grade) stays covered');
+        $set(['CVE-2097-0003' => 'confirmed', 'CVE-2097-0002' => 'unverified']);
+        Assert::same('accepted', $finding($ctx, $cid, $key)['status'], 'an unverified one too');
+        $stats = $set(['CVE-2097-0003' => 'confirmed', 'CVE-2097-0002' => 'confirmed']);
+        Assert::same('open', $finding($ctx, $cid, $key)['status'], 'a confirmed known-exploited CVE was never accepted');
+        Assert::same([(int) $f['id']], $stats['reopened_ids'], 'alerted');
+        Assert::contains('CVE-2097-0002', (string) $db->query('SELECT note FROM finding_events WHERE finding_id = ' . (int) $f['id'] . " AND event = 'evidence_changed' ORDER BY id DESC LIMIT 1")->fetchColumn());
+        // The accepted CVE itself becomes known exploited.
+        $set(['CVE-2097-0003' => 'confirmed']);
+        $decide('accepted');
+        $db->exec("REPLACE INTO kev_catalog (cve_id, vendor, product, name, date_added, due_date, required_action) VALUES ('CVE-2097-0003', 'Example', 'Example', 'Test entry', '2026-01-01', '2026-01-22', 'Update.')");
+        $set(['CVE-2097-0003' => 'confirmed']);
+        Assert::same('open', $finding($ctx, $cid, $key)['status'], 'known exploited since it was accepted: reopened');
+        // Stored before CVE lists were kept, details cut short: today's list becomes the baseline, nothing reopens.
+        $decide('accepted');
+        $db->exec("UPDATE findings SET cve_set = NULL, detail = 'CVEs: CVE-2097-0009 …' WHERE id = " . (int) $f['id']);
+        $set(['CVE-2097-0003' => 'confirmed']);
+        Assert::same('accepted', $finding($ctx, $cid, $key)['status'], 'unknown baseline: kept');
+        Assert::same('CVE-2097-0003:3fk', $finding($ctx, $cid, $key)['cve_set']);
+        // A server's missing updates (a different kind of evidence): known-exploited CVEs only.
+        $row = ['evidence' => 'linux_updates|a|3', 'cve_set' => '', 'detail' => '', 'cve_id' => 'CVE-2097-0001'];
+        Assert::same(['CVE-2097-0002'], FindingsEngine::newSerious('linux:1:linux_updates', $row, ['evidence' => 'linux_updates|b|4', 'cves' => ['CVE-2097-0002' => 'k']]));
+        Assert::same([], FindingsEngine::newSerious('linux:1:linux_updates', ['cve_set' => null] + $row, ['evidence' => 'linux_updates|b|4', 'cves' => ['CVE-2097-0002' => 'k']]), 'no baseline yet');
+        $db->exec("DELETE FROM kev_catalog WHERE cve_id LIKE 'CVE-2097-%'");
+    },
     'a false positive stays when only the version changes; a new CVE or a stronger match reopens it' => function (TestContext $ctx) use ($client, $snapshot, $finding, $devices): void {
         $cid = $client($ctx);
         $key = 'devvuln:ninjaone:r-old:Mozilla Firefox';

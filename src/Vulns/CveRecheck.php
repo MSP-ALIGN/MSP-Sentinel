@@ -61,15 +61,15 @@ final class CveRecheck
             $g ??= ['severity' => 'warn', 'conf' => $conf, 'cves' => [], 'kev' => false, 'dropped' => 0];
             $g['severity'] = $sev === 'fail' ? 'fail' : $g['severity'];
             $g['conf'] = Confidence::strongest($g['conf'], $conf);
-            $g['cves'][(string) $r['cve_id']] = true;
+            $g['cves'][(string) $r['cve_id']] = Confidence::mark($conf, $sev, (int) $r['in_kev'] === 1);
             $g['kev'] = $g['kev'] || ((int) $r['in_kev'] === 1 && $conf !== 'unverified');
             unset($g);
         }
 
         $kevSql = Confidence::kevSql();
         $stmt = $this->db->prepare(
-            "SELECT f.id, f.client_id, c.name AS client_name, f.finding_key, f.severity, f.status, f.title, f.target, f.evidence, f.detail, f.cve_id, f.cve_set,
-                    {$kevSql} AS kev
+            // f.*: cve_set is missing before migration 0081, and the dry run is meant to be run before updating.
+            "SELECT f.*, c.name AS client_name, {$kevSql} AS kev
              FROM findings f JOIN clients c ON c.id = f.client_id AND c.is_archived = 0 LEFT JOIN kev_catalog k ON k.cve_id = f.cve_id
              WHERE f.finding_type = 'vuln' AND f.status IN ('open', 'false_positive', 'accepted')
                AND (f.finding_key LIKE 'vuln:%' OR f.finding_key LIKE 'webvuln:%' OR f.finding_key LIKE 'devvuln:%')"
@@ -92,11 +92,12 @@ final class CveRecheck
             } else {
                 $out['outcome'] = 'stay';
             }
-            if ($f['status'] === 'false_positive' && $new !== null) {
+            if ($f['status'] !== 'open' && $new !== null) {
                 // Would the decision still hold? The version part of the evidence is kept as it is.
                 $evidence = $new['conf'] . strstr((string) $f['evidence'], '|');
-                $issue = ['evidence' => $evidence, 'cves' => array_keys($new['cves']), 'cve_id' => $f['cve_id']];
-                $out['outcome'] = FindingsEngine::decisionHolds($key, $f, $issue) ? $out['outcome'] : 'reopen';
+                $issue = ['evidence' => $evidence, 'cves' => $new['cves'], 'cve_id' => $f['cve_id']];
+                $holds = $f['status'] === 'false_positive' ? FindingsEngine::decisionHolds($key, $f, $issue) : FindingsEngine::newSerious($key, $f, $issue) === [];
+                $out['outcome'] = $holds && !($f['severity'] === 'warn' && $new['severity'] === 'fail') ? $out['outcome'] : 'reopen';
             }
             $out['kev_closing'] = $out['kev'] && ($new === null || !$new['kev']);
             $rows[] = $out;

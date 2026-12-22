@@ -14,7 +14,12 @@ All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` 
   their CVEs are never confirmed (the fix may be backported).
 - **False positives stay decided** when only the installed version changes. They reopen when a CVE appears that the
   finding didn't list, or when better data makes the match stronger (for example unverified to confirmed).
-  A program's finding now takes the confidence of its strongest CVE.
+  This is checked for each CVE, also inside a finding that lists several.
+- **Accepted risks reopen for something new and serious.** A program's finding (or a server's missing updates) that you
+  accepted reopens, with an alert, when a CVE joins it that is known exploited, or when an accepted CVE becomes known
+  exploited. For programs, a new Fail-grade CVE does too.
+- **Findings with several CVEs** take the confidence of their strongest CVE and are led by it: an unverified CVE is
+  named as unverified and never makes the finding "known exploited".
 - **Dry run first:** `php bin/cve-recheck.php [--client=ID] [--csv=FILE]` reads NVD again and lists which CVE findings
   would close, change or stay, and which known-exploited ones would close, without changing anything.
 - One migration (match ranges, the unverified confidence, the CVEs each finding listed). Cached NVD answers are

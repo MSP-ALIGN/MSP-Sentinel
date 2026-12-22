@@ -37,6 +37,15 @@ final class Confidence
         return $c !== false && isset(self::RANK[$c]) ? $c : null;
     }
 
+    /**
+     * How one CVE stood in a finding, as stored with it: its confidence rank, then "f" when it is graded Fail and "k"
+     * when it is known exploited and not unverified. "3fk" is a confirmed, known-exploited Fail.
+     */
+    public static function mark(string $confidence, string $severity, bool $inKev): string
+    {
+        return (self::RANK[$confidence] ?? 0) . ($severity === 'fail' ? 'f' : '') . ($inKev && $confidence !== 'unverified' ? 'k' : '');
+    }
+
     /** The strongest of two confidences (by RANK). */
     public static function strongest(string $a, string $b): string
     {
