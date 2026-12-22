@@ -44,7 +44,8 @@ final class VulnRepository
      * Queries that need fetching: pending, failed, or older than the TTL. Only
      * queries an open service needed in the last 30 days count, and a query
      * that failed 5 times in a row (e.g. NVD rejects it) is not retried until a
-     * successful fetch resets it. Pending ones come first.
+     * successful fetch resets it. Pending ones come first, then (1.85.1) answers cached before Sentinel checked each
+     * CVE's version range, so the false "confirmed" matches they hold are replaced soon after an update.
      *
      * @return list<string>
      */
@@ -53,8 +54,9 @@ final class VulnRepository
         $stmt = $this->db->prepare(
             "SELECT query FROM cpe_queries
              WHERE last_needed > UTC_TIMESTAMP() - INTERVAL 30 DAY
-               AND (status = 'pending' OR (status = 'error' AND fail_count < 5) OR (status = 'ok' AND fetched_at < UTC_TIMESTAMP() - INTERVAL :ttl DAY))
-             ORDER BY status = 'pending' DESC, fetched_at LIMIT :lim"
+               AND (status = 'pending' OR (status = 'error' AND fail_count < 5) OR (status = 'ok' AND fetched_at < UTC_TIMESTAMP() - INTERVAL :ttl DAY)
+                    OR (status = 'ok' AND ranges_checked = 0))
+             ORDER BY status = 'pending' DESC, (status = 'ok' AND ranges_checked = 0) DESC, fetched_at LIMIT :lim"
         );
         $stmt->bindValue('ttl', self::QUERY_TTL_DAYS, PDO::PARAM_INT);
         $stmt->bindValue('lim', $limit, PDO::PARAM_INT);
@@ -90,13 +92,15 @@ final class VulnRepository
                     cvss_version = VALUES(cvss_version), published = VALUES(published), last_modified = VALUES(last_modified), fetched_at = UTC_TIMESTAMP()'
             );
             $this->db->prepare('DELETE FROM cpe_query_cves WHERE query = :q')->execute(['q' => $query]);
-            $link = $this->db->prepare('INSERT IGNORE INTO cpe_query_cves (query, cve_id, platforms) VALUES (:q, :id, :p)');
+            // 1.85.1: match_range is 'in' (the version is inside the CVE's own range) or 'unbounded' (no usable range).
+            $link = $this->db->prepare('INSERT IGNORE INTO cpe_query_cves (query, cve_id, platforms, match_range) VALUES (:q, :id, :p, :r)');
             foreach ($cves as $c) {
                 $upsert->execute(['id' => $c['cve_id'], 's' => $c['summary'], 'score' => $c['cvss_score'], 'sev' => $c['cvss_severity'],
                                   'ver' => $c['cvss_version'], 'pub' => $c['published'], 'mod' => $c['last_modified']]);
-                $link->execute(['q' => $query, 'id' => $c['cve_id'], 'p' => mb_substr(implode(',', (array) ($c['platforms'] ?? [])), 0, 200)]);
+                $link->execute(['q' => $query, 'id' => $c['cve_id'], 'p' => mb_substr(implode(',', (array) ($c['platforms'] ?? [])), 0, 200),
+                                'r' => ($c['range'] ?? 'unbounded') === 'in' ? 'in' : 'unbounded']);
             }
-            $this->db->prepare("UPDATE cpe_queries SET status = 'ok', result_count = :n, error = :note, fail_count = 0, fetched_at = UTC_TIMESTAMP(), platforms_checked = 1 WHERE query = :q")
+            $this->db->prepare("UPDATE cpe_queries SET status = 'ok', result_count = :n, error = :note, fail_count = 0, fetched_at = UTC_TIMESTAMP(), platforms_checked = 1, ranges_checked = 1 WHERE query = :q")
                 ->execute(['n' => count($cves), 'note' => mb_substr($note, 0, 300), 'q' => $query]);
             $this->db->commit();
         } catch (\Throwable $ex) {
@@ -122,6 +126,20 @@ final class VulnRepository
         $stmt = $this->db->prepare('SELECT cve_id FROM cpe_query_cves WHERE query = :q');
         $stmt->execute(['q' => $query]);
         return $stmt->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    /**
+     * Where the queried version stands in each CVE's own affected ranges (1.85.1): cve_id => 'in' (inside a range or
+     * listed exactly), 'unbounded' (NVD gives no usable range) or 'legacy' (cached before Sentinel checked ranges: used
+     * as before until the feeds job fetches the answer again).
+     *
+     * @return array<string,string>
+     */
+    public function rangesForQuery(string $query): array
+    {
+        $stmt = $this->db->prepare('SELECT cve_id, match_range FROM cpe_query_cves WHERE query = :q');
+        $stmt->execute(['q' => $query]);
+        return array_map('strval', $stmt->fetchAll(PDO::FETCH_KEY_PAIR));
     }
 
     /**
@@ -164,7 +182,7 @@ final class VulnRepository
     /**
      * Replace a service's matches with a new set (in one transaction).
      *
-     * @param array<string,string> $matches cve_id => 'confirmed'|'possible'
+     * @param array<string,string> $matches cve_id => 'confirmed'|'distro'|'possible'|'unverified' (1.85.1)
      */
     public function setServiceMatches(int $serviceId, string $cpe, array $matches): void
     {

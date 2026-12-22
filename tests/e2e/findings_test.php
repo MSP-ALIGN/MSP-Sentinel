@@ -139,12 +139,12 @@ return [
         App::findingsEngine()->refreshClient($id);
         Assert::same('open', $finding($ctx, $id, 'vuln:203.0.113.160:22:CVE-2099-0001')['status'], 'not resolved without data');
         // 1.74.1: a bare major version ("8", as nmap reports some services) is too vague to confirm anything: only the
-        // known-exploited CVEs, as possible (a Warning, not a confirmed Fail).
+        // known-exploited CVEs, unverified since 1.85.1 (a Warning, not a confirmed Fail).
         $ctx->db->exec("UPDATE services s JOIN assets a ON a.id = s.asset_id SET s.cpe = 'cpe:/a:openbsd:openssh:8' WHERE {$svcWhere}");
         App::vulnMatcher()->matchClient($id, 5);
         $svcId = (int) $ctx->db->query("SELECT s.id FROM services s JOIN assets a ON a.id = s.asset_id WHERE {$svcWhere}")->fetchColumn();
-        Assert::same([['CVE-2099-0001', 'possible']], array_map(static fn (array $r): array => [$r['cve_id'], $r['confidence']],
-            $ctx->db->query("SELECT cve_id, confidence FROM service_vulns WHERE service_id = {$svcId} ORDER BY cve_id")->fetchAll()), 'vague version: known-exploited only, possible');
+        Assert::same([['CVE-2099-0001', 'unverified']], array_map(static fn (array $r): array => [$r['cve_id'], $r['confidence']],
+            $ctx->db->query("SELECT cve_id, confidence FROM service_vulns WHERE service_id = {$svcId} ORDER BY cve_id")->fetchAll()), 'vague version: known-exploited only, unverified');
         Assert::true(\Sentinel\Vulns\Cpe::preciseVersion(['version' => '8.9p1']) && !\Sentinel\Vulns\Cpe::preciseVersion(['version' => '4']) && !\Sentinel\Vulns\Cpe::preciseVersion(['version' => '']), 'precise versions');
         $ctx->db->exec("UPDATE services s JOIN assets a ON a.id = s.asset_id SET s.cpe = 'cpe:/a:openbsd:openssh:8.9p1' WHERE {$svcWhere}");
         App::vulnMatcher()->matchClient($id, 0);
@@ -171,7 +171,7 @@ return [
         Assert::status(422, $res);
         $admin->submit('/clients/' . $id, '/clients/' . $id . '/archive', ['archive' => '0']);
     },
-    'a false positive reopens when its evidence changes' => function (TestContext $ctx) use ($clientId, $finding, $events): void {
+    'a false positive stays when only the version changes, and reopens when the match gets stronger' => function (TestContext $ctx) use ($clientId, $finding, $events): void {
         $id = $clientId($ctx);
         $key = 'vuln:203.0.113.160:22:CVE-2099-0002';
         $f = $finding($ctx, $id, $key);
@@ -180,17 +180,30 @@ return [
         App::findingsEngine()->refreshClient($id);
         Assert::same('false_positive', $finding($ctx, $id, $key)['status'], 'unchanged evidence: stays a false positive');
 
-        // The service now reports another version that NVD also lists as affected.
+        // The service now reports another version that NVD also lists as affected: only the version changed (1.85.1).
         $q = 'cpe:2.3:a:openbsd:openssh:9.4p1';
-        $ctx->db->exec("INSERT IGNORE INTO cpe_queries (query, status, result_count, fetched_at, last_needed, created_at) VALUES ('{$q}', 'ok', 1, UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP())");
-        $ctx->db->exec("INSERT IGNORE INTO cpe_query_cves (query, cve_id) VALUES ('{$q}', 'CVE-2099-0002')");
+        $ctx->db->exec("INSERT IGNORE INTO cpe_queries (query, status, result_count, fetched_at, last_needed, created_at, ranges_checked) VALUES ('{$q}', 'ok', 1, UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP(), 1)");
+        $ctx->db->exec("INSERT IGNORE INTO cpe_query_cves (query, cve_id, match_range) VALUES ('{$q}', 'CVE-2099-0002', 'in')");
         $ctx->db->exec("UPDATE services s JOIN assets a ON a.id = s.asset_id SET s.cpe = 'cpe:/a:openbsd:openssh:9.4p1', s.version = '9.4p1' WHERE a.client_id = {$id} AND a.ip = '203.0.113.160' AND s.port = 22");
         App::vulnMatcher()->matchClient($id, 0);
         App::findingsEngine()->refreshClient($id);
         $f = $finding($ctx, $id, $key);
-        Assert::same('open', $f['status'], 'evidence changed: reopened');
-        Assert::same('evidence_changed', array_slice($events($ctx, (int) $f['id']), -1)[0]);
+        Assert::same('false_positive', $f['status'], 'version changed, same CVE, same confidence: still a false positive');
+        Assert::same('version_changed', array_slice($events($ctx, (int) $f['id']), -1)[0]);
         Assert::same('resolved', $finding($ctx, $id, 'vuln:203.0.113.160:22:CVE-2099-0001')['status'], 'CVE not listed for the new version: resolved');
+
+        // NVD's data for that version has no usable range: unverified (weaker), still a false positive.
+        $ctx->db->exec("UPDATE cpe_query_cves SET match_range = 'unbounded' WHERE query = '{$q}'");
+        App::vulnMatcher()->matchClient($id, 0);
+        App::findingsEngine()->refreshClient($id);
+        Assert::same('false_positive', $finding($ctx, $id, $key)['status'], 'weaker match: kept');
+        // Better data puts the version inside the range: stronger than when it was last decided, so reopened.
+        $ctx->db->exec("UPDATE cpe_query_cves SET match_range = 'in' WHERE query = '{$q}'");
+        App::vulnMatcher()->matchClient($id, 0);
+        App::findingsEngine()->refreshClient($id);
+        $f = $finding($ctx, $id, $key);
+        Assert::same('open', $f['status'], 'stronger match: reopened');
+        Assert::same('evidence_changed', array_slice($events($ctx, (int) $f['id']), -1)[0]);
     },
     'the all-clients list filters safely; the dashboard counts open findings' => function (TestContext $ctx) use ($clientId): void {
         $id = $clientId($ctx);

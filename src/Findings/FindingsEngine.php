@@ -112,7 +112,7 @@ final class FindingsEngine
             }
             $update = $this->db->prepare(
                 // updated_at first: MariaDB evaluates SET left to right, and it must only move on a real change.
-                'UPDATE findings SET updated_at = IF(:chg = 1, UTC_TIMESTAMP(), updated_at), severity = :sev, title = :t, detail = :d, target = :tg, evidence = :ev, asset_id = :a, cve_id = :cve,
+                'UPDATE findings SET updated_at = IF(:chg = 1, UTC_TIMESTAMP(), updated_at), severity = :sev, title = :t, detail = :d, target = :tg, evidence = :ev, asset_id = :a, cve_id = :cve, cve_set = :cves,
                         device_id = :dev,
                         status = :st, last_seen = UTC_TIMESTAMP(), resolved_at = IF(:resolved = 1, resolved_at, NULL),
                         resolved_from = IF(:resolved2 = 1, resolved_from, NULL),
@@ -131,25 +131,31 @@ final class FindingsEngine
                 $status = (string) $row['status'];
                 $newStatus = $status;
                 $sameEvidence = $row['evidence'] === $issue['evidence'];
+                // 1.85.1: a decision on a CVE finding survives an update that only changes the version (see decisionHolds).
+                $holds = self::decisionHolds($key, $row, $issue);
                 if ($status === 'resolved') {
                     // Seen again. If a decision was made before it resolved and the evidence is the same,
                     // that decision still applies; otherwise it is open again.
                     $previous = (string) ($row['resolved_from'] ?? 'open');
-                    $newStatus = in_array($previous, ['accepted', 'false_positive'], true) && $sameEvidence ? $previous : 'open';
+                    $newStatus = in_array($previous, ['accepted', 'false_positive'], true) && $holds ? $previous : 'open';
                     $this->event($id, 'reopened', null, $newStatus === 'open'
                         ? __('Seen again after it was resolved.')
-                        : __('Seen again after it was resolved. The earlier decision ({status}) still applies because the evidence is unchanged.', ['status' => $previous]));
+                        : __('Seen again after it was resolved. The earlier decision ({status}) still applies: the evidence is unchanged, or only the version changed.', ['status' => $previous]));
                     $stats['reopened']++;
                     if ($newStatus === 'open') {
                         $stats['reopened_ids'][] = $id; // only findings that need attention again trigger alerts
                     }
-                } elseif ($status === 'false_positive' && !$sameEvidence) {
+                } elseif ($status === 'false_positive' && !$holds) {
                     $newStatus = 'open';
                     $this->event($id, 'evidence_changed', null, __('Marked as a false positive, but the evidence changed ({old} → {new}), so it was reopened.',
                         ['old' => mb_substr((string) $row['evidence'], 0, 120), 'new' => mb_substr($issue['evidence'], 0, 120)]));
                     $stats['reopened']++;
                     $stats['reopened_ids'][] = $id;
                     $stats['evidence_changed_ids'][] = $id; // 1.83: a triage rule never decides it again
+                } elseif ($status === 'false_positive' && !$sameEvidence) {
+                    // 1.85.1: only the version changed (no new CVE, no stronger match): the decision stays, and says so.
+                    $this->event($id, 'version_changed', null, __('The evidence changed ({old} → {new}) but no new CVE appeared and the match is no stronger, so it stays a false positive.',
+                        ['old' => mb_substr((string) $row['evidence'], 0, 120), 'new' => mb_substr($issue['evidence'], 0, 120)]));
                 }
                 // 1.50.1: a Warning accepted or marked false positive that becomes a Fail (an expiring certificate that
                 // expired) needs attention again: the decision was about the Warning.
@@ -171,6 +177,9 @@ final class FindingsEngine
                 $update->execute([
                     'sev' => $issue['severity'], 't' => $issue['title'], 'd' => $issue['detail'], 'tg' => $issue['target'], 'ev' => $issue['evidence'],
                     'a' => $issue['asset_id'], 'cve' => $issue['cve_id'], 'dev' => $issue['device_id'], 'st' => $newStatus, 'resolved' => 0, 'resolved2' => 0,
+                    // 1.85.1 (review): while a decision holds, the CVE list it was made on is kept, so a CVE that drops out for a
+                    // run and comes back still reopens it; open findings follow the current list.
+                    'cves' => in_array($newStatus, ['false_positive', 'accepted'], true) && ($row['cve_set'] ?? null) !== null ? $row['cve_set'] : self::cveSet($key, $issue),
                     'chg' => ($row['severity'] !== $issue['severity'] || $row['title'] !== $issue['title'] || $row['detail'] !== $issue['detail']
                         || $row['target'] !== $issue['target'] || !$sameEvidence || $newStatus !== $status) ? 1 : 0,
                     // Reopened after a "not in RMM by design" mark was undone (1.66): not a reappearance after a fix.
@@ -258,16 +267,13 @@ final class FindingsEngine
         $issues = [];
         $protoByIp = [];
         $add = static function (string $key, array $issue) use (&$issues): void {
-            // Long keys (IPv6 + long hostnames) keep a readable prefix plus a hash of the whole key, so they never collide.
-            if (strlen($key) > 190) {
-                $key = mb_strcut($key, 0, 120, 'UTF-8') . '#' . hash('sha256', $key); // never cut inside a character (1.39.1)
-            }
+            $key = self::storageKey($key);
             foreach (['title' => 300, 'detail' => 1000, 'target' => 320, 'evidence' => 500] as $field => $max) {
                 $issue[$field] = mb_substr((string) $issue[$field], 0, $max);
             }
             // If two sources produce the same key, keep the more severe one.
             if (!isset($issues[$key]) || ($issues[$key]['severity'] === 'warn' && $issue['severity'] === 'fail')) {
-                $issues[$key] = $issue + ['asset_id' => null, 'cve_id' => null, 'source' => 'external', 'device_id' => null];
+                $issues[$key] = $issue + ['asset_id' => null, 'cve_id' => null, 'source' => 'external', 'device_id' => null, 'cves' => null];
             }
         };
 
@@ -347,6 +353,7 @@ final class FindingsEngine
             $how = match ($v['confidence']) {
                 'confirmed' => __('confirmed for the reported version'),
                 'distro' => __('distribution build, the fix may be backported'),
+                'unverified' => self::unverifiedText(),
                 default => __('product found, version unknown'),
             };
             $add("vuln:{$v['ip']}:{$v['port']}:{$v['cve_id']}", [
@@ -403,7 +410,7 @@ final class FindingsEngine
                     'type' => 'vuln', 'severity' => $sev,
                     'title' => ($kev ? __('Known exploited: ') : '') . $v['cve_id'] . ' ' . __('in {component}', ['component' => trim($v['name'] . ' ' . $v['version'])])
                         . ' (' . ($v['cvss_score'] ?? '?') . ' ' . ucfirst(strtolower((string) $v['cvss_severity'])) . ')',
-                    'detail' => trim(($v['confidence'] === 'confirmed' ? __('confirmed for the version on the page') : __('product found, version unknown')) . '. ' . mb_strimwidth((string) $v['summary'], 0, 600, '…')),
+                    'detail' => trim(match ($v['confidence']) { 'confirmed' => __('confirmed for the version on the page'), 'unverified' => self::unverifiedText(), default => __('product found, version unknown') } . '. ' . mb_strimwidth((string) $v['summary'], 0, 600, '…')),
                     'target' => "{$v['ip']}:{$v['port']}", 'evidence' => $v['confidence'] . '|' . $v['name'] . ' ' . $v['version'], 'asset_id' => (int) $v['asset_id'], 'cve_id' => (string) $v['cve_id'],
                 ]);
             }
@@ -626,11 +633,16 @@ final class FindingsEngine
                     continue;
                 }
                 $g = &$groups[$v['source'] . ':' . $v['source_id'] . ':' . $v['product']];
-                $g ??= ['v' => $v, 'sev' => 'warn', 'cves' => [], 'kev' => 0, 'worst' => $v];
+                $g ??= ['v' => $v, 'sev' => 'warn', 'cves' => [], 'kev' => 0, 'worst' => $v, 'conf' => (string) $v['confidence']];
                 $g['cves'][$v['cve_id']] = true;
+                // 1.85.1: the group's confidence is its strongest CVE's (rows come in no particular order).
+                $g['conf'] = Confidence::strongest($g['conf'], (string) $v['confidence']);
                 $g['sev'] = $sev === 'fail' ? 'fail' : $g['sev'];
-                $g['kev'] += (int) $v['in_kev'];
-                $rank = static fn (array $x): array => [(int) $x['in_kev'], (float) ($x['cvss_score'] ?? 0)];
+                // 1.85.1 (review): an unverified known-exploited CVE never makes the group "known exploited" (title, ticket,
+                // deadline, Fix first): it counts, and leads, only when its match is not unverified.
+                $kevCounts = static fn (array $x): int => (int) $x['in_kev'] === 1 && $x['confidence'] !== 'unverified' ? 1 : 0;
+                $g['kev'] += $kevCounts($v);
+                $rank = static fn (array $x): array => [$kevCounts($x), (float) ($x['cvss_score'] ?? 0)];
                 if ($rank($v) > $rank($g['worst'])) {
                     $g['worst'] = $v;
                 }
@@ -654,10 +666,10 @@ final class FindingsEngine
                     'title' => ($g['kev'] > 0 ? __('Known exploited: ') : '') . __('{component}: {n} known CVE(s)', ['n' => $n, 'component' => $component])
                         . ' ' . __('(worst: {cve}, {score} {sev})', ['cve' => $w['cve_id'], 'score' => $w['cvss_score'] ?? '?', 'sev' => ucfirst(strtolower((string) $w['cvss_severity']))]),
                     'detail' => trim(($version !== '' ? __('Installed version: {v}.', ['v' => $version]) : __('Installed version: not reported.')) . ' '
-                        . match ($v['confidence']) { 'confirmed' => __('These CVEs are confirmed for that version.'), 'distro' => __('A distribution build: the fixes may be backported, check the package version.'), default => __('The version is unknown, so these CVEs are possible, not confirmed.') }
+                        . match ($g['conf']) { 'confirmed' => __('These CVEs are confirmed for that version.'), 'distro' => __('A distribution build: the fixes may be backported, check the package version.'), 'unverified' => self::unverifiedText() . '.', default => __('The version is unknown, so these CVEs are possible, not confirmed.') }
                         . ' ' . __('CVEs: {list}', ['list' => implode(', ', array_slice($cves, 0, 30)) . ($n > 30 ? ' …' : '')]) . ' ' . __('Update {product} to the latest version.', ['product' => preg_replace('/ \(port \d+\)$/', '', $product)])),
-                    'target' => (string) $v['device_name'], 'evidence' => $v['confidence'] . '|' . $v['product'] . ' ' . $v['version'], 'cve_id' => (string) $w['cve_id'],
-                    'source' => (string) $v['source'], 'device_id' => (int) $v['device_id'],
+                    'target' => (string) $v['device_name'], 'evidence' => $g['conf'] . '|' . $v['product'] . ' ' . $v['version'], 'cve_id' => (string) $w['cve_id'],
+                    'source' => (string) $v['source'], 'device_id' => (int) $v['device_id'], 'cves' => $cves,
                 ]);
             }
         }
@@ -787,17 +799,103 @@ final class FindingsEngine
     private function insert(int $clientId, string $key, array $issue): int
     {
         $this->db->prepare(
-            'INSERT INTO findings (client_id, asset_id, finding_key, finding_type, severity, title, detail, target, evidence, cve_id, status, first_seen, last_seen, opened_at, source, device_id)
-             VALUES (:c, :a, :k, :type, :sev, :t, :d, :tg, :ev, :cve, \'open\', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP(), :src, :dev)'
+            'INSERT INTO findings (client_id, asset_id, finding_key, finding_type, severity, title, detail, target, evidence, cve_id, cve_set, status, first_seen, last_seen, opened_at, source, device_id)
+             VALUES (:c, :a, :k, :type, :sev, :t, :d, :tg, :ev, :cve, :cves, \'open\', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP(), :src, :dev)'
         )->execute([
             'c' => $clientId, 'a' => $issue['asset_id'], 'k' => $key, 'type' => $issue['type'], 'sev' => $issue['severity'],
             'src' => (string) $issue['source'], 'dev' => $issue['device_id'],
             't' => mb_substr($issue['title'], 0, 300), 'd' => mb_substr($issue['detail'], 0, 1000), 'tg' => mb_substr($issue['target'], 0, 320),
-            'ev' => mb_substr($issue['evidence'], 0, 500), 'cve' => $issue['cve_id'],
+            'ev' => mb_substr($issue['evidence'], 0, 500), 'cve' => $issue['cve_id'], 'cves' => self::cveSet($key, $issue),
         ]);
         $id = (int) $this->db->lastInsertId();
         $this->event($id, 'opened', null, null);
         return $id;
+    }
+
+    /**
+     * The key a finding is stored under. Long keys (IPv6 + long hostnames) keep a readable prefix plus a hash of the
+     * whole key, so they never collide, and are never cut inside a character (1.39.1). Public for the CVE range dry
+     * run (1.85.1), which must compute the same keys.
+     */
+    public static function storageKey(string $key): string
+    {
+        return strlen($key) > 190 ? mb_strcut($key, 0, 120, 'UTF-8') . '#' . hash('sha256', $key) : $key;
+    }
+
+    /** Finding keys of CVE matches, whose evidence starts with the match's confidence (1.85.1). */
+    private const CVE_KEY_PREFIXES = ['vuln:', 'webvuln:', 'devvuln:'];
+
+    /**
+     * The CVEs a CVE finding lists, sorted and comma-separated (1.85.1), or null for any other finding. A multi-CVE
+     * (devvuln) finding lists them all; a single-CVE finding its one CVE.
+     *
+     * @param array<string,mixed> $issue
+     */
+    private static function cveSet(string $key, array $issue): ?string
+    {
+        if (!self::isCveKey($key)) {
+            return null;
+        }
+        $cves = is_array($issue['cves'] ?? null) ? array_map('strval', $issue['cves']) : array_filter([(string) ($issue['cve_id'] ?? '')]);
+        sort($cves);
+        return implode(',', array_unique($cves));
+    }
+
+    /** True for the finding keys of CVE matches (CVE_KEY_PREFIXES). */
+    private static function isCveKey(string $key): bool
+    {
+        foreach (self::CVE_KEY_PREFIXES as $p) {
+            if (str_starts_with($key, $p)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a decision made on a finding (false positive, or accepted before it resolved) still applies to what the
+     * checks see now (1.85.1). Other findings: only with the same evidence. A CVE finding: yes when at most the
+     * installed version changed, i.e. the confidence did not rise (unverified < possible < distro < confirmed) and no
+     * CVE appeared that the finding did not list when the decision held (newer data can add one at the same version).
+     * Anything else: no, it is reopened.
+     *
+     * Rows stored before 1.85.1 have no CVE list: it is read from the CVE IDs in their details; when those were cut
+     * short ("…", over 30 CVEs), only the confidence rule applies that once, and the full list is stored from then on.
+     * Untrusted: evidence and details come from scan and inventory data; only CVE IDs and the confidence prefix are read.
+     *
+     * @param array<string,mixed> $row   The stored finding.
+     * @param array<string,mixed> $issue What the checks see now.
+     */
+    public static function decisionHolds(string $key, array $row, array $issue): bool
+    {
+        if (!self::isCveKey($key)) {
+            return (string) $row['evidence'] === (string) $issue['evidence'];
+        }
+        // A CVE finding: even with the same evidence (same version), a CVE added by newer data reopens it.
+        $old = Confidence::of((string) $row['evidence']);
+        $new = Confidence::of((string) $issue['evidence']);
+        if ($old === null || $new === null || Confidence::RANK[$new] > Confidence::RANK[$old]) {
+            return false;
+        }
+        $newCves = array_filter(explode(',', (string) self::cveSet($key, $issue)));
+        if (($row['cve_set'] ?? null) !== null) {
+            $oldCves = array_filter(explode(',', (string) $row['cve_set']));
+        } else {
+            preg_match_all('/CVE-\d{4}-\d{4,7}/', (string) $row['detail'] . ' ' . (string) ($row['cve_id'] ?? ''), $m);
+            $oldCves = $m[0];
+            if (str_contains((string) $row['detail'], '…')) {
+                return true; // pre-1.85.1 list cut short: the confidence rule alone, this once
+            }
+        }
+        return array_diff($newCves, $oldCves) === [];
+    }
+
+    /**
+     * Wording for an unverified match (1.85.1).
+     */
+    private static function unverifiedText(): string
+    {
+        return __('unverified: NVD gives no usable version range for it, or the version is too vague to check, so it is not confirmed and opens no ticket');
     }
 
     /** Append a history event. */

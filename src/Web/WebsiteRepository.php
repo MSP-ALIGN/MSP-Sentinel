@@ -151,7 +151,7 @@ final class WebsiteRepository
             $this->db->prepare('DELETE FROM component_vulns WHERE component_id = :c')->execute(['c' => $componentId]);
             $ins = $this->db->prepare('INSERT INTO component_vulns (component_id, cve_id, confidence, cpe, first_seen, last_seen) VALUES (:c, :v, :conf, :cpe, UTC_TIMESTAMP(), UTC_TIMESTAMP())');
             foreach ($matches as $cve => $conf) {
-                $ins->execute(['c' => $componentId, 'v' => $cve, 'conf' => $conf === 'confirmed' ? 'confirmed' : 'possible', 'cpe' => $cpe]);
+                $ins->execute(['c' => $componentId, 'v' => $cve, 'conf' => in_array($conf, ['confirmed', 'unverified'], true) ? $conf : 'possible', 'cpe' => $cpe]);
             }
             $this->db->commit();
         } catch (\Throwable $ex) {

@@ -139,6 +139,25 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 
 ## What's new
 
+### 1.85.1 (2026-12-22): CVE matches checked against each CVE's own version range
+
+- **Fewer false "confirmed" CVEs.** NVD's product search also returns CVEs whose own version ranges exclude the
+  installed version (for Firefox 162 it returned CVEs listing only Firefox 3.5 to 3.6.11). Sentinel now checks each
+  CVE's affected ranges itself: a version inside a range is **confirmed**, outside every range the CVE is dropped.
+- **Unverified.** A CVE NVD lists with no usable range, or a version too vague to check (such as "4"), is now
+  **unverified**: still shown, a Warning when it is known exploited, High or Critical, but never a Fail, never its
+  own ticket, never on Fix first and never the short known-exploited deadline.
+- **Debian and Ubuntu packages** reported by NinjaOne (such as `1:2.47.3-0+deb13u1`) count as distribution builds, so
+  their CVEs are never confirmed (the fix may be backported).
+- **False positives stay decided** when only the installed version changes. They reopen when a CVE appears that the
+  finding didn't list, or when better data makes the match stronger (for example unverified to confirmed).
+  A program's finding now takes the confidence of its strongest CVE.
+- **Dry run first:** `php bin/cve-recheck.php [--client=ID] [--csv=FILE]` reads NVD again and lists which CVE findings
+  would close, change or stay, and which known-exploited ones would close, without changing anything.
+- One migration (match ranges, the unverified confidence, the CVEs each finding listed). Cached NVD answers are
+  fetched again first, a few hundred at NVD's normal pace; until then they are used as before. Agents don't need
+  updating.
+
 ### 1.85.0 (2026-12-18): Coverage and metrics
 
 - **Coverage.** A new page (and a card on each client's Overview) lists where Sentinel isn't watching a client as it

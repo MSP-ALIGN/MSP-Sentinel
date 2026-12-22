@@ -30,8 +30,8 @@ return [
             '203.0.113.160:22 CVE-2099-0002 confirmed',
             '203.0.113.160:22 CVE-2099-0003 confirmed',
             '203.0.113.160:22 CVE-2099-0006 confirmed',
-            '203.0.113.161:80 CVE-2099-0101 possible',
-        ], $found, 'versioned: NVD\'s CVEs from both version forms; no version: only the known-exploited one; rejected and platform-only CVEs ignored');
+            '203.0.113.161:80 CVE-2099-0101 unverified',
+        ], $found, 'versioned: NVD\'s CVEs from both version forms; no version: only the known-exploited one, unverified (1.85.1); rejected and platform-only CVEs ignored');
         Assert::same('0.97123', (string) $ctx->db->query("SELECT score FROM epss_scores WHERE cve_id = 'CVE-2099-0001'")->fetchColumn(), 'EPSS stored');
 
         // The API key travels as a header, never in the URL.
@@ -47,7 +47,7 @@ return [
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
         $id = (int) $ctx->db->query("SELECT id FROM clients WHERE name = 'Scan Example Ltd'")->fetchColumn();
         $page = $ctx->clientPages($admin, (int) $id);
-        foreach (['CVE-2099-0001', 'Known exploited', 'Used by ransomware', 'Confirmed: reported version is affected', 'Product found, version unknown',
+        foreach (['CVE-2099-0001', 'Known exploited', 'Used by ransomware', 'Confirmed: reported version is affected', 'Unverified: no usable version range',
                   'CVE-2099-0101', '+2 lower-severity vulnerabilities', 'Coverage:', 'EPSS 97.1%', 'https://nvd.nist.gov/vuln/detail/CVE-2099-0001'] as $text) {
             Assert::contains($text, $page);
         }

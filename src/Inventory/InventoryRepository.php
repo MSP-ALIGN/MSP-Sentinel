@@ -154,9 +154,9 @@ final class InventoryRepository
     {
         // Keyed by a hash of the exact name and version; a changed catalogue identification re-queues matching.
         $up = $this->db->prepare(
-            'INSERT INTO device_software (device_id, name, publisher, version, product, cpe, name_hash, match_pending, first_seen, last_seen)
-             VALUES (:d, :n, :p, :v, :pr, :cpe, :h, :pend, UTC_TIMESTAMP(), UTC_TIMESTAMP())
-             ON DUPLICATE KEY UPDATE publisher = VALUES(publisher), product = VALUES(product),
+            'INSERT INTO device_software (device_id, name, publisher, version, product, cpe, distro, name_hash, match_pending, first_seen, last_seen)
+             VALUES (:d, :n, :p, :v, :pr, :cpe, :dist, :h, :pend, UTC_TIMESTAMP(), UTC_TIMESTAMP())
+             ON DUPLICATE KEY UPDATE publisher = VALUES(publisher), product = VALUES(product), distro = VALUES(distro),
                 match_pending = IF(cpe <> VALUES(cpe), VALUES(match_pending), match_pending), cpe = VALUES(cpe), last_seen = UTC_TIMESTAMP(), id = LAST_INSERT_ID(id)'
         );
         $keep = [];
@@ -168,7 +168,8 @@ final class InventoryRepository
             $version = self::clean(($s['version'] ?? ''), 100);
             $id = SoftwareCatalog::identify($name, $version);
             $up->execute(['d' => $deviceId, 'n' => $name, 'p' => self::clean(($s['publisher'] ?? ''), 255), 'v' => $version,
-                          'pr' => $id['product'] ?? '', 'cpe' => $id['cpe'] ?? '', 'h' => hash('sha256', $name . "\0" . $version), 'pend' => isset($id['cpe']) ? 1 : 0]);
+                          'pr' => $id['product'] ?? '', 'cpe' => $id['cpe'] ?? '', 'dist' => self::isDistroVersion($version) ? 1 : 0,
+                          'h' => hash('sha256', $name . "\0" . $version), 'pend' => isset($id['cpe']) ? 1 : 0]);
             $keep[] = (int) $this->db->lastInsertId();
         }
         // Earlier versions are gone, but their matches are kept on the device until the new version has data
@@ -180,6 +181,18 @@ final class InventoryRepository
         // A program no longer identified by the catalogue keeps no matches.
         $this->db->prepare("DELETE sv FROM software_vulns sv JOIN device_software s ON s.id = sv.software_id WHERE s.device_id = ? AND s.cpe = ''")->execute([$deviceId]);
         return count($keep);
+    }
+
+    /**
+     * True for a Linux distribution package version (1.85.1), e.g. Debian's "1:2.47.3-0+deb13u1" (epoch, upstream
+     * version, Debian revision) or Ubuntu's "2.34.1-1ubuntu1.11". Only the upstream part is compared with NVD, and the
+     * distribution may have backported the fix, so its matches are never "confirmed" (see setMatchesForCpe). Untrusted
+     * version text: only matched against fixed patterns.
+     */
+    public static function isDistroVersion(string $version): bool
+    {
+        return preg_match('/^\d{1,4}:\d/', $version) === 1
+            || preg_match('/\b(ubuntu|debian|deb\d+u\d+|el\d+|centos|rhel|rocky|alma(linux)?|suse|sles|amzn|fedora|raspbian)\b|~deb\d|\+deb\d|\dubuntu\d|\.el\d/i', $version) === 1;
     }
 
     /**
@@ -749,7 +762,8 @@ final class InventoryRepository
     /**
      * Set the CVE matches of every installed copy of one CPE (for one client or all).
      *
-     * @param array<string,string> $matches cve_id => confirmed|possible
+     * @param array<string,string> $matches cve_id => confirmed|possible|unverified (1.85.1: no usable range, or a version
+     *        too vague to check; never upgraded here)
      * @param array<string,list<string>> $platforms cve_id => OS families it is only vulnerable on (1.49): a device on
      *        another OS doesn't get that CVE; a device whose OS is unknown gets it as possible, never confirmed.
      */
@@ -780,12 +794,12 @@ final class InventoryRepository
             foreach ($copies->fetchAll() as $copy) {
                 $family = \Sentinel\Vulns\FeedParser::osFamily((string) $copy['os_name']);
                 foreach ($matches as $cve => $conf) {
-                    $conf = $conf === 'confirmed' ? 'confirmed' : 'possible';
+                    $conf = in_array($conf, ['confirmed', 'unverified'], true) ? $conf : 'possible';
                     if (isset($platforms[$cve])) {
                         if ($family !== '' && !in_array($family, $platforms[$cve], true)) {
                             continue; // only vulnerable on another platform
                         }
-                        if ($family === '') {
+                        if ($family === '' && $conf === 'confirmed') {
                             $conf = 'possible';
                         }
                     }

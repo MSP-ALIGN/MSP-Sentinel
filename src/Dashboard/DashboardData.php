@@ -250,7 +250,7 @@ final class DashboardData
         $rates = [];
         foreach (array_chunk(array_map(static fn (array $r): int => (int) $r['id'], $clients), 25) as $chunk) {
             $open = [];
-            $stmt = $this->db->query("SELECT f.client_id, f.severity, f.source, f.finding_type, f.finding_key, f.target, f.cve_id, f.title, (k.cve_id IS NOT NULL) AS in_kev
+            $stmt = $this->db->query("SELECT f.client_id, f.severity, f.source, f.finding_type, f.finding_key, f.target, f.cve_id, f.title, (k.cve_id IS NOT NULL AND f.evidence NOT LIKE 'unverified|%') AS in_kev
                                       FROM findings f LEFT JOIN kev_catalog k ON k.cve_id = f.cve_id
                                       WHERE f.status = 'open' AND f.severity IN ('fail', 'warn') AND f.client_id IN (" . implode(',', $chunk) . ')'); // integers only
             foreach ($stmt as $f) {

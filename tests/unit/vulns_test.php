@@ -58,6 +58,11 @@ return [
         Assert::same('info', $g('possible', 0, 'CRITICAL'));
         Assert::same('warn', $g('distro', 1, 'CRITICAL'), 'distribution build with a KEV: warning, not fail');
         Assert::same('info', $g('distro', 0, 'CRITICAL'));
+        // 1.85.1: unverified (no usable range, or a vague version) never fails; known exploited, High or Critical warn.
+        Assert::same('warn', $g('unverified', 1, 'CRITICAL'), 'unverified KEV: warning, never fail');
+        Assert::same('warn', $g('unverified', 0, 'CRITICAL'));
+        Assert::same('warn', $g('unverified', 0, 'HIGH'));
+        Assert::same('info', $g('unverified', 0, 'MEDIUM'), 'lower ones: device and service pages only');
         Assert::same('fail', ExposureRules::vulnSeverity(['confidence' => 'confirmed', 'in_kev' => 0, 'cvss_score' => 10.0, 'cvss_severity' => 'HIGH']), 'graded from the score: CVSS v2 10.0 counts as critical');
     },
 ];

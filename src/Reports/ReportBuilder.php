@@ -243,13 +243,13 @@ final class ReportBuilder
         $stmt = $this->db->prepare(
             "SELECT f.id, f.finding_key, f.finding_type, f.severity, f.title, f.detail, f.target, f.evidence, f.cve_id, f.status,
                     f.source, f.due_at, f.triage_note, f.triaged_at, f.resolved_reason, u.display_name AS triaged_by_name, f.reappeared, f.first_seen, f.last_seen, f.resolved_at,
-                    (k.cve_id IS NOT NULL) AS in_kev, k.required_action AS kev_action, k.due_date AS kev_due, ep.score AS epss, ep.percentile AS epss_percentile
+                    (k.cve_id IS NOT NULL AND f.evidence NOT LIKE 'unverified|%') AS in_kev, k.required_action AS kev_action, k.due_date AS kev_due, ep.score AS epss, ep.percentile AS epss_percentile
              FROM findings f
              LEFT JOIN users u ON u.id = f.triaged_by
              LEFT JOIN kev_catalog k ON k.cve_id = f.cve_id
              LEFT JOIN epss_scores ep ON ep.cve_id = f.cve_id
              WHERE f.client_id = :c
-             ORDER BY f.severity = 'fail' DESC, (k.cve_id IS NOT NULL) DESC, f.finding_type = 'port' DESC, f.target, f.id"
+             ORDER BY f.severity = 'fail' DESC, (k.cve_id IS NOT NULL AND f.evidence NOT LIKE 'unverified|%') DESC, f.finding_type = 'port' DESC, f.target, f.id"
         );
         $stmt->execute(['c' => $clientId]);
         $rows = [];

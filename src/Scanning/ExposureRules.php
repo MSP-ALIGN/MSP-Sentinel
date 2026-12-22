@@ -71,8 +71,11 @@ final class ExposureRules
     /**
      * Severity of a vulnerability match (design section 4):
      * FAIL: confirmed KEV, or confirmed CRITICAL. WARN: confirmed HIGH, or a
-     * KEV that is only possible (version unknown, or a distribution build that
-     * may carry the fix). Everything else is INFO (shown on request, not counted).
+     * KEV that is only possible (a distribution build that may carry the fix, or
+     * limited to platforms that can't be checked). UNVERIFIED (1.85.1: no usable
+     * version range, or a version too vague to check) is never a Fail: a Warning
+     * when known exploited, High or Critical. Everything else is INFO (shown on
+     * request, not counted).
      * Severity bands come from the CVSS score (v3 bands), so a CVSS v2 10.0 counts as critical.
      *
      * @param array<string,mixed> $v Row with confidence, in_kev, cvss_score, cvss_severity.
@@ -82,6 +85,11 @@ final class ExposureRules
         $confirmed = $v['confidence'] === 'confirmed';
         $kev = (int) ($v['in_kev'] ?? 0) === 1;
         $band = isset($v['cvss_score']) && $v['cvss_score'] !== null ? FeedParser::severityFor((float) $v['cvss_score']) : (string) ($v['cvss_severity'] ?? '');
+        if ($v['confidence'] === 'unverified') {
+            // 1.85.1: no usable range, or a version too vague to check: never a Fail (so never its own ticket). Known
+            // exploited, High or Critical ones stay visible as a Warning; the rest only on the device and service pages.
+            return $kev || in_array($band, ['HIGH', 'CRITICAL'], true) ? 'warn' : 'info';
+        }
         return match (true) {
             $confirmed && ($kev || $band === 'CRITICAL') => 'fail',
             ($confirmed && $band === 'HIGH') || (!$confirmed && $kev) => 'warn',

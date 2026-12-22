@@ -15,7 +15,7 @@ $verifyResult = is_string($finding['verify_summary'] ?? null) ? (json_decode($fi
 $values = ($values ?? []) + ['status' => '', 'note' => ''];
 $eventLabels = [
     'opened' => __('First seen'), 'resolved' => __('Resolved automatically'), 'reopened' => __('Seen again (reopened)'),
-    'evidence_changed' => __('Reopened: evidence changed'), 'severity_changed' => __('Grade changed'), 'alerted' => __('Alert sent'),
+    'evidence_changed' => __('Reopened: evidence changed'), 'version_changed' => __('Version changed, decision kept'), 'severity_changed' => __('Grade changed'), 'alerted' => __('Alert sent'),
     'triaged_accepted' => __('Marked as accepted risk'), 'triaged_false_positive' => __('Marked as false positive'), 'triaged_open' => __('Reopened by a user'),
     'assigned' => __('Assigned'), 'unassigned' => __('Unassigned'), 'due_changed' => __('Due date changed'),
     'verify_requested' => __('Recheck requested'), 'verified' => __('Recheck finished'), 'itflow_ticket' => __('ITFlow ticket'),

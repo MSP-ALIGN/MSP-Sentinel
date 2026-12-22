@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 /**
  * Mock threat feeds for tests (router for PHP's built-in server on 127.0.0.1).
- * Never used in production. Made-up CVE IDs only.
+ * Never used in production. Made-up CVE IDs only, except the nvd_range_*.json fixtures (1.85.1): real, public NVD
+ * records, trimmed, so the version-range tests check against NVD's actual ranges.
  *
  * - GET /rest/json/cves/2.0?virtualMatchString=...  NVD CVE API 2.0 (fixtures by match string;
  *   "cpe:2.3:a:example:bigproduct:1.0" generates 2500 results to exercise pagination)
@@ -66,6 +67,17 @@ if ($path === '/rest/json/cves/2.0') {
             'cpe:2.3:a:google:chrome:120.0.6099.130' => 'nvd_chrome.json',
             'cpe:2.3:a:wordpress:wordpress:5.0.3' => 'nvd_wordpress.json', 'cpe:2.3:o:fortinet:fortios:7.2.5' => 'nvd_fortios.json',
             'cpe:2.3:a:connectwise:screenconnect:23.9.7' => 'nvd_screenconnect.json'];
+    // 1.85.1: real NVD records (public data, trimmed) for the CVE range tests. NVD's search returns them for every
+    // version asked about, as the live service does; Sentinel must check each CVE's own range itself.
+    foreach (['mozilla:firefox' => ['nvd_range_firefox.json', ['162.0.1', '162.0.2', '3.6.10', '3.6.11', '3.6.12']],
+              'google:chrome' => ['nvd_range_chrome.json', ['159.0.8154.113', '159.0.8154.120', '2.0.172.37', '2.0.172.38']],
+              'git-scm:git' => ['nvd_range_git.json', ['2.47.3', '2.7.3', '2.7.4']],
+              'microsoft:edge_chromium' => ['nvd_range_edge.json', ['159.0.3400.60', '105.0.1343.25']],
+              'samba:samba' => ['nvd_range_samba.json', ['4', '4.6.3', '4.6.4', '4.22.6']]] as $product => [$file, $versions]) {
+        foreach ($versions as $v) {
+            $map['cpe:2.3:a:' . $product . ':' . $v] ??= $file;
+        }
+    }
     echo isset($map[$match]) ? file_get_contents($fixtures . $map[$match]) : json_encode(['totalResults' => 0, 'vulnerabilities' => []]);
     exit;
 }

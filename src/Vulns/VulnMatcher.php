@@ -10,15 +10,18 @@ use PDO;
  * Matches open services to CVEs using cached NVD answers.
  *
  * Rules (from the brief: "never guess"):
- * - nmap reported a product AND version: every CVE NVD lists as affecting
- *   that product at that version is CONFIRMED, meaning "the reported version
- *   is affected". Banners can be wrong, and the UI says so.
+ * - nmap reported a product AND version: a CVE is CONFIRMED only when that
+ *   version is inside the CVE's own affected range (1.85.1: Sentinel checks the
+ *   range itself; NVD's search also returns CVEs whose ranges exclude the version,
+ *   and those are dropped). A CVE listed with no usable range is UNVERIFIED:
+ *   shown, never a Fail or its own ticket. Banners can be wrong, and the UI says so.
  * - The banner shows a Linux distribution build (Ubuntu, Debian, RHEL,
  *   CentOS...): distributions backport fixes without changing the version,
  *   so the same CVEs are marked DISTRO ("check the distribution's notices"),
  *   never confirmed.
- * - Product known, version unknown: only CVEs in the CISA KEV catalog are
- *   recorded, as POSSIBLE. The whole product history is never listed as if it applied.
+ * - Product known, version unknown or too vague to check (a bare "4"): only CVEs
+ *   in the CISA KEV catalog are recorded, as UNVERIFIED (1.85.1; POSSIBLE before).
+ *   The whole product history is never listed as if it applied.
  * - No usable CPE: nothing is matched.
  * - A CVE NVD limits to some platforms (e.g. Chrome "running on" Android, 1.49): for installed software only
  *   devices on that platform get it (unknown OS: possible); for network services and websites, whose OS is not
@@ -98,17 +101,19 @@ final class VulnMatcher
                 }
             }
             $limited = $this->platformLimits($fetched);
+            $inRange = $this->inRange($fetched);
             $cves = array_keys($cves);
             $matches = [];
             if (Cpe::preciseVersion($cpe)) {
                 $distro = preg_match(self::DISTRO_MARKERS, $svc['product'] . ' ' . $svc['version'] . ' ' . $svc['extra_info']) === 1;
                 foreach ($cves as $id) {
-                    // Limited to some platforms (1.49): the service's OS isn't known, so never confirmed.
-                    $matches[$id] = isset($limited[$id]) ? 'possible' : ($distro ? 'distro' : 'confirmed');
+                    // 1.85.1: no usable range for this version: unverified. Limited to some platforms (1.49): the
+                    // service's OS isn't known, so never confirmed.
+                    $matches[$id] = !isset($inRange[$id]) ? 'unverified' : (isset($limited[$id]) ? 'possible' : ($distro ? 'distro' : 'confirmed'));
                 }
             } else {
                 foreach ($this->repo->kevSubset($cves) as $id) {
-                    $matches[$id] = 'possible';
+                    $matches[$id] = 'unverified';
                 }
             }
             $this->repo->setServiceMatches((int) $svc['id'], $primary, $matches);
@@ -219,13 +224,36 @@ final class VulnMatcher
             }
         }
         $platforms = $this->platformLimits($fetched);
+        $inRange = $this->inRange($fetched);
         $matches = [];
-        // A missing or too-vague version (Cpe::preciseVersion, 1.74.1): only known-exploited CVEs, as possible.
+        // A missing or too-vague version (Cpe::preciseVersion, 1.74.1): only known-exploited CVEs, unverified (1.85.1).
+        // A precise version: confirmed only inside the CVE's own range; no usable range: unverified (1.85.1).
         $precise = Cpe::preciseVersion($cpe);
         foreach ($precise ? array_keys($cves) : $this->repo->kevSubset(array_keys($cves)) as $id) {
-            $matches[$id] = $precise ? 'confirmed' : 'possible';
+            $matches[$id] = $precise && isset($inRange[$id]) ? 'confirmed' : 'unverified';
         }
         return ['query' => $queries[0], 'matches' => $matches, 'platforms' => array_intersect_key($platforms, $matches)];
+    }
+
+    /**
+     * The CVEs whose own affected range contains the queried version in any of these answers (1.85.1): 'in', or
+     * 'legacy' (an answer cached before ranges were checked: trusted as before until the feeds job fetches it again,
+     * so nothing real is hidden in the meantime). 'unbounded' ones are left out.
+     *
+     * @param list<string> $queries
+     * @return array<string,true>
+     */
+    private function inRange(array $queries): array
+    {
+        $out = [];
+        foreach ($queries as $query) {
+            foreach ($this->repo->rangesForQuery($query) as $id => $range) {
+                if ($range !== 'unbounded') {
+                    $out[$id] = true;
+                }
+            }
+        }
+        return $out;
     }
 
     /**

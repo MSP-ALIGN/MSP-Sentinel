@@ -81,27 +81,9 @@ final class FeedUpdater
      */
     public function fetchQuery(string $query): bool
     {
-        $prefix = Cpe::productPrefix($query);
         try {
-            $cves = [];
-            $total = 0;
-            for ($page = 0; $page < self::NVD_MAX_PAGES; $page++) {
-                $this->nvdPace();
-                $url = $this->nvdBase . '/rest/json/cves/2.0?' . http_build_query([
-                    'virtualMatchString' => $query, 'startIndex' => $page * self::NVD_PAGE, 'resultsPerPage' => self::NVD_PAGE,
-                ]);
-                $parsed = FeedParser::nvdPage($this->http->getJson($url, $this->nvdKey !== null ? ['apiKey: ' . $this->nvdKey] : []), $prefix);
-                $total = $parsed['total'];
-                foreach ($parsed['cves'] as $cve) {
-                    $cves[$cve['cve_id']] = $cve;
-                }
-                if (($page + 1) * self::NVD_PAGE >= $total) {
-                    break;
-                }
-            }
-            $note = $total > self::NVD_PAGE * self::NVD_MAX_PAGES
-                ? sprintf('Only the first %d of %d NVD results were read.', self::NVD_PAGE * self::NVD_MAX_PAGES, $total) : '';
-            $this->repo->storeQueryResult($query, array_values($cves), $note);
+            $parsed = $this->readQuery($query);
+            $this->repo->storeQueryResult($query, $parsed['cves'], $parsed['note']);
             return true;
         } catch (RateLimited $ex) {
             $this->repo->setNvdBlockedUntil(time() + $ex->retryAfterSeconds);
@@ -111,6 +93,42 @@ final class FeedUpdater
             $this->repo->markQueryError($query, $ex->getMessage());
             return false;
         }
+    }
+
+    /**
+     * Read one NVD query without storing anything (1.85.1: also used by the read-only CVE range dry run, see
+     * Vulns\CveRecheck). Each CVE carries 'range' ('in' or 'unbounded') for the queried version; CVEs whose own
+     * ranges exclude it are left out (FeedParser::nvdPage). Untrusted: NVD's JSON, parsed by FeedParser.
+     *
+     * @return array{cves:list<array<string,mixed>>, note:string}
+     * @throws RateLimited when NVD asks us to back off; \RuntimeException on other failures.
+     */
+    public function readQuery(string $query): array
+    {
+        $prefix = Cpe::productPrefix($query);
+        // 1.85.1: the version (and update) the query asks about, to check each CVE's own ranges (FeedParser::rangeFor).
+        $fields = preg_split('/(?<!\\\\):/', $query) ?: [];
+        $queryVersion = stripslashes((string) ($fields[5] ?? ''));
+        $queryUpdate = stripslashes((string) ($fields[6] ?? ''));
+        $cves = [];
+        $total = 0;
+        for ($page = 0; $page < self::NVD_MAX_PAGES; $page++) {
+            $this->nvdPace();
+            $url = $this->nvdBase . '/rest/json/cves/2.0?' . http_build_query([
+                'virtualMatchString' => $query, 'startIndex' => $page * self::NVD_PAGE, 'resultsPerPage' => self::NVD_PAGE,
+            ]);
+            $parsed = FeedParser::nvdPage($this->http->getJson($url, $this->nvdKey !== null ? ['apiKey: ' . $this->nvdKey] : []), $prefix, $queryVersion, $queryUpdate);
+            $total = $parsed['total'];
+            foreach ($parsed['cves'] as $cve) {
+                $cves[$cve['cve_id']] = $cve;
+            }
+            if (($page + 1) * self::NVD_PAGE >= $total) {
+                break;
+            }
+        }
+        $note = $total > self::NVD_PAGE * self::NVD_MAX_PAGES
+            ? sprintf('Only the first %d of %d NVD results were read.', self::NVD_PAGE * self::NVD_MAX_PAGES, $total) : '';
+        return ['cves' => array_values($cves), 'note' => $note];
     }
 
     /** True while NVD has asked us to back off. */
