@@ -60,7 +60,8 @@
         var busy = function () {
             var active = document.activeElement;
             var sel = window.getSelection ? window.getSelection() : null;
-            return (active && active !== document.body && box.contains(active)) || (sel && !sel.isCollapsed && box.contains(sel.anchorNode));
+            // A finding's link has the focus after its panel closes: that isn't work in progress (it is focused again below).
+            return (active && active !== document.body && box.contains(active) && !active.hasAttribute('data-peek')) || (sel && !sel.isCollapsed && box.contains(sel.anchorNode));
         };
         var refresh = function (force) {
             if (stopped || inFlight || paused || document.visibilityState !== 'visible' || busy()) {
@@ -87,7 +88,10 @@
                 })
                 .then(function (html) {
                     if (!busy() && !paused) {
+                        var held = document.activeElement && box.contains(document.activeElement) ? document.activeElement.getAttribute('data-peek') : null;
                         box.innerHTML = html;
+                        var again = held && /^[0-9]+$/.test(held) ? box.querySelector('a[data-peek="' + held + '"]') : null;
+                        if (again) { again.focus({ preventScroll: true }); }
                         box.setAttribute('data-refreshed', '1');
                         document.dispatchEvent(new CustomEvent('sn:refreshed'));
                         // 1.57.1: new panels restart their CSS animations (the dashboard sonar's sweep would jump back
@@ -419,6 +423,12 @@
             document.body.appendChild(el);
             el.querySelector('[data-full]').textContent = label('full', 'Open full page');
             el.querySelector('.btn-close').setAttribute('aria-label', label('close', 'Close'));
+            el.querySelector('[data-full]').addEventListener('click', function (event) {
+                if (!dirty() || event.ctrlKey || event.metaKey || event.shiftKey) { return; } // a new tab leaves the panel as it is
+                event.preventDefault();
+                var to = event.currentTarget.href;
+                discard(function () { window.location.href = to; });
+            });
             [['-1', 'prev', 'K'], ['1', 'next', 'J']].forEach(function (b) {
                 var button = el.querySelector('[data-go="' + b[0] + '"]');
                 button.setAttribute('aria-label', label(b[1], b[1]));
@@ -444,9 +454,10 @@
             });
             ui = { el: el, body: el.querySelector('.offcanvas-body'), canvas: new window.bootstrap.Offcanvas(el, { backdrop: modal, scroll: true }) };
         }
-        /** Whether a field in the panel was changed and not saved. */
-        function dirty() {
+        /** Whether a field in the panel was changed and not saved; fields of the form `except` (being sent) don't count. */
+        function dirty(except) {
             return ui !== null && Array.prototype.some.call(ui.body.querySelectorAll('textarea, select, input:not([type=hidden])'), function (f) {
+                if (except && f.form === except) { return false; }
                 if (f.tagName === 'SELECT') {
                     // Changed when the choice isn't the one the page came with (the first option when none was marked).
                     var from = Array.prototype.findIndex.call(f.options, function (o) { return o.defaultSelected; });
@@ -528,6 +539,17 @@
         });
         document.addEventListener('submit', function (event) {
             if (ui && ui.el.contains(event.target)) {
+                var form = event.target;
+                var button = event.submitter || undefined;
+                if (dirty(form)) { // sending one form would lose what was typed in another
+                    event.preventDefault();
+                    askConfirm(label('discard', 'Discard what you entered for this finding?'), function () {
+                        ui.body.querySelectorAll('form').forEach(function (f) { if (f !== form) { f.reset(); } });
+                        if (form.hasAttribute('data-confirm')) { form.setAttribute('data-confirmed', '1'); } // already answered
+                        form.requestSubmit(button);
+                    }, { danger: true, label: label('discard-yes', 'Discard') });
+                    return;
+                }
                 store('sn-panel-place', String(place));
                 store('sn-panel-scroll', String(window.scrollY));
             }
