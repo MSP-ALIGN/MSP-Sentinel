@@ -51,7 +51,7 @@ $flatRow = static function (array $f) use ($findingSeverityBadge, $findingStatus
     $owner = $f['assignee_username'] !== null ? e($ownerName($f)) : '<span class="text-body-secondary">' . e(__('Unassigned')) . '</span>';
     return '<tr>' . ($selectable ? '<td><input class="form-check-input" type="checkbox" name="ids[]" value="' . e((int) $f['id']) . '" form="sel-bulk" aria-label="' . e(__('Select finding #{id}', ['id' => (int) $f['id']])) . '"></td>' : '')
         . '<td>' . $findingSeverityBadge((string) $f['severity']) . '</td>'
-        . '<td><a href="' . e(url('/findings/' . (int) $f['id'])) . '">' . e($f['title']) . '</a><div class="small text-body-secondary">' . e($typeLabels[$f['finding_type']] ?? '') . ' · <code>' . e($f['target']) . '</code></div>' . $fixWhy($f)
+        . '<td><a data-peek="' . (int) $f['id'] . '" href="' . e(url('/findings/' . (int) $f['id'])) . '">' . e($f['title']) . '</a><div class="small text-body-secondary">' . e($typeLabels[$f['finding_type']] ?? '') . ' · <code>' . e($f['target']) . '</code></div>' . $fixWhy($f)
         // Phones: the hidden columns (client, owner, due) on a second line.
         . '<span class="row-sub">' . e($f['client_name']) . ' · ' . $owner . ' ' . $findingDueBadge($f) . '</span></td>'
         . '<td class="d-none d-md-table-cell sn-client-cell"><a href="' . e(url('/clients/' . (int) $f['client_id'])) . '">' . e($f['client_name']) . '</a></td>'
@@ -61,98 +61,110 @@ $flatRow = static function (array $f) use ($findingSeverityBadge, $findingStatus
         . $seenCell($f['first_seen']) . '</tr>';
 };
 ?>
-<?php // 1.80: the totals are links to their lists, in the same compact style as the dashboard's. ?>
-<div class="findings-kpis mb-3">
-    <a class="kpi kpi-fail" href="<?= e(url('/findings', ['severity' => 'fail', 'status' => 'open'])) ?>"><span class="kpi-n"><?= e($counts['fail']) ?></span><span class="kpi-l"><i class="bi bi-x-octagon me-1" aria-hidden="true"></i><?= e(__('Open Fail')) ?></span></a>
-    <a class="kpi kpi-warn" href="<?= e(url('/findings', ['severity' => 'warn', 'status' => 'open'])) ?>"><span class="kpi-n"><?= e($counts['warn']) ?></span><span class="kpi-l"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i><?= e(__('Open Warning')) ?></span></a>
-    <a class="kpi kpi-cert" href="<?= e(url('/findings', ['status' => 'accepted'])) ?>"><span class="kpi-n"><?= e($counts['accepted']) ?></span><span class="kpi-l"><i class="bi bi-hand-thumbs-up me-1" aria-hidden="true"></i><?= e(__('Accepted risks')) ?></span></a>
-    <a class="kpi" href="<?= e(url('/findings', ['status' => 'false_positive'])) ?>"><span class="kpi-n"><?= e($counts['false_positive']) ?></span><span class="kpi-l"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i><?= e(__('False positives')) ?></span></a>
-</div>
-<nav class="d-flex flex-wrap gap-2 mb-3" aria-label="<?= e(__('Fix workflow')) ?>">
-    <?php foreach ($quick as $item): ?>
-    <a class="btn btn-sm <?= $item['active'] ? 'btn-primary' : 'btn-outline-secondary' ?>" href="<?= e(url('/findings', $item['params'])) ?>"<?= $item['active'] ? ' aria-current="page"' : '' ?>><i class="bi <?= e($item['icon']) ?> me-1" aria-hidden="true"></i><?= e($item['label']) ?> <span class="badge text-bg-dark ms-1"<?= !empty($item['issues']) ? ' title="' . e(__('Issues (the same problem on several targets counts once)')) . '"' : '' ?>><?= e($item['n']) ?></span></a>
+<?php
+// 1.86: saved views as one row of tabs (they replace the total tiles and the quick buttons), then one filter row; the less
+// used filters fold away. Choosing a filter applies it at once (sentinel.js); without JavaScript the Filter button does.
+$plain = $filters['client'] === 0 && $filters['severity'] === '' && $filters['type'] === '' && $filters['assignee'] === '' && $filters['due'] === '' && $filters['source'] === '' && $filters['q'] === '' && $filters['group'] === '' && !$fixOn;
+$views = array_merge([['label' => __('All open'), 'n' => (int) $counts['fail'] + (int) $counts['warn'], 'params' => [], 'active' => $plain && $filters['status'] === 'open', 'icon' => 'bi-exclamation-diamond']], $quick, [
+    ['label' => __('Accepted risks'), 'n' => (int) $counts['accepted'], 'params' => ['status' => 'accepted'], 'active' => $plain && $filters['status'] === 'accepted', 'icon' => 'bi-hand-thumbs-up', 'quiet' => true],
+    ['label' => __('False positives'), 'n' => (int) $counts['false_positive'], 'params' => ['status' => 'false_positive'], 'active' => $plain && $filters['status'] === 'false_positive', 'icon' => 'bi-slash-circle', 'quiet' => true],
+]);
+$statusLabels = ['open' => __('Open'), 'accepted' => __('Accepted risk'), 'false_positive' => __('False positive'), 'resolved' => __('Resolved'), 'all' => __('Any status')];
+$ownerLabel = static function (string $id) use ($assignable): string {
+    foreach ($assignable as $u) {
+        if ((string) $u['id'] === $id) {
+            return $u['display_name'] !== '' ? $u['display_name'] : $u['username'];
+        }
+    }
+    return $id === 'none' ? __('Unassigned') : '#' . $id;
+};
+// The filters in use as chips, each removed with one click.
+$chips = array_filter([
+    $filters['q'] !== '' ? ['q', '"' . $filters['q'] . '"'] : null,
+    $filters['client'] > 0 ? ['client', (string) (array_column($clients, 'name', 'id')[$filters['client']] ?? '#' . $filters['client'])] : null,
+    $filters['severity'] !== '' ? ['severity', $filters['severity'] === 'fail' ? __('Fail') : __('Warning')] : null,
+    $filters['type'] !== '' ? ['type', $typeLabels[$filters['type']] ?? $filters['type']] : null,
+    $filters['assignee'] !== '' ? ['assignee', $ownerLabel($filters['assignee'])] : null,
+    $filters['due'] !== '' ? ['due', $filters['due'] === 'overdue' ? __('Overdue') : __('Due soon')] : null,
+    $filters['source'] !== '' ? ['source', $filters['source'] === 'external' ? __('Internet') : __('Internal devices')] : null,
+    $fixOn ? ['fix', __('Fix first')] : null,
+    $filters['group'] !== '' ? ['group', __('One type')] : null,
+]);
+$more = $filters['assignee'] !== '' || $filters['due'] !== '' || $filters['source'] !== '' || $filters['type'] !== '';
+?>
+<nav class="view-tabs" aria-label="<?= e(__('Fix workflow')) ?>">
+    <?php foreach ($views as $item): ?>
+    <a class="view-tab<?= $item['active'] ? ' active' : '' ?><?= !empty($item['quiet']) ? ' is-quiet' : '' ?>" href="<?= e(url('/findings', $item['params'])) ?>"<?= $item['active'] ? ' aria-current="page"' : '' ?>><i class="bi <?= e($item['icon']) ?>" aria-hidden="true"></i><?= e($item['label']) ?> <span class="tab-count"<?= !empty($item['issues']) ? ' title="' . e(__('Issues (the same problem on several targets counts once)')) . '"' : '' ?>><?= (int) $item['n'] ?></span></a>
     <?php endforeach; ?>
 </nav>
 <div class="card">
-    <div class="card-header">
-        <?php // Phones: the filters fold away behind a button (open when a filter is in use), so the list comes first (1.34). ?>
-        <?php $filtersInUse = array_filter($filters, static fn ($v): bool => is_string($v) && $v !== '' && $v !== 'open') !== []; ?>
-        <button class="btn btn-outline-secondary btn-sm d-md-none mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#findings-filters" aria-expanded="<?= $filtersInUse ? 'true' : 'false' ?>" aria-controls="findings-filters"><i class="bi bi-funnel me-1" aria-hidden="true"></i><?= e(__('Filters')) ?></button>
-        <form method="get" action="<?= e(url('/findings')) ?>" class="row g-2 align-items-end collapse d-md-flex<?= $filtersInUse ? ' show' : '' ?>" id="findings-filters">
-            <div class="col-12 col-md-6">
-                <label class="form-label small mb-0" for="f-q"><?= e(__('Contains')) ?></label>
-                <input class="form-control form-control-sm" type="search" id="f-q" name="q" maxlength="100" value="<?= e($filters['q']) ?>" placeholder="<?= e(__('Title, target or CVE')) ?>">
+    <div class="card-body filter-bar">
+        <form method="get" action="<?= e(url('/findings')) ?>" id="findings-filters" data-autosubmit>
+            <div class="filter-row">
+                <div class="filter-grow"><label class="visually-hidden" for="f-q"><?= e(__('Contains')) ?></label>
+                    <input class="form-control form-control-sm" type="search" id="f-q" name="q" maxlength="100" value="<?= e($filters['q']) ?>" placeholder="<?= e(__('Title, target or CVE')) ?>"></div>
+                <div><label class="visually-hidden" for="f-client"><?= e(__('Client')) ?></label>
+                    <select class="form-select form-select-sm" id="f-client" name="client">
+                        <option value=""><?= e(__('All clients')) ?></option>
+                        <?php foreach ($clients as $c): ?><option value="<?= e($c['id']) ?>" <?= (int) $filters['client'] === (int) $c['id'] ? 'selected' : '' ?>><?= e($c['name']) ?></option><?php endforeach; ?>
+                    </select></div>
+                <div><label class="visually-hidden" for="f-sev"><?= e(__('Grade')) ?></label>
+                    <select class="form-select form-select-sm" id="f-sev" name="severity">
+                        <option value=""><?= e(__('Fail and Warning')) ?></option>
+                        <option value="fail" <?= $filters['severity'] === 'fail' ? 'selected' : '' ?>><?= e(__('Fail')) ?></option>
+                        <option value="warn" <?= $filters['severity'] === 'warn' ? 'selected' : '' ?>><?= e(__('Warning')) ?></option>
+                    </select></div>
+                <div><label class="visually-hidden" for="f-status"><?= e(__('Status')) ?></label>
+                    <select class="form-select form-select-sm" id="f-status" name="status">
+                        <?php foreach ($statusLabels as $v => $l): ?><option value="<?= e($v) ?>" <?= ($filters['status'] === '' ? 'all' : $filters['status']) === $v ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?>
+                    </select></div>
+                <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#more-filters" aria-expanded="<?= $more ? 'true' : 'false' ?>" aria-controls="more-filters"><i class="bi bi-funnel me-1" aria-hidden="true"></i><?= e(__('More filters')) ?></button>
+                <button type="submit" class="btn btn-outline-primary btn-sm js-hide"><?= e(__('Filter')) ?></button>
+                <div class="btn-group btn-group-sm ms-auto" role="group" aria-label="<?= e(__('How to list findings')) ?>">
+                    <a class="btn btn-outline-secondary<?= $grouped ? ' active' : '' ?>" href="<?= e(url('/findings', $q(['view' => null, 'group' => null, 'page' => null]))) ?>"<?= $grouped ? ' aria-current="page"' : '' ?>><i class="bi bi-collection me-1" aria-hidden="true"></i><?= e(__('Grouped')) ?></a>
+                    <a class="btn btn-outline-secondary<?= !$grouped ? ' active' : '' ?>" href="<?= e(url('/findings', $q(['view' => 'flat', 'page' => null]))) ?>"<?= !$grouped ? ' aria-current="page"' : '' ?>><i class="bi bi-list-ul me-1" aria-hidden="true"></i><?= e(__('Per target')) ?></a>
+                </div>
             </div>
-            <div class="col-6 col-md-3">
-                <label class="form-label small mb-0" for="f-client"><?= e(__('Client')) ?></label>
-                <select class="form-select form-select-sm" id="f-client" name="client">
-                    <option value=""><?= e(__('All clients')) ?></option>
-                    <?php foreach ($clients as $c): ?><option value="<?= e($c['id']) ?>" <?= (int) $filters['client'] === (int) $c['id'] ? 'selected' : '' ?>><?= e($c['name']) ?></option><?php endforeach; ?>
-                </select>
-            </div>
-            <div class="col-6 col-md-3">
-                <label class="form-label small mb-0" for="f-status"><?= e(__('Status')) ?></label>
-                <select class="form-select form-select-sm" id="f-status" name="status">
-                    <?php foreach (['open' => __('Open'), 'accepted' => __('Accepted risk'), 'false_positive' => __('False positive'), 'resolved' => __('Resolved'), 'all' => __('Any status')] as $v => $l): ?>
-                    <option value="<?= e($v) ?>" <?= ($filters['status'] === '' ? 'all' : $filters['status']) === $v ? 'selected' : '' ?>><?= e($l) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <div class="col-6 col-md-3">
-                <label class="form-label small mb-0" for="f-sev"><?= e(__('Grade')) ?></label>
-                <select class="form-select form-select-sm" id="f-sev" name="severity">
-                    <option value=""><?= e(__('Fail and Warning')) ?></option>
-                    <option value="fail" <?= $filters['severity'] === 'fail' ? 'selected' : '' ?>><?= e(__('Fail')) ?></option>
-                    <option value="warn" <?= $filters['severity'] === 'warn' ? 'selected' : '' ?>><?= e(__('Warning')) ?></option>
-                </select>
-            </div>
-            <div class="col-6 col-md-3">
-                <label class="form-label small mb-0" for="f-assignee"><?= e(__('Owner')) ?></label>
-                <select class="form-select form-select-sm" id="f-assignee" name="assignee">
-                    <option value=""><?= e(__('Anyone')) ?></option>
-                    <option value="none" <?= $filters['assignee'] === 'none' ? 'selected' : '' ?>><?= e(__('Unassigned')) ?></option>
-                    <?php foreach ($assignable as $u): ?><option value="<?= e($u['id']) ?>" <?= $filters['assignee'] === (string) $u['id'] ? 'selected' : '' ?>><?= e($u['display_name'] !== '' ? $u['display_name'] . ' (' . $u['username'] . ')' : $u['username']) ?></option><?php endforeach; ?>
-                </select>
-            </div>
-            <div class="col-6 col-md-3">
-                <label class="form-label small mb-0" for="f-due"><?= e(__('Due')) ?></label>
-                <select class="form-select form-select-sm" id="f-due" name="due">
-                    <option value=""><?= e(__('Any')) ?></option>
-                    <option value="overdue" <?= $filters['due'] === 'overdue' ? 'selected' : '' ?>><?= e(__('Overdue')) ?></option>
-                    <option value="soon" <?= $filters['due'] === 'soon' ? 'selected' : '' ?>><?= e(__('Due soon')) ?></option>
-                </select>
-            </div>
-            <div class="col-6 col-md-3">
-                <label class="form-label small mb-0" for="f-source"><?= e(__('Where')) ?></label>
-                <select class="form-select form-select-sm" id="f-source" name="source">
-                    <option value=""><?= e(__('Internet and internal')) ?></option>
-                    <option value="external" <?= $filters['source'] === 'external' ? 'selected' : '' ?>><?= e(__('Internet (external scan)')) ?></option>
-                    <option value="internal" <?= $filters['source'] === 'internal' ? 'selected' : '' ?>><?= e(__('Internal devices')) ?></option>
-                </select>
-            </div>
-            <div class="col-6 col-md-3">
-                <label class="form-label small mb-0" for="f-type"><?= e(__('Type')) ?></label>
-                <select class="form-select form-select-sm" id="f-type" name="type">
-                    <option value=""><?= e(__('All types')) ?></option>
-                    <?php foreach ($typeLabels as $v => $l): ?><option value="<?= e($v) ?>" <?= $filters['type'] === $v ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?>
-                </select>
-            </div>
+            <div class="collapse<?= $more ? ' show' : '' ?>" id="more-filters"><div class="filter-row pt-2">
+                <div><label class="form-label small mb-0" for="f-type"><?= e(__('Type')) ?></label>
+                    <select class="form-select form-select-sm" id="f-type" name="type">
+                        <option value=""><?= e(__('All types')) ?></option>
+                        <?php foreach ($typeLabels as $v => $l): ?><option value="<?= e($v) ?>" <?= $filters['type'] === $v ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?>
+                    </select></div>
+                <div><label class="form-label small mb-0" for="f-assignee"><?= e(__('Owner')) ?></label>
+                    <select class="form-select form-select-sm" id="f-assignee" name="assignee">
+                        <option value=""><?= e(__('Anyone')) ?></option>
+                        <option value="none" <?= $filters['assignee'] === 'none' ? 'selected' : '' ?>><?= e(__('Unassigned')) ?></option>
+                        <?php foreach ($assignable as $u): ?><option value="<?= e($u['id']) ?>" <?= $filters['assignee'] === (string) $u['id'] ? 'selected' : '' ?>><?= e($u['display_name'] !== '' ? $u['display_name'] . ' (' . $u['username'] . ')' : $u['username']) ?></option><?php endforeach; ?>
+                    </select></div>
+                <div><label class="form-label small mb-0" for="f-due"><?= e(__('Due')) ?></label>
+                    <select class="form-select form-select-sm" id="f-due" name="due">
+                        <option value=""><?= e(__('Any')) ?></option>
+                        <option value="overdue" <?= $filters['due'] === 'overdue' ? 'selected' : '' ?>><?= e(__('Overdue')) ?></option>
+                        <option value="soon" <?= $filters['due'] === 'soon' ? 'selected' : '' ?>><?= e(__('Due soon')) ?></option>
+                    </select></div>
+                <div><label class="form-label small mb-0" for="f-source"><?= e(__('Where')) ?></label>
+                    <select class="form-select form-select-sm" id="f-source" name="source">
+                        <option value=""><?= e(__('Internet and internal')) ?></option>
+                        <option value="external" <?= $filters['source'] === 'external' ? 'selected' : '' ?>><?= e(__('Internet (external scan)')) ?></option>
+                        <option value="internal" <?= $filters['source'] === 'internal' ? 'selected' : '' ?>><?= e(__('Internal devices')) ?></option>
+                    </select></div>
+            </div></div>
             <?php if (!$grouped): ?><input type="hidden" name="view" value="flat"><?php endif; ?>
             <?php if ($fixOn): ?><input type="hidden" name="fix" value="first"><?php endif; ?>
-            <div class="col-6 col-md-3"><button type="submit" class="btn btn-outline-primary btn-sm w-100"><?= e(__('Filter')) ?></button></div>
         </form>
-        <div class="d-flex flex-wrap gap-2 align-items-center mt-2 small" role="group" aria-label="<?= e(__('How to list findings')) ?>">
-            <span class="text-body-secondary"><?= e(__('Show:')) ?></span>
-            <a class="btn btn-sm <?= $grouped ? 'btn-primary' : 'btn-outline-secondary' ?>" href="<?= e(url('/findings', $q(['view' => null, 'group' => null, 'page' => null]))) ?>"<?= $grouped ? ' aria-current="page"' : '' ?>><i class="bi bi-collection me-1" aria-hidden="true"></i><?= e(__('Grouped by type')) ?></a>
-            <a class="btn btn-sm <?= !$grouped ? 'btn-primary' : 'btn-outline-secondary' ?>" href="<?= e(url('/findings', $q(['view' => 'flat', 'page' => null]))) ?>"<?= !$grouped ? ' aria-current="page"' : '' ?>><i class="bi bi-list-ul me-1" aria-hidden="true"></i><?= e(__('One row per target')) ?></a>
-            <?php if ($grouped && $canAct): ?><span class="text-body-secondary"><i class="bi bi-info-circle me-1" aria-hidden="true"></i><?= e(__('To act on many findings at once, open a group or choose One row per target.')) ?></span><?php endif; ?>
-            <?php if ($fixOn): ?><span class="badge text-bg-warning"><i class="bi bi-lightning-charge me-1" aria-hidden="true"></i><?= e(__('Fix first')) ?> <a class="link-dark ms-1" href="<?= e(url('/findings', $q(['fix' => null, 'status' => null, 'page' => null]))) ?>"><?= e(__('clear')) ?></a></span>
-            <span class="text-body-secondary"><?= e(__('Known to be exploited first, then Fails reachable from the internet, then likely-exploited Fails inside the network; overdue first within each.')) ?></span><?php endif; ?>
-            <?php if ($filters['group'] !== ''): ?><span class="badge text-bg-info"><?= e(__('One type')) ?> <a class="link-light ms-1" href="<?= e(url('/findings', $q(['group' => null, 'view' => null]))) ?>"><?= e(__('clear')) ?></a></span><?php endif; ?>
+        <?php if ($chips !== []): ?>
+        <div class="filter-chips" aria-label="<?= e(__('Filters in use')) ?>">
+            <?php foreach ($chips as [$k, $l]): ?>
+            <a class="filter-chip" href="<?= e(url('/findings', $q(['page' => null, $k => null] + ($k === 'group' ? ['view' => null] : [])))) ?>" title="<?= e(__('Remove this filter')) ?>"><?= e(mb_strimwidth($l, 0, 40, '…')) ?> <i class="bi bi-x" aria-hidden="true"></i><span class="visually-hidden"><?= e(__('Remove this filter')) ?></span></a>
+            <?php endforeach; ?>
+            <a class="small" href="<?= e(url('/findings', $grouped ? [] : ['view' => 'flat'])) ?>"><?= e(__('Clear all')) ?></a>
+            <?php if ($fixOn): ?><span class="small text-body-secondary"><?= e(__('Known to be exploited first, then Fails reachable from the internet, then likely-exploited Fails inside the network; overdue first within each.')) ?></span><?php endif; ?>
         </div>
+        <?php endif; ?>
     </div>
     <?php if ($selectable && $rows !== []): ?>
-    <div class="card-body border-bottom">
+    <div class="card-body border-bottom bulk-bar" data-show-selected="sel-bulk">
         <form method="post" id="sel-bulk" action="<?= e(url('/findings/bulk')) ?>" class="row g-2 align-items-end" data-confirm="<?= e(__('Apply this action to the selected findings?')) ?>">
             <?= Csrf::field() ?><input type="hidden" name="return" value="<?= e($returnTo) ?>">
             <div class="col-12 small text-body-secondary"><?= e(__('Tick findings below, then choose what to do with them (at most 500 at once).')) ?> <span data-select-count="sel-bulk" data-select-count-label="<?= e(__('{n} selected')) ?>"></span></div>
@@ -176,7 +188,7 @@ $flatRow = static function (array $f) use ($findingSeverityBadge, $findingStatus
     </div>
     <?php endif; ?>
     <div class="card-body p-0 table-responsive">
-        <table class="table table-hover align-middle mb-0">
+        <table class="table table-hover align-middle mb-0 findings-table">
             <thead><tr>
                 <?php if ($selectable): ?><th scope="col"><input class="form-check-input" type="checkbox" data-select-all="sel-bulk" aria-label="<?= e(__('Select all findings on this page')) ?>"></th><?php endif; ?>
                 <th scope="col"><?= e(__('Grade')) ?></th><th scope="col"><?= e(__('Finding')) ?></th><th scope="col" class="d-none d-md-table-cell"><?= e(__('Client')) ?></th>
@@ -214,7 +226,7 @@ $flatRow = static function (array $f) use ($findingSeverityBadge, $findingStatus
                             <thead><tr><th scope="col"><?= e(__('Target')) ?></th><th scope="col"><?= e(__('Status')) ?></th><th scope="col"><?= e(__('Owner')) ?></th><th scope="col"><?= e(__('Due')) ?></th></tr></thead>
                             <tbody>
                             <?php foreach ($members as $m): ?>
-                            <tr><td><a href="<?= e(url('/findings/' . (int) $m['id'])) ?>"><code><?= e($m['target']) ?></code></a> <?= $findingSeverityBadge((string) $m['severity']) ?></td>
+                            <tr><td><a data-peek="<?= (int) $m['id'] ?>" href="<?= e(url('/findings/' . (int) $m['id'])) ?>"><code><?= e($m['target']) ?></code></a> <?= $findingSeverityBadge((string) $m['severity']) ?></td>
                                 <td><?= $findingStatusBadge((string) $m['status'], (int) $m['reappeared'] === 1) ?></td>
                                 <td><?= $m['assignee_username'] !== null ? e($ownerName($m)) : '<span class="text-body-secondary">' . e(__('Unassigned')) . '</span>' ?></td>
                                 <td class="text-nowrap"><?= $findingDueBadge($m) ?></td></tr>

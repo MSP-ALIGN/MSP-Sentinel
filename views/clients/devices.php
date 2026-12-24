@@ -94,7 +94,7 @@ $chip = static function (string $sev, string $text): string {
         <div class="table-responsive">
         <div class="d-flex align-items-center gap-2 mb-2"><label class="visually-hidden" for="devices-filter"><?= e(__('Filter this list')) ?></label><input class="form-control form-control-sm sn-w-20" type="search" id="devices-filter" maxlength="100" data-filter-list="#devices-table" data-filter-count="#devices-filter-count" placeholder="<?= e(__('Filter devices by name, address or finding…')) ?>"><span class="small text-body-secondary" id="devices-filter-count" aria-live="polite"></span></div>
         <table class="table table-sm align-middle small mb-0" id="devices-table">
-            <thead><tr><?php if ($pick): ?><th scope="col"><span class="visually-hidden"><?= e(__('Pick')) ?></span></th><?php endif; ?><th><?= e(__('Device')) ?></th><th><?= e(__('Operating system')) ?></th><th><?= e(__('Problems')) ?></th><th class="text-end"><?= e(__('Vulnerabilities')) ?></th><th class="text-nowrap"><?= e(__('Last contact')) ?></th></tr></thead>
+            <thead><tr><?php if ($pick): ?><th scope="col"><span class="visually-hidden"><?= e(__('Pick')) ?></span></th><?php endif; ?><th><?= e(__('Device')) ?></th><th class="d-none d-md-table-cell"><?= e(__('Operating system')) ?></th><th><?= e(__('Problems')) ?></th><th class="text-end d-none d-md-table-cell"><?= e(__('Vulnerabilities')) ?></th><th class="text-nowrap d-none d-lg-table-cell"><?= e(__('Last contact')) ?></th></tr></thead>
             <tbody>
             <?php foreach ($shownDevices as $d): $issues = DeviceRules::issues($d, $devicePatches[(int) $d['id']] ?? []); ?>
             <tr>
@@ -105,15 +105,17 @@ $chip = static function (string $sev, string $text): string {
                         <?php if ($d['source'] === 'agent'): ?> · <?= e(__('found by agent')) ?><?php endif; ?>
                         <?php if (($d['unmanaged'] ?? '') !== ''): ?> · <span class="badge text-bg-warning"><i class="bi bi-question-diamond me-1" aria-hidden="true"></i><?= e(__('Unmanaged')) ?></span><?php endif; ?>
                         <?php if (($d['rmm_exempt_at'] ?? null) !== null): ?> · <span class="badge text-bg-secondary" title="<?= e((string) $d['rmm_exempt_note']) ?>"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i><?= e(__('Not in RMM by design')) ?></span><?php if ($show === 'exempt'): ?><div class="small"><?= e((string) $d['rmm_exempt_note']) ?></div><?php endif; ?><?php endif; ?>
-                        <?php if ((int) ($d['merged_count'] ?? 0) > 0): ?> · <span class="badge text-bg-secondary"><?= e(__('also found by agent')) ?></span><?php endif; ?></div></td>
-                <td><?= e($d['os_name'] ?: '?') ?><?php if ($d['os_build'] !== ''): ?> <span class="text-body-secondary font-monospace"><?= e($d['os_build']) ?></span><?php endif; ?>
+                        <?php if ((int) ($d['merged_count'] ?? 0) > 0): ?> · <span class="badge text-bg-secondary"><?= e(__('also found by agent')) ?></span><?php endif; ?></div>
+                    <?php // On a phone the hidden columns' gist goes on another line. ?>
+                    <span class="row-sub"><?= e(implode(' · ', array_filter([(string) ($d['os_name'] ?: '?'), (int) $d['vuln_count'] > 0 ? __('Vulnerabilities: {n}', ['n' => (int) $d['vuln_count']]) : null]))) ?></span></td>
+                <td class="d-none d-md-table-cell"><?= e($d['os_name'] ?: '?') ?><?php if ($d['os_build'] !== ''): ?> <span class="text-body-secondary font-monospace"><?= e($d['os_build']) ?></span><?php endif; ?>
                     <?php if (($d['os_reason'] ?? '') !== ''): ?><div class="small text-body-secondary"><?= e($d['os_reason']) ?></div><?php endif; ?></td>
                 <?php $open = (int) $d['open_fail'] + (int) $d['open_warn']; ?>
                 <td><?php if ($issues === [] && $open === 0): ?><?= $chip('ok', __('No findings')) ?><?php endif; ?>
                     <?php foreach ($issues as $i): ?><?= $chip($i['severity'], $i['text']) ?><?php endforeach; ?>
                     <?php if ($open > 0): ?><a href="<?= e(url('/clients/' . (int) $client['id'] . '/devices/' . (int) $d['id'])) ?>"><?= $chip((int) $d['open_fail'] > 0 ? 'fail' : 'warn', __('{n} open finding(s)', ['n' => $open])) ?></a><?php endif; ?></td>
-                <td class="text-end"><?= (int) $d['vuln_count'] > 0 ? '<span class="badge text-bg-danger">' . e($d['vuln_count']) . '</span>' : '<span class="text-body-secondary">0</span>' ?></td>
-                <td class="text-nowrap"><?= e(when($d['last_contact'] ?? null, null, '?')) ?></td>
+                <td class="text-end d-none d-md-table-cell"><?= (int) $d['vuln_count'] > 0 ? '<span class="badge text-bg-danger">' . e($d['vuln_count']) . '</span>' : '<span class="text-body-secondary">0</span>' ?></td>
+                <td class="text-nowrap d-none d-lg-table-cell"><?= e(when($d['last_contact'] ?? null, null, '?')) ?></td>
             </tr>
             <?php endforeach; ?>
             </tbody>

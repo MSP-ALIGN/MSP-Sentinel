@@ -23,7 +23,7 @@ $shown = $clientFindings; // its own page now: a full page of findings; the rest
         <?php foreach ($shown as $f): ?>
         <li class="list-group-item d-flex align-items-center gap-2 flex-wrap">
             <?= $findingSeverityBadge((string) $f['severity']) ?>
-            <a href="<?= e(url('/findings/' . (int) $f['id'])) ?>"><?= e($f['title']) ?></a>
+            <a data-peek="<?= (int) $f['id'] ?>" href="<?= e(url('/findings/' . (int) $f['id'])) ?>"><?= e($f['title']) ?></a>
             <code class="small"><?= e($f['target']) ?></code>
             <?php if ((int) $f['reappeared'] === 1): ?><span class="badge text-bg-dark"><?= e(__('Reappeared')) ?></span><?php endif; ?>
             <span class="ms-auto d-flex gap-2 align-items-center small"><?php if (($f['assignee_username'] ?? null) !== null): ?><span class="text-body-secondary"><i class="bi bi-person me-1" aria-hidden="true"></i><?= e($f['assignee_username']) ?></span><?php endif; ?><?= $findingDueBadge($f) ?></span>

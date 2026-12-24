@@ -161,7 +161,7 @@ return [
         // The quick link's count is this user's clients only (the other client is counted for those who see it).
         $mine = App::fixFirst()->count([$cid]);
         Assert::true(App::fixFirst()->count(null) > $mine, 'the other client adds to the full count');
-        Assert::true(preg_match('/Fix first <span class="badge text-bg-dark ms-1"[^>]*>' . $mine . '</', $tfind) === 1, 'count: own clients only');
+        Assert::true(preg_match('/Fix first <span class="tab-count"[^>]*>' . $mine . '</', $tfind) === 1, 'count: own clients only');
         Assert::status(404, $tech->get('/clients/' . $other), 'the other client stays closed (and unnamed)');
     },
     'Fix first: findings filter (grouped and flat) lists only the list, in order, with why; other values are ignored' => function (TestContext $ctx) use ($setup): void {

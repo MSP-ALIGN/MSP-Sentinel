@@ -195,30 +195,59 @@ final class ClientController extends Controller
     }
 
     /**
-     * The client's menu for the sidebar: sections in groups, with the current one marked.
+     * What a client's header shows on each of its pages (1.86; partials/client_head.php): its name and risk, a quick switch to
+     * another client, the main actions, and its sections as tabs. Sections that belong together share a tab, with their own
+     * row below it. The main menu on the left stays the same everywhere.
+     *
+     * The caller has checked that the user may see this client; the switch lists only clients they may see.
      *
      * @param array<string,mixed> $client
-     * @param array<string,mixed> $counts FindingRepository::counts()
+     * @param array{fail?:int, warn?:int} $counts open findings
      * @return array<string,mixed>
      */
     public static function nav(array $client, string $section, array $counts): array
     {
-        $item = static fn (string $key, string $icon): array => ['key' => $key, 'label' => self::sectionLabel($key), 'icon' => $icon,
-            'url' => '/clients/' . (int) $client['id'] . ($key === 'overview' ? '' : '/' . $key), 'active' => $key === $section];
-        $open = (int) ($counts['fail'] ?? 0) + (int) ($counts['warn'] ?? 0);
+        $cid = (int) $client['id'];
+        $archived = (int) $client['is_archived'] === 1;
+        $demo = (int) ($client['is_demo'] ?? 0) === 1;
+        $item = static fn (string $key, string $icon, int $badge = 0): array => ['key' => $key, 'label' => self::sectionLabel($key), 'icon' => $icon, 'badge' => $badge,
+            'url' => '/clients/' . $cid . ($key === 'overview' ? '' : '/' . $key), 'active' => $key === $section];
+        $group = static fn (string $label, string $icon, array $items): array => ['key' => '', 'label' => $label, 'icon' => $icon, 'badge' => 0, 'url' => $items[0]['url'],
+            'active' => array_filter($items, static fn (array $i): bool => $i['active']) !== [], 'items' => $items];
+        $manage = [$item('authorisations', 'bi-file-earmark-check'), $item('discovery', 'bi-search'), $item('engagements', 'bi-crosshair'), $item('compliance', 'bi-clipboard-check')];
+        if (App::auth()->can('clients.manage')) {
+            $manage[] = $item('edit', 'bi-pencil');
+        }
+        $risk = $archived ? null : (App::dashboard()->clients($cid)[0] ?? null);
+        $authorized = static function () use ($client, $cid): bool {
+            $today = ScopeService::today((string) $client['timezone']);
+            foreach (App::authorisations()->forClient($cid) as $a) {
+                if (ScopeService::status($a, $today) === 'active') {
+                    return true;
+                }
+            }
+            return false;
+        };
+        $scannable = !$archived && !$demo;
+        $active = $scannable && $authorized();
+        $others = App::db()->query('SELECT id, name FROM clients WHERE is_archived = 0 AND id <> ' . $cid . \Sentinel\Auth\ClientAccess::sql('id', App::auth()->clientIds()) . ' ORDER BY name LIMIT 500')->fetchAll();
         return [
-            'name' => (string) $client['name'], 'id' => (int) $client['id'], 'demo' => (int) ($client['is_demo'] ?? 0) === 1, 'archived' => (int) $client['is_archived'] === 1,
+            'name' => (string) $client['name'], 'id' => $cid, 'demo' => $demo, 'archived' => $archived,
             'section' => $section, 'section_label' => self::sectionLabel($section),
-            'groups' => [
-                // 1.80: Reports sits with the everyday pages, so it shows without scrolling the menu on a laptop.
-                ['label' => null, 'items' => [$item('overview', 'bi-speedometer2'), $item('findings', 'bi-flag') + ['badge' => $open],
-                    $item('changes', 'bi-clock-history') + ['badge' => App::changeLog()->riskyOpen((int) $client['id'])], $item('reports', 'bi-file-earmark-text')]],
-                ['label' => __('External'), 'items' => [$item('scans', 'bi-hdd-network'), $item('vulnerabilities', 'bi-bug'),
-                    $item('certificates', 'bi-shield-lock'), $item('website', 'bi-globe')]],
-                ['label' => __('Internal'), 'items' => [$item('agents', 'bi-router'), $item('devices', 'bi-pc-display')]],
-                // Discovery feeds the authorizations, so it sits next to them (1.51).
-                ['label' => __('Manage'), 'items' => [$item('authorisations', 'bi-file-earmark-check'), $item('discovery', 'bi-search'),
-                    $item('engagements', 'bi-crosshair'), $item('compliance', 'bi-clipboard-check')]],
+            // Never scanned and nothing found: no score yet (an empty client isn't a "good" one).
+            'score' => $risk === null || ($risk['last_scan'] === null && $risk['fail'] + $risk['warn'] === 0) ? null : (int) $risk['score'], 'level' => (string) ($risk['level'] ?? 'good'),
+            'others' => $others, 'other_path' => in_array($section, ['overview', 'edit'], true) ? '' : '/' . $section,
+            'can_scan' => $active && (int) $client['scanning_paused'] === 0 && !App::scope()->globallyPaused() && App::auth()->can('scans.run'),
+            'needs_authorisation' => $scannable && !$active && App::auth()->can('authorisations.manage'),
+            'tabs' => [
+                $item('overview', 'bi-speedometer2'),
+                $item('findings', 'bi-exclamation-diamond', (int) ($counts['fail'] ?? 0) + (int) ($counts['warn'] ?? 0)),
+                $item('devices', 'bi-pc-display'),
+                $group(__('Internet'), 'bi-globe', [$item('scans', 'bi-hdd-network'), $item('vulnerabilities', 'bi-bug'), $item('certificates', 'bi-shield-lock'), $item('website', 'bi-envelope-at')]),
+                $item('agents', 'bi-router'),
+                $item('changes', 'bi-clock-history', App::changeLog()->riskyOpen($cid)),
+                $item('reports', 'bi-file-earmark-text'),
+                $group(__('Manage'), 'bi-sliders', $manage),
             ],
         ];
     }
@@ -243,6 +272,7 @@ final class ClientController extends Controller
             'reports' => __('Reports'),
             'compliance' => __('Compliance'),
             'changes' => __('Changes'),
+            'edit' => __('Edit client'),
             default => __('Overview'),
         };
     }

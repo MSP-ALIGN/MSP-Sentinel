@@ -34,10 +34,10 @@ return [
             'section' => 'start',
             'title' => 'Finding your way',
             'paragraphs' => [
-                'The left menu: Dashboard (every client at a glance, ranked by risk), Clients, Findings (across all clients), Pen-test engagements (and any waiting for your approval), Reports, Administration (admins only) and Help.',
-                'Open a client and the menu shows that client\'s sections: Overview, Findings, External (Scans and ports, Vulnerabilities, Certificates and web pages, Website and email), Internal (Agents, Devices) and Manage (Authorizations, Discovery, Pen-test engagements, Compliance); Reports sits with Overview, Findings and Changes at the top. Dashboard, All clients and All findings stay at the top, Help at the bottom. Each page\'s heading is its section, with the client\'s name above it.',
+                'The left menu stays the same everywhere: Dashboard (what to fix first and every client\'s risk), Clients, Findings (across all clients), Changes, Reports, Coverage, Metrics, Pen-test engagements, Prospect scans, Administration (admins only) and Help.',
+                'Open a client and its header shows its name, its risk and the main buttons, with its sections as tabs: Overview, Findings, Devices, Internet (Scans and ports, Vulnerabilities, Certificates and web pages, Website and email), Agents, Changes, Reports and Manage (Authorizations, Discovery, Pen-test engagements, Compliance, Edit client). Click the client\'s name to switch to another client on the same page.',
                 'Administration (admins) has Overview, Users, Roles, Settings, Integrations, API, System and Audit log. The menu under your name at the top right has My profile, Administration, Help and Sign out.',
-                'The search box in the top bar finds clients, findings, hosts, devices, engagements and help topics (see "Searching and filtering"). The bell next to it shows new alerts.',
+                'The search box in the top bar finds clients, findings, hosts, devices, engagements and help topics (see "Searching and filtering"). The bell next to it shows new alerts. Press / to go to the search box from anywhere.',
             ],
         ],
 
@@ -48,7 +48,7 @@ return [
             'paragraphs' => [
                 'To scan a client: 1. Check it has an active authorization (Manage → Authorizations). 2. Open the client and click Scan now on its Overview (Technician or Admin). 3. Follow progress on Scans & ports.',
                 'The scan runs inside the client\'s scan window. Admins can run it outside the window by ticking the box and giving a reason, which is recorded. Every client with an active authorization is also scanned once a week.',
-                'One scan checks the open ports, then certificates, web pages, website and email security, and known vulnerabilities. Results appear under External in the client\'s menu; problems become findings. The scan log lists every host Sentinel touched or skipped, and when.',
+                'One scan checks the open ports, then certificates, web pages, website and email security, and known vulnerabilities. Results appear under Internet on the client\'s page; problems become findings. The scan log lists every host Sentinel touched or skipped, and when.',
                 'To stop: cancel the scan, or pause scanning for one client (on the client page) or for every client (on the dashboard). Scanning stops within seconds. Technicians and admins can pause; only an admin can resume. Archived clients are never scanned.',
                 'Hostnames the client forgot to put in scope: see "Discovering forgotten hostnames". Internal networks: see "On-premises agents".',
             ],
@@ -58,10 +58,10 @@ return [
             'title' => 'Reading and triaging findings',
             'paragraphs' => [
                 'A finding is anything Sentinel grades as Fail or Warning: a risky service open to the internet, a certificate problem, an exposed admin page, a vulnerability, a breached account. Info items are not findings; they stay on the client\'s pages.',
-                'Open Findings (all clients) or a client\'s Findings. The same problem on several targets of one client is one row ("on 3 targets"); "One row per target" shows them separately. Filter by client, status, grade, type, owner and due date, or type part of a title, target or CVE in Contains.',
-                'Open a finding to see its evidence, Why it matters and How to fix, its owner, due date and history.',
+                'Open Findings (all clients) or a client\'s Findings. The same problem on several targets of one client is one row ("on 3 targets"); "Per target" shows them separately. The row above the list has ready-made views (All open, Fix first, Assigned to me, Overdue and more). Below it, filter by client, grade and status, or type part of a title, target or CVE; More filters has type, owner, due date and where. Click a chip to remove its filter.',
+                'Click a finding and it opens beside the list, with its evidence, Why it matters and How to fix, owner, due date and history. Assign, verify or decide it there, then go to the next one with the arrows or the J and K keys. Open full page (or Ctrl-click in the list) shows it on its own page.',
                 'To decide (Technician or Admin, always with a note): Accepted risk means the client knows and accepts it; it stays accepted until the problem goes away, or until a known-exploited CVE (for a program, also a new Fail-grade one) joins it. False positive means it isn\'t really a problem; it reopens by itself if the evidence changes. For a CVE finding, a new installed version alone keeps the decision; it reopens when a CVE appears that it didn\'t list, or the match gets stronger (for example unverified to confirmed). Reopen undoes either decision. Every decision is in the finding\'s history and the audit log.',
-                'To act on findings you pick: switch to One row per target, tick them (or the header box for the whole page), choose the action above the list and click Apply to selected.',
+                'To act on findings you pick: switch to Per target, tick them (or the header box for the whole page), choose the action above the list and click Apply to selected.',
                 'To act on a whole group, open its row: assign, accept risk / false positive / reopen with one note, verify fix on each, and (admins) set one due date. Each target stays its own finding: checked, resolved and audited on its own, exactly as if you had clicked each one.',
                 'Nobody resolves a finding by hand: it resolves when a check really sees the problem gone, for example a port a complete scan finds closed. A host that wasn\'t scanned keeps its findings, and vulnerability findings wait while new vulnerability data is fetched. A problem that comes back reopens the same finding, marked "Reappeared"; an accepted risk or false positive with the same evidence stays decided.',
             ],
@@ -116,7 +116,7 @@ return [
             'title' => 'Searching and filtering',
             'paragraphs' => [
                 'The search box in the top bar (the magnifier icon on phones) looks through clients, findings (by title, target or CVE), external hosts (address or name), internal devices (name, DNS name or address), engagements and help topics. Type 2 to 100 characters. Your text is matched literally, anywhere in the field: % and _ are ordinary characters. Findings, hosts and devices of archived clients are left out.',
-                'Findings: the Contains filter keeps findings whose title, target or CVE contains your text, together with the other filters.',
+                'Findings: the text filter keeps findings whose title, target or CVE contains your text, together with the other filters.',
                 'Audit log (admins): type part of an action, user or detail and click Filter.',
                 'Clients, Users, a client\'s Devices, Engagements and this Help page have a filter box that hides what doesn\'t match as you type. Nothing is sent to the server. Help results in the top-bar search open this page with your text already in the box.',
             ],
@@ -180,7 +180,7 @@ return [
             'section' => 'tasks',
             'title' => 'Reports',
             'paragraphs' => [
-                'To create a report: Reports in the left menu → Create a report, pick the client, the kind and the period, then Create. Or open the client\'s own Reports page (in the client\'s menu, under Changes). Technicians and admins create reports; everyone can read them.',
+                'To create a report: Reports in the left menu → Create a report, pick the client, the kind and the period, then Create. Or click Create report on the client\'s page (its Reports tab). Technicians and admins create reports; everyone can read them.',
                 'Executive summary: for the client\'s management, with an overall rating, the top 5 risks in plain English, totals and a trend. Technical findings: for IT, with every open finding, its evidence and how to fix it, what was fixed in the period, and the scope and methods.',
                 'To make a PDF: open the report, use your browser\'s Print, then Save as PDF. You can also download it as one HTML file (it works offline) or the findings as CSV for a spreadsheet.',
                 'To email a report (1.80): on its page, Email this report sends it as an attachment to up to five addresses (the box starts with the client\'s report recipients). Anyone who can create reports can send it; demo and archived clients never email, email must be on, and each person can send 10 an hour. A report listing breached email addresses can only be emailed by someone who sees them in full.',
@@ -472,6 +472,18 @@ return [
         ],
     ],
     'releases' => [
+        [
+            'version' => '1.86.0',
+            'date' => '2026-12-24',
+            'items' => [
+                'Click a finding and it opens beside the list: assign, verify or decide it, then go to the next one (J and K) without losing your place.',
+                'The main menu stays the same inside a client. The client has a header with its risk and main buttons, its sections as tabs, and a quick switch to another client.',
+                'Findings has its views in one row with counts, and one filter row that applies as you choose.',
+                'The dashboard and a client\'s Overview start with the totals and Fix first.',
+                'Agents, System and Help are shorter: setup parts are folded, System has tabs, and Help opens the topic you pick.',
+                'Devices and agents fit on a phone. Press / to search from anywhere.',
+            ],
+        ],
         [
             'version' => '1.85.4',
             'date' => '2026-12-24',

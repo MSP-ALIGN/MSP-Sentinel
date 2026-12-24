@@ -12,7 +12,7 @@ use Sentinel\Tests\Assert;
 use Sentinel\Tests\TestContext;
 
 return [
-    'client pages: one page per section, with the client menu in the sidebar' => function (TestContext $ctx): void {
+    'client pages: one page per section, with the client header and its tabs' => function (TestContext $ctx): void {
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
         $id = (int) $ctx->db->query('SELECT id FROM clients WHERE is_archived = 0 ORDER BY id LIMIT 1')->fetchColumn();
         Assert::true($id > 0, 'a client exists');
@@ -28,9 +28,10 @@ return [
                 Assert::contains($link, $res->body, "{$path}: main pages kept ({$link})");
             }
             $label = \Sentinel\Controllers\ClientController::sectionLabel($section);
-            Assert::contains('<h1 class="h3 mb-0">' . e($label) . '</h1>', $res->body, "{$path}: heading is the section");
+            // 1.86: the active tab is the visible heading; the h1 stays for screen readers.
+            Assert::contains('<h1 class="h3 mb-0 visually-hidden">' . e($label) . '</h1>', $res->body, "{$path}: heading is the section");
             Assert::true((bool) preg_match('#<title>[^<]+ · ' . preg_quote(e($label), '#') . ' · #', $res->body), "{$path}: tab reads Client · Section");
-            Assert::true((bool) preg_match('#class="nav-link( active)?"( aria-current="page")?>\s*<i class="nav-icon bi [^"]+" aria-hidden="true"></i><p>' . preg_quote(e($label), '#') . '#', $res->body), "{$path}: menu label matches the heading");
+            Assert::true((bool) preg_match('#class="nav-link active" aria-current="page">(<i class="bi [^"]+" aria-hidden="true"></i>)?' . preg_quote(e($label), '#') . '#', $res->body), "{$path}: tab label matches the heading");
         }
         // A finding's own page keeps its client's menu (1.51).
         $fid = (int) $ctx->db->query("SELECT id FROM findings WHERE client_id = {$id} LIMIT 1")->fetchColumn();

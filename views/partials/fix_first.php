@@ -23,7 +23,7 @@ $fixAll = url('/findings', array_filter(['fix' => 'first', 'client' => $fixClien
             }
         ?>
         <li class="fix-tier-<?= (int) $it['tier'] ?>">
-            <a class="fw-semibold" href="<?= e($href) ?>"><?= e($it['title']) ?></a><?php if ($it['tier'] === 1): ?> <span class="kev-tag"><?= e(__('KEV')) ?></span><?php endif; ?>
+            <a class="fw-semibold"<?= $it['targets'] > 1 ? '' : ' data-peek="' . (int) $it['finding_id'] . '"' ?> href="<?= e($href) ?>"><?= e($it['title']) ?></a><?php if ($it['tier'] === 1): ?> <span class="kev-tag"><?= e(__('KEV')) ?></span><?php endif; ?>
             <?php if ($it['overdue']): ?> <span class="badge text-bg-danger"><i class="bi bi-alarm me-1" aria-hidden="true"></i><?= e(__('Overdue')) ?></span><?php endif; ?>
             <span class="hud-meta"><i class="bi bi-lightning-charge me-1" aria-hidden="true"></i><?= e($it['reason']) ?></span>
             <span class="hud-meta">

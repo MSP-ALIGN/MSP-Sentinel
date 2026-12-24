@@ -3,6 +3,7 @@
  * On-premises agents card on the client's pages: per site, the internal authorisation, agents, kill switch and recent scans.
  * Expects: $client, $agentSites (ClientController::agentSites), $currentUser, $globallyPaused.
  * Agent-reported names and versions, and the directory certificate subject the agent saw, are untrusted and escaped.
+ * 1.86: per site the daily things first (agents, scan now, recent scans); each one-time setup is folded with its state.
  * The directory password is never on this page: only its sealed state (where it is) is shown.
  */
 use Sentinel\Core\Csrf;
@@ -67,7 +68,7 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                 <?php if (can('authorisations.manage')): ?><div class="mt-1"><a href="<?= e(url('/clients/' . $cid . '/sites/' . $sid . '/internal-authorisations/new')) ?>"><i class="bi bi-file-earmark-plus me-1" aria-hidden="true"></i><?= e(__('Record a new internal authorization')) ?></a></div><?php endif; ?>
             </div>
             <div class="table-responsive">
-            <table class="table table-sm small align-middle mb-2">
+            <table class="table table-sm small align-middle mb-2 agents-table">
                 <thead><tr><th><?= e(__('Agent')) ?></th><th><?= e(__('Version')) ?></th><th><?= e(__('Last check-in')) ?></th><th><?= e(__('Status')) ?></th><th></th></tr></thead>
                 <tbody>
                 <?php if ($s['agents'] === []): ?><tr><td colspan="5" class="text-body-secondary"><?= e(__('No agent enrolled yet.')) ?></td></tr><?php endif; ?>
@@ -96,7 +97,7 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                     <td class="text-end"><?php if (can('agents.manage') && $a['status'] === 'active'): ?>
                         <div class="d-flex flex-wrap gap-1 justify-content-end">
                         <?php if ((string) ($a['install_type'] ?? '') !== 'docker' && $agentRelease !== null && \Sentinel\System\ReleaseManifest::newer($agentRelease, (string) $a['version']) && \Sentinel\Agent\AgentRepository::canUpdateRemotely((string) $a['version']) && (string) ($a['update_to'] ?? '') !== $agentRelease): ?>
-                        <form method="post" action="<?= e(url('/clients/' . $cid . '/agents/' . (int) $a['id'] . '/update')) ?>" data-confirm="<?= e(__('Update this agent to {v} at its next check-in between scans?', ['v' => $agentRelease])) ?>"><?= Csrf::field() ?><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-cloud-arrow-down me-1" aria-hidden="true"></i><?= e(__('Update to {v}', ['v' => $agentRelease])) ?></button></form>
+                        <form method="post" action="<?= e(url('/clients/' . $cid . '/agents/' . (int) $a['id'] . '/update')) ?>" data-confirm="<?= e(__('Update this agent to {v} at its next check-in between scans?', ['v' => $agentRelease])) ?>"><?= Csrf::field() ?><button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-cloud-arrow-down me-1" aria-hidden="true"></i><?= e(__('Update to {v}', ['v' => $agentRelease])) ?></button></form>
                         <?php endif; ?>
                         <form method="post" action="<?= e(url('/clients/' . $cid . '/agents/' . (int) $a['id'] . '/diagnostics')) ?>" data-confirm="<?= e(__('Ask this agent for a diagnostics report at its next check-in? It reports its version, settings and health, never passwords.')) ?>"><?= Csrf::field() ?><button class="btn btn-sm btn-outline-secondary" type="submit"><i class="bi bi-clipboard-pulse me-1" aria-hidden="true"></i><?= e(__('Diagnostics')) ?></button></form>
                         <form method="post" action="<?= e(url('/clients/' . $cid . '/agents/' . (int) $a['id'] . '/restart')) ?>" data-confirm="<?= e(__('Restart this agent at its next check-in? A running scan finishes first.')) ?>"><?= Csrf::field() ?><button class="btn btn-sm btn-outline-secondary" type="submit"><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i><?= e(__('Restart')) ?></button></form>
@@ -127,7 +128,22 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                 </tbody>
             </table>
             </div>
+            <?php if (can('agents.manage') && $s['agents'] !== []): ?>
+                <form method="post" data-confirm="<?= e(__('Start an internal scan of this site now? Its agent scans the authorized ranges at the site\'s pace.')) ?>" action="<?= e(url('/clients/' . $cid . '/sites/' . $sid . '/scan')) ?>" class="d-flex gap-2"><?= Csrf::field() ?>
+                    <input class="form-control form-control-sm" name="reason" maxlength="300" placeholder="<?= e(__('Reason for a scan now')) ?>" aria-label="<?= e(__('Reason for a scan now')) ?>">
+                    <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-radar me-1" aria-hidden="true"></i><?= e(__('Scan now')) ?></button></form>
+            <?php endif; ?>
+            <?php if ($s['jobs'] !== []): ?>
+            <ul class="list-unstyled small mb-0">
+                <?php foreach ($s['jobs'] as $j): $sum = json_decode((string) ($j['summary'] ?? ''), true) ?: []; ?>
+                <li>#<?= e($j['id']) ?> · <?= e($j['kind'] === 'full' ? __('full scan') : __('light sweep')) ?> · <?= e($jobLabel($j)) ?> · <?= e(when($j['created_at'])) ?>
+                    <?php if (isset($sum['hosts'])): ?>· <?= e(__('{n} device(s), {m} new', ['n' => $sum['hosts'], 'm' => $sum['new_devices'] ?? 0])) ?><?php endif; ?>
+                    <?php foreach ((array) ($sum['messages'] ?? []) as $msg): ?><div class="text-body-secondary ps-3"><?= e((string) $msg) ?></div><?php endforeach; ?></li>
+                <?php endforeach; ?>
+            </ul>
+            <?php endif; ?>
             <?php if (can('agents.manage')): ?>
+            <details class="setup-block"<?= $s['agents'] === [] ? ' open' : '' ?>><summary><i class="bi bi-sliders" aria-hidden="true"></i><?= e(__('Agent settings and enrollment')) ?></summary>
             <form method="post" action="<?= e(url('/clients/' . $cid . '/sites/' . $sid . '/agent-settings')) ?>" class="d-flex flex-wrap align-items-end gap-2 mb-2 small"><?= Csrf::field() ?>
                 <div><label class="form-label mb-0" for="timing-<?= $sid ?>"><?= e(__('Scan gentleness')) ?></label>
                     <select class="form-select form-select-sm" id="timing-<?= $sid ?>" name="timing">
@@ -139,7 +155,7 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                         <?php foreach (\Sentinel\Controllers\AgentController::POLL_CHOICES as $sec): ?>
                         <option value="<?= $sec ?>" <?= (int) ($site['agent_poll_seconds'] ?? 60) === $sec ? 'selected' : '' ?>><?= e($sec < 60 ? __('{n} seconds', ['n' => $sec]) : __('{n} minute(s)', ['n' => intdiv($sec, 60)])) ?></option>
                         <?php endforeach; ?></select></div>
-                <button class="btn btn-sm btn-primary" type="submit"><?= e(__('Save agent settings')) ?></button>
+                <button class="btn btn-sm btn-outline-primary" type="submit"><?= e(__('Save agent settings')) ?></button>
             </form>
             <div class="d-flex flex-wrap gap-2 mb-2">
                 <?php if ($s['active'] === null): ?>
@@ -147,19 +163,8 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                 <?php else: ?>
                 <form method="post" action="<?= e(url('/clients/' . $cid . '/sites/' . $sid . '/enrol')) ?>"><?= Csrf::field() ?><button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-key me-1" aria-hidden="true"></i><?= e(__('Create an enrollment code')) ?></button></form>
                 <?php endif; ?>
-                <form method="post" data-confirm="<?= e(__('Start an internal scan of this site now? Its agent scans the authorized ranges at the site\'s pace.')) ?>" action="<?= e(url('/clients/' . $cid . '/sites/' . $sid . '/scan')) ?>" class="d-flex gap-2"><?= Csrf::field() ?>
-                    <input class="form-control form-control-sm" name="reason" maxlength="300" placeholder="<?= e(__('Reason for a scan now')) ?>" aria-label="<?= e(__('Reason for a scan now')) ?>">
-                    <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-radar me-1" aria-hidden="true"></i><?= e(__('Scan now')) ?></button></form>
             </div>
-            <?php endif; ?>
-            <?php if ($s['jobs'] !== []): ?>
-            <ul class="list-unstyled small mb-0">
-                <?php foreach ($s['jobs'] as $j): $sum = json_decode((string) ($j['summary'] ?? ''), true) ?: []; ?>
-                <li>#<?= e($j['id']) ?> · <?= e($j['kind'] === 'full' ? __('full scan') : __('light sweep')) ?> · <?= e($jobLabel($j)) ?> · <?= e(when($j['created_at'])) ?>
-                    <?php if (isset($sum['hosts'])): ?>· <?= e(__('{n} device(s), {m} new', ['n' => $sum['hosts'], 'm' => $sum['new_devices'] ?? 0])) ?><?php endif; ?>
-                    <?php foreach ((array) ($sum['messages'] ?? []) as $msg): ?><div class="text-body-secondary ps-3"><?= e((string) $msg) ?></div><?php endforeach; ?></li>
-                <?php endforeach; ?>
-            </ul>
+            </details>
             <?php endif; ?>
             <?php // Active Directory checks: settings, where the password is (never the password: Sentinel doesn't have it), the DC certificate.
             $dir = $s['directory'];
@@ -167,8 +172,8 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
             foreach ($s['agents'] as $a) { if ($a['status'] === 'active') { $siteAgent = $a; break; } }
             $fp = static fn (string $h): string => implode(':', str_split(strtoupper($h), 2));
             ?>
-            <div class="border-top mt-3 pt-3" id="directory-<?= $sid ?>">
-                <h4 class="h6"><i class="bi bi-diagram-3 me-1" aria-hidden="true"></i><?= e(__('Active Directory checks')) ?></h4>
+            <details class="setup-block" id="directory-<?= $sid ?>"<?= $dir !== null && (($dir['cert_seen'] !== '' && $dir['cert_seen'] !== $dir['cert_trusted']) || $dir['last_error'] !== '' || $dir['cred_state'] === 'failed') ? ' open' : '' ?>>
+                <summary><i class="bi bi-diagram-3" aria-hidden="true"></i><?= e(__('Active Directory checks')) ?> <span class="setup-state"><?= e($dir === null ? __('not set up') : ($dir['cert_seen'] !== '' && $dir['cert_seen'] !== $dir['cert_trusted'] ? __('needs you: certificate to trust') : ($dir['last_error'] !== '' || $dir['cred_state'] === 'failed' ? __('has a problem') : $dir['domain']))) ?></span></summary>
                 <p class="small text-body-secondary mb-2"><?= e(__('With a read-only domain account, the agent reads the directory during each full scan for what attackers look for first: accounts that can be cracked offline, too many or stale admins, unconstrained delegation, an old krbtgt password, missing LAPS and LDAP signing. Nothing is changed in the directory.')) ?></p>
                 <?php if ($dir !== null): ?>
                 <ul class="list-unstyled small mb-2">
@@ -222,7 +227,7 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                         <div class="form-text"><?= e(__('Sealed in your browser for this site\'s agent before it is sent. Sentinel only relays it and cannot read it; the agent keeps it sealed on the appliance.')) ?>
                             <?php if ((string) $siteAgent['box_public_key'] !== ''): ?><?= e(__('Agent key {fp}: it should match the agent\'s status output.', ['fp' => \Sentinel\AgentClient\AgentKey::fingerprint((string) $siteAgent['box_public_key'])])) ?><?php endif; ?></div></div>
                     <div class="col-md-5 d-flex align-items-end gap-2">
-                        <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-lock me-1" aria-hidden="true"></i><?= e(__('Save directory check')) ?></button></div>
+                        <button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-lock me-1" aria-hidden="true"></i><?= e(__('Save directory check')) ?></button></div>
                     <div class="col-12"><div class="alert alert-warning py-1 px-2 mb-0 d-none" data-seal-note role="status"></div></div>
                 </form>
                 <?php endif; ?>
@@ -232,11 +237,11 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                 <?php endif; ?>
                 </details>
                 <?php endif; ?>
-            </div>
+            </details>
             <?php // 1.71: network devices over SNMP (settings and where the credentials are; never the secrets).
             $snmp = $s['snmp']; ?>
-            <div class="border-top mt-3 pt-3" id="snmp-<?= $sid ?>">
-                <h4 class="h6"><i class="bi bi-hdd-network me-1" aria-hidden="true"></i><?= e(__('Network devices (SNMP)')) ?></h4>
+            <details class="setup-block" id="snmp-<?= $sid ?>"<?= ($snmp['cred_state'] ?? '') === 'failed' ? ' open' : '' ?>>
+                <summary><i class="bi bi-hdd-network" aria-hidden="true"></i><?= e(__('Network devices (SNMP)')) ?> <span class="setup-state"><?= e($snmp === null ? __('not set up') : ($snmp['cred_state'] === 'failed' ? __('has a problem') : __('on'))) ?></span></summary>
                 <p class="small text-body-secondary mb-2"><?= e(__('With read-only SNMP credentials, the agent reads each device\'s model, firmware and uptime during full scans (one read-only request per device), so firewalls, switches and access points show up with their firmware, and Sentinel flags SNMPv2c in use and devices not restarted for over a year. Nothing is changed on any device.')) ?></p>
                 <?php if ($snmp !== null): ?>
                 <ul class="list-unstyled small mb-2">
@@ -291,7 +296,7 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                     <div class="col-md-4"><label class="form-label" for="snmp-community-<?= $sid ?>"><?= e(__('SNMPv2c community (v2c only)')) ?></label>
                         <input class="form-control form-control-sm" id="snmp-community-<?= $sid ?>" type="password" data-seal-part="community" autocomplete="new-password"></div>
                     <div class="col-12 form-text"><?= e(__('Use a read-only SNMP account on your devices. The passwords are sealed in your browser for this site\'s agent; Sentinel only relays them and cannot read them. Leave them empty to keep the current ones.')) ?></div>
-                    <div class="col-12"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-lock me-1" aria-hidden="true"></i><?= e(__('Save SNMP settings')) ?></button></div>
+                    <div class="col-12"><button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-lock me-1" aria-hidden="true"></i><?= e(__('Save SNMP settings')) ?></button></div>
                     <div class="col-12"><div class="alert alert-warning py-1 px-2 mb-0 d-none" data-seal-note role="status"></div></div>
                 </form>
                 <?php endif; ?>
@@ -301,14 +306,14 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                 <?php endif; ?>
                 </details>
                 <?php endif; ?>
-            </div>
+            </details>
             <?php // 1.78: Linux servers the agent signs in to over SSH (listed addresses, pinned host keys, the optional sealed password).
             $sshPw = $s['ssh'];
             $sshTargets = $s['ssh_targets'];
             $sshKey = (string) ($siteAgent['ssh_public_key'] ?? '');
             ?>
-            <div class="border-top mt-3 pt-3" id="ssh-<?= $sid ?>">
-                <h4 class="h6"><i class="bi bi-terminal me-1" aria-hidden="true"></i><?= e(__('Linux servers (signed in over SSH)')) ?></h4>
+            <details class="setup-block" id="ssh-<?= $sid ?>"<?= ($sshPw['cred_state'] ?? '') === 'failed' || array_filter($sshTargets, static fn (array $t): bool => !in_array((string) $t['status'], ['ok', 'new'], true)) !== [] ? ' open' : '' ?>>
+                <summary><i class="bi bi-terminal" aria-hidden="true"></i><?= e(__('Linux servers (signed in over SSH)')) ?> <span class="setup-state"><?= e(($sshPw['cred_state'] ?? '') === 'failed' ? __('has a problem') : ($sshTargets === [] ? __('not set up') : __('{n} server(s)', ['n' => count($sshTargets)]))) ?></span></summary>
                 <p class="small text-body-secondary mb-2"><?= e(__('The agent signs in to the servers you list, runs one fixed read-only command (the OS release and the installed packages) and matches the packages against the distribution\'s security data. Nothing is changed on the servers, and the package lists never leave Sentinel.')) ?></p>
                 <?php if ($sshTargets !== []): ?>
                 <div class="table-responsive"><table class="table table-sm small align-middle mb-2">
@@ -375,7 +380,7 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                             <option value="password"><?= e(__('Password (Linux agents only)')) ?></option>
                         </select></div>
                     <div class="col-12 form-text"><?= e(__('One private address inside the site\'s internal authorization. The first time, the agent pins the host key the server presents; if it ever changes, sign-in stops and you are alerted until you accept the new one here.')) ?></div>
-                    <div class="col-12"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i><?= e(__('Add server')) ?></button></div>
+                    <div class="col-12"><button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i><?= e(__('Add server')) ?></button></div>
                 </form>
                 <?php if ((string) ($siteAgent['box_key_pending'] ?? '') !== ''): ?>
                     <p class="small text-warning mt-2"><?= e(__('The agent reported a new key. Approve it (above) before setting a password.')) ?></p>
@@ -399,7 +404,7 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                         <input class="form-control form-control-sm font-monospace" id="ssh-pwuser-<?= $sid ?>" name="username" maxlength="32" required value="<?= e($sshPw['username'] ?? '') ?>"></div>
                     <div class="col-md-5"><label class="form-label" for="ssh-pass-<?= $sid ?>"><?= e($sshPw !== null && $sshPw['cred_state'] !== 'none' ? __('New password (leave empty to keep the current one)') : __('Password')) ?></label>
                         <input class="form-control form-control-sm" id="ssh-pass-<?= $sid ?>" type="password" data-seal-password autocomplete="new-password"></div>
-                    <div class="col-md-3 d-flex align-items-end"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-lock me-1" aria-hidden="true"></i><?= e(__('Save password')) ?></button></div>
+                    <div class="col-md-3 d-flex align-items-end"><button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-lock me-1" aria-hidden="true"></i><?= e(__('Save password')) ?></button></div>
                     <div class="col-12 form-text"><?= e(__('Sealed in your browser for this site\'s agent before it is sent. Sentinel only relays it and cannot read it.')) ?></div>
                     <div class="col-12"><div class="alert alert-warning py-1 px-2 mb-0 d-none" data-seal-note role="status"></div></div>
                 </form>
@@ -411,13 +416,13 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
                 <?php endif; ?>
                 </details>
                 <?php endif; ?>
-            </div>
+            </details>
             <?php // 1.79: Windows servers the agent signs in to over WinRM (listed addresses, pinned certificate keys, the sealed account).
             $winAcct = $s['winrm'];
             $winTargets = $s['winrm_targets'];
             ?>
-            <div class="border-top mt-3 pt-3" id="winrm-<?= $sid ?>">
-                <h4 class="h6"><i class="bi bi-windows me-1" aria-hidden="true"></i><?= e(__('Windows servers (signed in over WinRM)')) ?></h4>
+            <details class="setup-block" id="winrm-<?= $sid ?>"<?= ($winAcct['cred_state'] ?? '') === 'failed' || array_filter($winTargets, static fn (array $t): bool => !in_array((string) $t['status'], ['ok', 'new'], true)) !== [] ? ' open' : '' ?>>
+                <summary><i class="bi bi-windows" aria-hidden="true"></i><?= e(__('Windows servers (signed in over WinRM)')) ?> <span class="setup-state"><?= e(($winAcct['cred_state'] ?? '') === 'failed' ? __('has a problem') : ($winTargets === [] ? __('not set up') : __('{n} server(s)', ['n' => count($winTargets)]))) ?></span></summary>
                 <p class="small text-body-secondary mb-2"><?= e(__('The agent signs in over HTTPS to the servers you list, runs one fixed read-only PowerShell script (the Windows version and build, installed programs and updates) and compares the build with Microsoft\'s security updates. Nothing is changed on the servers, and the account needs no admin rights.')) ?></p>
                 <?php if ($winTargets !== []): ?>
                 <div class="table-responsive"><table class="table table-sm small align-middle mb-2">
@@ -476,7 +481,7 @@ Add-LocalGroupMember -Group 'Remote Management Users' -Member 'EXAMPLE\svc-senti
                         <input class="form-control form-control-sm font-monospace" id="winrm-ip-<?= $sid ?>" name="ip" maxlength="45" required placeholder="10.0.0.30"></div>
                     <div class="col-md-3"><label class="form-label" for="winrm-port-<?= $sid ?>"><?= e(__('HTTPS port')) ?></label>
                         <input class="form-control form-control-sm" id="winrm-port-<?= $sid ?>" name="port" type="number" min="1" max="65535" value="5986"></div>
-                    <div class="col-md-4 d-flex align-items-end"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i><?= e(__('Add server')) ?></button></div>
+                    <div class="col-md-4 d-flex align-items-end"><button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i><?= e(__('Add server')) ?></button></div>
                     <div class="col-12 form-text"><?= e(__('One private address inside the site\'s internal authorization. The first time, the agent pins the certificate the server presents (without signing in); if it ever changes, sign-in stops and you are alerted until you accept the new one here. The password is only ever sent to the pinned certificate.')) ?></div>
                 </form>
                 <?php if ((string) ($siteAgent['box_key_pending'] ?? '') !== ''): ?>
@@ -501,7 +506,7 @@ Add-LocalGroupMember -Group 'Remote Management Users' -Member 'EXAMPLE\svc-senti
                         <input class="form-control form-control-sm font-monospace" id="winrm-user-<?= $sid ?>" name="username" maxlength="104" required placeholder="EXAMPLE\svc-sentinel" value="<?= e($winAcct['username'] ?? '') ?>"></div>
                     <div class="col-md-5"><label class="form-label" for="winrm-pass-<?= $sid ?>"><?= e($winAcct !== null && $winAcct['cred_state'] !== 'none' ? __('New password (leave empty to keep the current one)') : __('Password')) ?></label>
                         <input class="form-control form-control-sm" id="winrm-pass-<?= $sid ?>" type="password" data-seal-password autocomplete="new-password"></div>
-                    <div class="col-md-3 d-flex align-items-end"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-lock me-1" aria-hidden="true"></i><?= e(__('Save account')) ?></button></div>
+                    <div class="col-md-3 d-flex align-items-end"><button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-lock me-1" aria-hidden="true"></i><?= e(__('Save account')) ?></button></div>
                     <div class="col-12 form-text"><?= e(__('Sealed in your browser for this site\'s agent before it is sent. Sentinel only relays it and cannot read it.')) ?></div>
                     <div class="col-12"><div class="alert alert-warning py-1 px-2 mb-0 d-none" data-seal-note role="status"></div></div>
                 </form>
@@ -513,7 +518,7 @@ Add-LocalGroupMember -Group 'Remote Management Users' -Member 'EXAMPLE\svc-senti
                 <?php endif; ?>
                 </details>
                 <?php endif; ?>
-            </div>
+            </details>
         </div>
         <?php endforeach; ?>
     </div>
