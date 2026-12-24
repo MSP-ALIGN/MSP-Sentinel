@@ -986,7 +986,10 @@ final class FindingsEngine
     public static function decisionHolds(string $key, array $row, array $issue): bool
     {
         if (!self::isCveKey($key)) {
-            return (string) $row['evidence'] === (string) $issue['evidence'];
+            // Since 1.85.3 a port's service name also says whether it is encrypted ("ssl/...", "https"). That alone is the same
+            // open port: it must not reopen what was decided before.
+            $plain = static fn (string $e): string => str_starts_with($key, 'port:') ? str_replace(['|ssl/', '|https'], ['|', '|http'], $e) : $e;
+            return $plain((string) $row['evidence']) === $plain((string) $issue['evidence']);
         }
         // A CVE finding: even with the same evidence (same version), newer data can add a CVE or make one's match stronger.
         $old = self::storedCves($key, $row);

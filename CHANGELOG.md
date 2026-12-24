@@ -14,10 +14,11 @@ The remaining medium fixes from the full review of the program.
 - **Scanning.** HTTPS on unusual ports (8006, 5001) is tested as HTTPS. DNS and email checks don't run after a scan was
   canceled or its window ended. Without nmap no scans are queued, instead of a failed one and an email every minute.
 - **Default-password tests** stop trying logins on a host at the first lockout or block, whatever the service. Each
-  account is written down before Sentinel tries it, so a run that dies halfway never leads to a second try.
+  account is written down before Sentinel tries it, so a run from Sentinel that dies halfway never leads to a second
+  try. (An agent that dies during an internal test doesn't remember this yet.)
 - **Reports** count only real fixes, like the Metrics page: not devices that are gone or an unlinked NinjaOne.
 - **Vulnerabilities.** Exploit likelihood (EPSS) is fetched for installed software and missing updates too, not only for
-  services on the internet. Firefox ESR is compared with the ESR versions; its CVEs were missed before.
+  services on the internet.
 - **Users.** A password or two-factor reset no longer locks out someone who signs in only with Microsoft. Unlinking
   someone's Microsoft account asks for your own password and says when it lifts a block. Breached addresses are masked in
   a finding's notes and history as well. A role with only the "due dates" right sees that form.

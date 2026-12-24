@@ -5,7 +5,7 @@ declare(strict_types=1);
 /**
  * End-to-end tests for 1.85.3: HTTPS on unusual ports, checks after a stop, default-password attempts that are never
  * repeated, honest "fixed" counts, EPSS for installed software, Microsoft sign-in after a reset, large uploads, a stuck
- * worker and old feeds, a failed upgrade, "localhost" names, duplicate devices, Firefox ESR and masked breach notes.
+ * worker and old feeds, a failed upgrade, "localhost" names, duplicate devices, NVD outages and masked breach notes.
  * Mock servers on 127.0.0.1 only; documentation addresses, made-up names and CVE numbers.
  */
 
@@ -14,8 +14,6 @@ use Sentinel\Scanning\DefaultCredentials;
 use Sentinel\Scanning\NmapXmlParser;
 use Sentinel\Tests\Assert;
 use Sentinel\Tests\TestContext;
-use Sentinel\Vulns\Cpe;
-use Sentinel\Vulns\FeedParser;
 
 /** The suite's client (made once), its default site and an admin session. */
 $client = static function (TestContext $ctx): array {
@@ -176,6 +174,17 @@ return [
         } finally {
             App::settings()->set('sso_required', '0');
         }
+        // By a request: a signed-in session is only sent to the change form while passwords are allowed.
+        $ctx->db->exec("UPDATE users SET must_change_password = 0 WHERE id = {$uid}");
+        $web = $ctx->login('medsso', 'Medsso-Pass-0003!');
+        $ctx->db->exec("UPDATE users SET must_change_password = 1 WHERE id = {$uid}");
+        Assert::redirect('/profile/password', $web->get('/'));
+        App::settings()->set('sso_required', '1');
+        try {
+            Assert::status(200, $web->get('/'));
+        } finally {
+            App::settings()->set('sso_required', '0');
+        }
     },
     'a line break never passes the return path, a route or a Microsoft ID' => function (TestContext $ctx): void {
         Assert::same('/clients/1?a=b', \Sentinel\Auth\Auth::safeReturnPath('/clients/1?a=b'));
@@ -238,22 +247,37 @@ return [
             }
         }
     },
-    'installer: a failed upgrade keeps the jobs paused once the code was replaced' => function (TestContext $ctx): void {
+    'installer: a failed upgrade keeps the jobs paused once the code was replaced, also when the second try stops early' => function (TestContext $ctx): void {
         $src = (string) file_get_contents(dirname(__DIR__, 2) . '/install/install.sh');
-        Assert::same(1, preg_match('/^  upgrade_exit\(\) \{\n.*?^  \}$/ms', $src, $m), 'found');
+        $from = strpos($src, '  held=/etc/msp-sentinel/cron.held');
+        $to = strpos($src, "  if [ \"\$dry\" -eq 0 ]; then\n    waited=0", (int) $from);
+        Assert::true($from !== false && $to !== false, 'found');
+        Assert::same(1, preg_match('/  if \[ "\$dry" -eq 0 \]; then\n    \[ -f "\$marker" \].*?\n  fi\n(?=  run rsync -a --delete)/s', $src, $replace), 'right before the code is replaced');
         $dir = dirname($ctx->configPath) . '/upgrade-test';
         @mkdir($dir);
-        foreach ([[0, false], [1, true]] as [$replaced, $paused]) {
-            @unlink($dir . '/active');
-            file_put_contents($dir . '/cron.paused', "jobs\n");
-            $fn = str_replace(['/etc/msp-sentinel/cron.paused', '/etc/cron.d/msp-sentinel'], [$dir . '/cron.paused', $dir . '/active'], $m[0]);
-            file_put_contents($dir . '/t.sh', "set -euo pipefail\nnew_version=9.9.9 old_version=9.9.8 code_replaced={$replaced}\n{$fn}\ntrap upgrade_exit EXIT\nfalse\n");
+        // The real script's parts, in a sandbox folder, stopping before or after the code is replaced.
+        $upgrade = static function (string $old, bool $replaced, int $dry = 0) use ($src, $from, $to, $replace, $dir): string {
+            $body = substr($src, (int) $from, $to - (int) $from) . ($replaced ? $replace[0] : '');
+            file_put_contents($dir . '/t.sh', "set -euo pipefail\nrun() { [ \"\$dry\" -eq 1 ] || \"\$@\"; }\ndry={$dry} new_version=9.9.9 old_version={$old}\n"
+                . str_replace(['/etc/msp-sentinel/', '/etc/cron.d/msp-sentinel'], [$dir . '/', $dir . '/active'], $body) . "false\n");
             $out = [];
             exec('bash ' . escapeshellarg($dir . '/t.sh') . ' 2>&1', $out, $code);
-            Assert::same([1, $paused, !$paused], [$code, is_file($dir . '/cron.paused'), is_file($dir . '/active')], $replaced ? 'after the code was replaced' : 'before');
-            Assert::same($paused, str_contains(implode("\n", $out), 'stay PAUSED'));
-        }
-        Assert::true(strpos($src, "  code_replaced=1\n") < strpos($src, 'run rsync -a --delete') && strpos($src, "  code_replaced=1\n") > strpos($src, 'say "Backing up first"'), 'set right before the code is replaced');
+            clearstatcache();
+            Assert::same(1, $code);
+            return implode("\n", $out);
+        };
+        $active = static fn (): bool => is_file($dir . '/active');
+        file_put_contents($dir . '/active', "jobs\n");
+        Assert::notContains('PAUSED', $upgrade('9.9.8', false));
+        Assert::true($active(), 'stopped before the code was replaced: jobs run again');
+        $upgrade('9.9.8', true, 1);
+        Assert::true($active() && !is_file($dir . '/upgrade.incomplete'), 'a dry run changes nothing');
+        Assert::contains('stay PAUSED', $upgrade('9.9.8', true));
+        Assert::true(!$active() && !is_file($dir . '/cron.paused'), 'paused, and not under the name "Update now" puts back');
+        $second = $upgrade('9.9.9', false); // VERSION is the new one by now
+        Assert::contains('stay PAUSED', $second);
+        Assert::contains('To go back to 9.9.8', $second);
+        Assert::true(!$active() && is_file($dir . '/cron.held'), 'a second try that stops early leaves them paused');
     },
     'devices: "localhost" is never a name; any address counts as no name' => function (TestContext $ctx) use ($client, $device, $one): void {
         [$cid, $site] = $client($ctx);
@@ -283,26 +307,54 @@ return [
         $ctx->db->exec("UPDATE devices SET last_seen = UTC_TIMESTAMP() - INTERVAL 71 HOUR WHERE id = {$agent}");
         App::inventory()->refreshMerges($cid);
         Assert::same($rmm, (int) $into(), 'off for three days: still the same computer');
-        // Something answers at that address while the RMM has been without contact for days: maybe another machine.
-        $ctx->db->exec("UPDATE devices SET last_seen = UTC_TIMESTAMP() WHERE id = {$agent}");
+        // It answers again: the RMM gets the chance to report it first. A later sync still without contact: maybe another machine.
+        $ctx->db->exec("INSERT INTO source_links (client_id, source, org_id, org_name, linked_by, linked_at, last_sync_at, last_sync_status) VALUES ({$cid}, 'ninjaone', 'med-org', 'Med Org', 1, UTC_TIMESTAMP(), UTC_TIMESTAMP() - INTERVAL 3 HOUR, 'ok')");
+        $ctx->db->exec("UPDATE devices SET last_seen = UTC_TIMESTAMP() - INTERVAL 1 HOUR WHERE id = {$agent}");
+        App::inventory()->refreshMerges($cid);
+        Assert::same($rmm, (int) $into(), 'back on, before the next sync: one device');
+        $ctx->db->exec("UPDATE source_links SET last_sync_at = UTC_TIMESTAMP() WHERE client_id = {$cid}");
         App::inventory()->refreshMerges($cid);
         Assert::same(null, $into(), 'came apart');
         $ctx->db->exec("DELETE FROM devices WHERE id IN ({$agent}, {$rmm})");
+        $ctx->db->exec("DELETE FROM source_links WHERE client_id = {$cid}");
     },
-    'CVEs: Firefox ESR is compared with the ESR versions, regular Firefox with its own' => function (TestContext $ctx): void {
-        $esr = Cpe::matchString(Cpe::parse('cpe:/a:mozilla:firefox:128.0.3::~~esr~~~'));
-        Assert::same('cpe:2.3:a:mozilla:firefox:128.0.3:*:*:*:esr', $esr);
-        Assert::same('cpe:2.3:a:mozilla:firefox:128.0.3', Cpe::matchString(Cpe::parse('cpe:/a:mozilla:firefox:128.0.3')), 'regular Firefox unchanged');
-        $match = static fn (string $edition, string $end): array => ['vulnerable' => true, 'criteria' => 'cpe:2.3:a:mozilla:firefox:*:*:*:*:' . $edition . ':*:*:*', 'versionEndExcluding' => $end];
-        $conf = static fn (array ...$m): array => [['nodes' => [['cpeMatch' => $m]]]];
-        $range = static fn (array $c, string $v, string $ed): string => FeedParser::rangeFor($c, 'cpe:2.3:a:mozilla:firefox:', $v, '', $ed);
-        $both = $conf($match('esr', '128.4.0'), $match('-', '132.0'));
-        Assert::same(['in', 'out', 'in', 'out'], [$range($both, '128.3.0', 'esr'), $range($both, '128.4.0', 'esr'), $range($both, '131.0', ''), $range($both, '132.0', '')]);
-        // A CVE that lists only regular versions doesn't confirm ESR; one that lists only ESR says nothing about regular.
-        Assert::same(['unbounded', 'out'], [$range($conf($match('*', '132.0')), '128.3.0', 'esr'), $range($conf($match('esr', '128.4.0')), '127.0', '')]);
-        Assert::same('in', $range($conf($match('*', '132.0')), '131.0', ''));
-        // Mixed: the ESR line is judged by its own entry when a CVE has one.
-        Assert::same('out', $range($conf($match('esr', '128.4.0'), $match('*', '132.0')), '128.5.0', 'esr'));
+    'NVD: a product it refuses is no outage, a refused key is; a port that is encrypted is the same port' => function (TestContext $ctx) use ($one): void {
+        // Only this test's lookups are due.
+        $ctx->db->exec('UPDATE cpe_queries SET last_needed = last_needed - INTERVAL 400 DAY');
+        $nvd = $ctx->db->query("SELECT * FROM feed_status WHERE name = 'nvd'")->fetch(PDO::FETCH_ASSOC);
+        $due = static function (int $n) use ($ctx): void {
+            $ctx->db->exec("DELETE FROM cpe_queries WHERE query LIKE 'cpe:2.3:a:example:refused%'");
+            for ($i = 1; $i <= $n; $i++) {
+                $ctx->db->exec("INSERT INTO cpe_queries (query, status, last_needed, created_at) VALUES ('cpe:2.3:a:example:refused{$i}:1.0', 'pending', UTC_TIMESTAMP(), UTC_TIMESTAMP())");
+            }
+        };
+        $ok = static fn (): int => (int) $one($ctx, "SELECT last_success > '2000-01-02' FROM feed_status WHERE name = 'nvd'");
+        try {
+            $ctx->db->exec("REPLACE INTO feed_status (name, last_attempt, last_success, message, item_count) VALUES ('nvd', UTC_TIMESTAMP(), '2000-01-01', '', 0)");
+            $due(1);
+            Assert::same(0, App::feedUpdater()->refreshNvd(10)['failed'], 'one refused product');
+            Assert::same(1, $ok(), 'the feed works');
+            $ctx->db->exec("UPDATE feed_status SET last_success = '2000-01-01' WHERE name = 'nvd'");
+            $due(3);
+            Assert::same(3, App::feedUpdater()->refreshNvd(10)['failed'], 'everything refused: the API key, or an outage');
+            Assert::same(0, $ok(), 'not refreshed');
+        } finally {
+            $due(0);
+            $ctx->db->exec('UPDATE cpe_queries SET last_needed = last_needed + INTERVAL 400 DAY');
+            $ctx->db->exec("DELETE FROM feed_status WHERE name = 'nvd'");
+            if ($nvd !== false) {
+                $ctx->db->prepare('INSERT INTO feed_status (' . implode(',', array_keys($nvd)) . ') VALUES (' . implode(',', array_fill(0, count($nvd), '?')) . ')')->execute(array_values($nvd));
+            }
+        }
+        App::vulns()->recordFeed('msrc', true, []);
+        Assert::true($one($ctx, "SELECT last_success FROM feed_status WHERE name = 'msrc'") !== null, 'recorded while needed');
+        App::vulns()->recordFeed('msrc', false, []);
+        Assert::same(0, (int) $one($ctx, "SELECT COUNT(*) FROM feed_status WHERE name = 'msrc'"), 'forgotten when not needed');
+        $holds = static fn (string $key, string $was, string $now): bool => \Sentinel\Findings\FindingsEngine::decisionHolds($key, ['evidence' => $was], ['evidence' => $now]);
+        Assert::same([true, true, true, false], [$holds('port:203.0.113.240:902', '902|vmware-auth', '902|ssl/vmware-auth'), $holds('port:203.0.113.240:5986', '5986|http', '5986|https'),
+            $holds('port:203.0.113.240:21', '21|ftp', '21|ftp'), $holds('port:203.0.113.240:21', '21|ftp', '21|ssh')]);
+        $r = (new DefaultCredentials(\Sentinel\Scanning\Connector::fromConfig(App::config()), 0.0))->check('203.0.113.72', [['port' => 6379, 'service' => 'ssl/redis', 'product' => '']], static fn (): bool => false);
+        Assert::same(['redis', 'error'], [$r[0]['service'] ?? null, $r[0]['result'] ?? null], 'behind TLS: undecided, not fine');
     },
     'findings: breached addresses in notes are masked for people who may not see them' => function (TestContext $ctx) use ($client): void {
         [$cid] = $client($ctx);

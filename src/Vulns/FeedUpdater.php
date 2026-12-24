@@ -110,7 +110,6 @@ final class FeedUpdater
         $fields = preg_split('/(?<!\\\\):/', $query) ?: [];
         $queryVersion = stripslashes((string) ($fields[5] ?? ''));
         $queryUpdate = stripslashes((string) ($fields[6] ?? ''));
-        $queryEdition = stripslashes((string) ($fields[9] ?? ''));
         $cves = [];
         $total = 0;
         for ($page = 0; $page < self::NVD_MAX_PAGES; $page++) {
@@ -119,7 +118,7 @@ final class FeedUpdater
                 'virtualMatchString' => $query, 'startIndex' => $page * self::NVD_PAGE, 'resultsPerPage' => self::NVD_PAGE,
             ]);
             $answer = $this->http->getJson($url, $this->nvdKey !== null ? ['apiKey: ' . $this->nvdKey] : []);
-            $parsed = FeedParser::nvdPage($answer, $prefix, $queryVersion, $queryUpdate, $queryEdition);
+            $parsed = FeedParser::nvdPage($answer, $prefix, $queryVersion, $queryUpdate);
             $total = $parsed['total'];
             // A page with fewer rows than NVD itself counts is cut short: a failure, never "the rest was fixed" (1.85.2).
             if (count($answer['vulnerabilities']) < min(self::NVD_PAGE, $total - $page * self::NVD_PAGE)) {
@@ -170,10 +169,14 @@ final class FeedUpdater
             $this->repo->feedStatus('nvd', false, "Fetched {$ok}, then NVD asked us to wait: " . $ex->getMessage());
             return ['ok' => $ok, 'failed' => $failed + 1, 'blocked' => true];
         }
-        if ($ok === 0) {
-            $refused = 0; // nothing worked: NVD also answers 404 for an API key it doesn't accept
+        // NVD also answers 404 for an API key it doesn't accept: then every lookup fails, not just the one or two it refuses
+        // each time (good answers are kept for a week, so a run can consist of only those).
+        if ($ok === 0 && ($refused >= 3 || ($this->repo->feedStatuses()['nvd']['last_success'] ?? null) === null)) {
+            $refused = 0;
         }
-        $this->repo->feedStatus('nvd', $failed === $refused, $failed === 0 ? "Fetched {$ok} product queries." : "Fetched {$ok}, {$failed} failed.", $ok);
+        // The feed works when most lookups did: one product that keeps failing doesn't make all data "old".
+        $real = $failed - $refused;
+        $this->repo->feedStatus('nvd', $real === 0 || $real * 2 <= $ok, $failed === 0 ? "Fetched {$ok} product queries." : "Fetched {$ok}, {$failed} failed.", $ok);
         return ['ok' => $ok, 'failed' => $failed - $refused, 'blocked' => false];
     }
 

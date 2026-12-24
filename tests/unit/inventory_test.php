@@ -18,7 +18,7 @@ return [
     'software catalog: anchored names, clean versions, nothing guessed' => function (TestContext $ctx): void {
         Assert::same(['product' => 'Google Chrome', 'cpe' => 'cpe:/a:google:chrome:120.0.6099.130'], SoftwareCatalog::identify('Google Chrome', '120.0.6099.130'));
         Assert::same('cpe:/a:mozilla:firefox:121.0', SoftwareCatalog::identify('Mozilla Firefox (x64 en-US)', '121.0')['cpe'] ?? null);
-        Assert::same('cpe:/a:mozilla:firefox:115.6.0::~~esr~~~', SoftwareCatalog::identify('Mozilla Firefox 115.6.0 ESR (x64 en-US)', '115.6.0')['cpe'] ?? null, 'ESR is its own product');
+        Assert::same('cpe:/a:mozilla:firefox_esr:115.6.0', SoftwareCatalog::identify('Mozilla Firefox 115.6.0 ESR (x64 en-US)', '115.6.0')['cpe'] ?? null, 'ESR is its own product');
         Assert::same('cpe:/a:7-zip:7-zip:23.01', SoftwareCatalog::identify('7-Zip 23.01 (x64)', '')['cpe'] ?? null, 'version from the name');
         Assert::same('cpe:/a:notepad-plus-plus:notepad++:8.6.2', SoftwareCatalog::identify('Notepad++ (64-bit x64)', '8.6.2')['cpe'] ?? null);
         Assert::same('cpe:/a:python:python:3.12.1', SoftwareCatalog::identify('Python 3.12.1 (64-bit)', '3.12.1150.0')['cpe'] ?? null, 'Windows Python version decoded');

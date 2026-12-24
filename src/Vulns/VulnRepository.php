@@ -422,6 +422,21 @@ final class VulnRepository
     }
 
     /**
+     * Record a refresh of data that only some installs need (Microsoft, Linux distributions; 1.85.3), so the health check
+     * sees when it gets old. Not needed (any more): forgotten, so it isn't reported as old for ever.
+     *
+     * @param list<string> $errors what failed (can hold text from the feed's server: untrusted, escaped where shown)
+     */
+    public function recordFeed(string $name, bool $needed, array $errors): void
+    {
+        if ($needed) {
+            $this->feedStatus($name, $errors === [], implode('; ', $errors));
+            return;
+        }
+        $this->db->prepare('DELETE FROM feed_status WHERE name = :n')->execute(['n' => $name]);
+    }
+
+    /**
      * All feed status rows, keyed by name.
      *
      * @return array<string,array<string,mixed>>

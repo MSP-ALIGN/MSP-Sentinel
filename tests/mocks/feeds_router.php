@@ -71,6 +71,11 @@ if ($path === '/rest/json/cves/2.0') {
         echo '{"message":"slow down"}';
         exit;
     }
+    // 1.85.3: products NVD doesn't accept.
+    if (preg_match('/^cpe:2\.3:a:example:refused\d:1\.0$/', $match) === 1) {
+        http_response_code(404);
+        exit;
+    }
     $map = ['cpe:2.3:a:openbsd:openssh:8.9p1' => 'nvd_openssh.json', 'cpe:2.3:a:openbsd:openssh:8' => 'nvd_openssh.json', 'cpe:2.3:a:openbsd:openssh:8.9:p1' => 'nvd_openssh_split.json',
             'cpe:2.3:a:example:webserver' => 'nvd_webserver.json', 'cpe:2.3:a:jquery:jquery:1.12.4' => 'nvd_jquery.json',
             'cpe:2.3:a:google:chrome:120.0.6099.130' => 'nvd_chrome.json',

@@ -93,6 +93,8 @@ write_service_files() {
   render php-fpm-pool.conf | write_file "/etc/php/${PHPV}/fpm/pool.d/msp-sentinel.conf" 0644
   render cron | write_file /etc/cron.d/msp-sentinel 0644
   render logrotate | write_file /etc/logrotate.d/msp-sentinel 0644
+  # The migrations ran and the new cron file was just written: nothing is left over from an upgrade that stopped.
+  run rm -f /etc/msp-sentinel/upgrade.incomplete /etc/msp-sentinel/cron.paused /etc/msp-sentinel/cron.held
   write_web_update
 }
 # "Update now" in the web interface: a root-owned runner started by a systemd path unit when the web app creates
@@ -208,26 +210,29 @@ if [ "$mode" = upgrade ]; then
   fi
   say "Upgrading $old_version -> $new_version"
   say "Stopping the scheduled jobs while the code changes"
-  # Already paused when an earlier upgrade stopped partway (see upgrade_exit).
-  if [ -f /etc/cron.d/msp-sentinel ] || [ ! -f /etc/msp-sentinel/cron.paused ]; then
+  # Put the jobs back when the upgrade stops before the code was replaced. After that, new code would run against a
+  # database that isn't upgraded: the jobs' file is then held under another name (which "Update now" doesn't put back),
+  # what to do next is printed, and it stays so, also for a second try that stops early, until an upgrade finishes.
+  held=/etc/msp-sentinel/cron.held
+  marker=/etc/msp-sentinel/upgrade.incomplete   # exists from replacing the code until the migrations ran: the old version
+  if [ -f "$marker" ]; then
+    old_version="$(tr -cd '0-9A-Za-z.-' < "$marker" | head -c 40)"
+    echo "  An earlier upgrade from $old_version did not finish: continuing it. The jobs are paused already."
+  elif [ -f /etc/cron.d/msp-sentinel ] || [ ! -f /etc/msp-sentinel/cron.paused ]; then
     run mv -f /etc/cron.d/msp-sentinel /etc/msp-sentinel/cron.paused
   fi
-  # Put the jobs back when the upgrade stops before the code was replaced. After that, new code would run against a
-  # database that isn't upgraded: the jobs stay paused, and what to do next is printed.
-  code_replaced=0
   upgrade_exit() {
-    [ -f /etc/msp-sentinel/cron.paused ] || return 0
-    if [ "$code_replaced" -eq 0 ]; then
-      mv -f /etc/msp-sentinel/cron.paused /etc/cron.d/msp-sentinel || true
+    if [ ! -f "$marker" ]; then
+      [ ! -f /etc/msp-sentinel/cron.paused ] || mv -f /etc/msp-sentinel/cron.paused /etc/cron.d/msp-sentinel || true
       return 0
     fi
     {
       printf '\nThe upgrade to %s did not finish, so the scheduled jobs (scans, alerts, backups) stay PAUSED.\n' "$new_version"
       printf 'Fix the problem shown above, then run the same upgrade again: it continues where it stopped.\n'
-      printf 'To go back to %s instead, follow "Rolling back" in docs/upgrade.md. The backup made before this upgrade is in\n/var/backups/msp-sentinel.\n' "$old_version"
+      printf 'To go back to %s instead, follow "Rolling back" in docs/upgrade.md. The backup made before the upgrade is in\n/var/backups/msp-sentinel.\n' "$old_version"
     } >&2
   }
-  trap upgrade_exit EXIT
+  [ "$dry" -eq 1 ] || trap upgrade_exit EXIT
   if [ "$dry" -eq 0 ]; then
     waited=0
     while pgrep -u sentinel -f "$APP_DIR/bin/(worker|feeds|discover|backup).php" >/dev/null; do
@@ -241,14 +246,16 @@ if [ "$mode" = upgrade ]; then
   run runuser -u sentinel -- sh -c '[ -f /etc/msp-sentinel/backup.env ] && . /etc/msp-sentinel/backup.env; exec "$0" "$1"/bin/backup.php --dir=/var/backups/msp-sentinel --keep=14 ${SENTINEL_BACKUP_ENCRYPT:+--encrypt}' "$PHP_BIN" "$APP_DIR"
   say "Replacing the code (config and storage are kept)"
 stamp_repo
-  code_replaced=1
+  if [ "$dry" -eq 0 ]; then
+    [ -f "$marker" ] || printf '%s\n' "$old_version" > "$marker"
+    [ ! -f /etc/msp-sentinel/cron.paused ] || mv -f /etc/msp-sentinel/cron.paused "$held"
+  fi
   run rsync -a --delete --exclude '/config/config.php*' --exclude /storage/ --exclude /dist/ "$SRC/" "$APP_DIR/"
   fix_permissions
   say "Database migrations"
   run runuser -u sentinel -- "$PHP_BIN" "$APP_DIR/bin/migrate.php"
   say "Service files (PHP-FPM pool, cron, log rotation)"
   write_service_files
-  run rm -f /etc/msp-sentinel/cron.paused   # the new cron file was just written
   run systemctl reload "php${PHPV}-fpm"
   raise_upload_limit
   say "Health check"

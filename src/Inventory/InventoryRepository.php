@@ -254,6 +254,9 @@ final class InventoryRepository
      */
     private function patchGap(int $clientId, string $source, array $devices): bool
     {
+        if ($devices === []) {
+            return false; // no devices at all says nothing about updates (nor starts the clock)
+        }
         $set = $this->db->prepare('UPDATE source_links SET patches_empty_since = IF(:empty = 1, COALESCE(patches_empty_since, UTC_TIMESTAMP()), NULL) WHERE client_id = :c AND source = :s');
         foreach ($devices as $d) {
             if ((array) ($d['patches'] ?? []) !== []) {
@@ -490,6 +493,10 @@ final class InventoryRepository
                 $agentSitesAt[$ip][(int) $a['site_id']] = true;
             }
         }
+        // When the client's RMM last answered (a failed sync says nothing).
+        $stmt = $this->db->prepare("SELECT COALESCE(MAX(IF(last_sync_status IN ('ok', 'partial'), UNIX_TIMESTAMP(last_sync_at), 0)), UNIX_TIMESTAMP()) FROM source_links WHERE client_id = :c");
+        $stmt->execute(['c' => $clientId]);
+        $synced = (int) $stmt->fetchColumn();
         $set = $this->db->prepare('UPDATE devices SET merged_into = :t, merge_state = :s WHERE id = :id');
         $changed = 0;
         foreach ($agentRows as $a) {
@@ -541,9 +548,10 @@ final class InventoryRepository
             }
             // 4. Already merged, and the RMM lost contact with that computer: still the same one while the agent hasn't seen the
             // address answer for more than a day after that either (1.85.3: a PC that was off for a weekend came apart into two
-            // records, and a false "not managed" warning). Something answering there later may be another machine.
+            // records, and a false "not managed" warning). When it answers again, the RMM gets the chance to say so first: only
+            // after a later good sync that still has no contact may it be another machine.
             $was = $a['merged_into'] !== null ? (int) $a['merged_into'] : null;
-            if ($target === null && $was !== null && ($contact[$was] ?? null) !== null && !$fresh[$was] && (int) $a['seen'] <= $contact[$was] + 86400
+            if ($target === null && $was !== null && ($contact[$was] ?? null) !== null && !$fresh[$was] && ((int) $a['seen'] <= $contact[$was] + 86400 || (int) $a['seen'] > $synced)
                 && !$contradicts($was) && ($own === [] || array_intersect($own, $names[$was]) !== [])) {
                 $target = $was;
             }

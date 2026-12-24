@@ -38,6 +38,9 @@ final class Housekeeping
     public function tick(): void
     {
         $this->settings->set('worker_last_tick', gmdate('Y-m-d H:i:s'));
+        if ($this->settings->fresh('worker_last_done') === '') {
+            $this->finished(); // nothing finished yet since installing or upgrading: measure from now
+        }
         foreach ([fn () => $this->updates->check(), fn () => $this->retention->run(), fn () => $this->itflowSync === null ? null : ($this->itflowSync)(),
                   fn () => $this->itflowTickets === null ? null : ($this->itflowTickets)(), fn () => $this->breach === null ? null : ($this->breach)(),
                   fn () => $this->backupWatch === null ? null : ($this->backupWatch)()] as $job) {

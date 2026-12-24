@@ -101,6 +101,11 @@ final class DefaultCredentials
                 continue;
             }
             $login = !in_array($kind, ['redis', 'mongodb', 'elasticsearch', 'memcached'], true);
+            if ($kind !== 'http_basic' && $kind !== 'elasticsearch' && str_starts_with(strtolower((string) ($p['service'] ?? '')), 'ssl/')) {
+                // These checks speak plain connections only: undecided, never "tested and fine".
+                $out[] = ['port' => $port, 'service' => $kind, 'result' => 'error', 'user' => '', 'masked' => '', 'tried' => 0];
+                continue;
+            }
             if ($locked && $login) {
                 continue; // the host signaled a lockout or block: no more logins on any of its services (1.85.3)
             }
@@ -161,6 +166,8 @@ final class DefaultCredentials
         if (str_contains($product, 'elasticsearch') || str_contains($product, 'opensearch') || $port === 9200) {
             return 'elasticsearch';
         }
+        // Encrypted variants ("ssl/redis"; 1.85.3) are the same service: check() reports them as not testable.
+        $service = str_starts_with($service, 'ssl/') && !str_starts_with($service, 'ssl/http') ? substr($service, 4) : $service;
         return match (true) {
             $service === 'ftp' || ($port === 21 && $service === '') => 'ftp',
             $service === 'mysql' || ($port === 3306 && $service === '') => 'mysql',

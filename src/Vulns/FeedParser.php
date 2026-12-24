@@ -36,7 +36,7 @@ final class FeedParser
      *
      * @return array{total:int, cves:list<array{cve_id:string,summary:string,cvss_score:?float,cvss_severity:string,cvss_version:string,published:?string,last_modified:?string,platforms:list<string>,range:string}>}
      */
-    public static function nvdPage(array $page, ?string $productPrefix = null, string $queryVersion = '', string $queryUpdate = '', string $queryEdition = ''): array
+    public static function nvdPage(array $page, ?string $productPrefix = null, string $queryVersion = '', string $queryUpdate = ''): array
     {
         // 1.85.2: an answer without its count or its list (an error page as JSON, "{}") is a failure, never "no CVEs":
         // storing it would close real findings as fixed.
@@ -56,7 +56,7 @@ final class FeedParser
                 continue;
             }
             // 1.85.1: Sentinel checks the version against the CVE's own ranges (without a version or prefix: unbounded).
-            $range = $productPrefix !== null && $queryVersion !== '' ? self::rangeFor((array) ($cve['configurations'] ?? []), $productPrefix, $queryVersion, $queryUpdate, $queryEdition) : 'unbounded';
+            $range = $productPrefix !== null && $queryVersion !== '' ? self::rangeFor((array) ($cve['configurations'] ?? []), $productPrefix, $queryVersion, $queryUpdate) : 'unbounded';
             if ($range === 'out') {
                 continue;
             }
@@ -99,11 +99,8 @@ final class FeedParser
      *
      * @param array<mixed> $configurations
      */
-    public static function rangeFor(array $configurations, string $productPrefix, string $version, string $update = '', string $edition = ''): string
+    public static function rangeFor(array $configurations, string $productPrefix, string $version, string $update = ''): string
     {
-        $edition = strtolower($edition);
-        $editions = $edition !== '' ? self::editions($configurations, $productPrefix) : [];
-        $skipped = false;
         $prefix = strtolower($productPrefix);
         $update = strtolower($update);
         // The version with its update ("8.9" + "p1" = "8.9p1"), as ranges and exact versions are compared (1.85.1 review).
@@ -123,16 +120,6 @@ final class FeedParser
                     continue;
                 }
                 $f = self::cpeFields(strtolower($m['criteria']));
-                // Software editions (1.85.3): Firefox ESR has its own version line, listed next to the regular one. An entry for
-                // the other line says nothing about this one. When a CVE names no ESR versions at all, its general range is
-                // about regular Firefox: for ESR that is a match that can't be confirmed.
-                $critEdition = stripslashes($f[9] ?? '*');
-                if ($edition !== '' ? !in_array($critEdition, ['*', $edition], true) || ($critEdition === '*' && isset($editions[$edition]))
-                    : $critEdition === 'esr' && str_ends_with($prefix, ':mozilla:firefox:')) {
-                    $skipped = true;
-                    continue;
-                }
-                $general = $edition !== '' && $critEdition === '*';
                 $critVersion = stripslashes($f[5] ?? '*');
                 $critUpdate = stripslashes($f[6] ?? '*');
                 $bounds = [];
@@ -166,7 +153,6 @@ final class FeedParser
                     }
                     $verdict = $in ? 'in' : 'out';
                 }
-                $verdict = $general && $verdict === 'in' ? 'unbounded' : $verdict;
                 if ($best === null || $rank[$verdict] > $rank[$best]) {
                     $best = $verdict;
                 }
@@ -181,30 +167,7 @@ final class FeedParser
             }
         }
         // Only a clear "outside every range" drops a CVE; a close call is unverified (shown, never a Fail).
-        if ($best === null && $skipped) {
-            return 'out'; // only another edition is listed
-        }
         return $best === null || ($best === 'out' && $uncertain) ? 'unbounded' : $best;
-    }
-
-    /**
-     * The software editions a CVE's vulnerable entries name for one product ("*" and "-" left out).
-     *
-     * @param array<mixed> $configurations untrusted JSON, as in rangeFor()
-     * @return array<string,true>
-     */
-    private static function editions(array $configurations, string $productPrefix): array
-    {
-        $out = [];
-        array_walk_recursive($configurations, static function (mixed $v, mixed $k) use (&$out, $productPrefix): void {
-            if ($k === 'criteria' && is_string($v) && str_starts_with(strtolower($v), strtolower($productPrefix))) {
-                $e = stripslashes(self::cpeFields(strtolower($v))[9] ?? '*');
-                if (!in_array($e, ['*', '-', ''], true)) {
-                    $out[$e] = true;
-                }
-            }
-        });
-        return $out;
     }
 
     /**
