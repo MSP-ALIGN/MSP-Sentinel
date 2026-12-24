@@ -163,7 +163,7 @@ Earlier releases of MSP Sentinel, newest first. The latest ones are under [What'
   version-control folders, debug consoles, info pages, directory listings and log files (about 60 paths, each proven by
   content), alongside the edge-device checks and the template pack. Agents need 1.77.0 to run them inside.
 
-Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.md](CHANGELOG.md).
+Older releases: [release history](whats-new.md). Every change: [CHANGELOG.md](../CHANGELOG.md).
 
 ### 1.76.0 (2026-12-04): Check templates for pen-test engagements
 
@@ -187,7 +187,7 @@ Older releases: [release history](docs/whats-new.md). Every change: [CHANGELOG.m
 - **Fixed: vulnerability feeds on MariaDB 11.** Clearing NVD's "wait until" deadline failed on MariaDB 11 in strict
   mode (the version Debian 13 ships). Found by the new automated test run on every pull request.
 - **Automated tests on every pull request.** The full test suite now runs on GitHub for every pull request and push
-  (PHP 8.4, MariaDB 11). Maintainers have a release checklist in [docs/releasing.md](docs/releasing.md).
+  (PHP 8.4, MariaDB 11). Maintainers have a release checklist in [docs/releasing.md](releasing.md).
 
 ### 1.75.0 (2026-12-04): Admin-side Microsoft sign-in
 

@@ -148,6 +148,12 @@ final class AlertService
         if ($this->isDemo($clientId)) {
             return; // demo clients never alert anyone
         }
+        // The same failure for the same client at most once a day (1.85.3): a broken server must not send one per attempt.
+        $seen = $this->db->prepare("SELECT COUNT(*) FROM notifications WHERE kind = 'scan_failed' AND link = :l AND body = :b AND created_at > UTC_TIMESTAMP() - INTERVAL 20 HOUR");
+        $seen->execute(['l' => '/clients/' . $clientId . '/scans', 'b' => mb_substr($message, 0, 2000)]);
+        if ((int) $seen->fetchColumn() > 0) {
+            return;
+        }
         $client = (string) $this->db->query('SELECT name FROM clients WHERE id = ' . (int) $clientId)->fetchColumn();
         $title = __('Scan #{id} for {client} failed', ['id' => $jobId, 'client' => $client]);
         $this->notifyUsers('scan_failed', 'warn', $title, $message, '/clients/' . $clientId . '/scans', 'system.manage', $clientId);
@@ -194,6 +200,7 @@ final class AlertService
             'oui' => __('The network-card maker list (IEEE) could not be refreshed'),
             'eol' => __('The firmware end-of-life feed could not be refreshed'),
             'osv' => __('The Linux distribution security data could not be refreshed'),
+            'job' => __('The vulnerability data job is not running'),
             'msrc' => __('Microsoft\'s security update data could not be refreshed'),
             default => __('The {feed} vulnerability feed could not be refreshed', ['feed' => strtoupper($feed)]),
         };

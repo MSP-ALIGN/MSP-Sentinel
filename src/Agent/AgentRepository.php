@@ -493,7 +493,7 @@ final class AgentRepository
     public function jobsFor(int $agentId): array
     {
         $this->db->exec("UPDATE agent_jobs SET status = 'expired', finished_at = UTC_TIMESTAMP() WHERE status IN ('queued','sent') AND expires_at < UTC_TIMESTAMP()");
-        $stmt = $this->db->prepare("SELECT * FROM agent_jobs WHERE agent_id = :a AND status = 'queued' AND cancel_requested = 0 ORDER BY id LIMIT 3");
+        $stmt = $this->db->prepare("SELECT * FROM agent_jobs WHERE agent_id = :a AND status = 'queued' AND cancel_requested = 0 ORDER BY id LIMIT 1"); // one: a second would wait at the agent without a lease (1.85.3)
         $stmt->execute(['a' => $agentId]);
         return $stmt->fetchAll();
     }

@@ -171,6 +171,12 @@ $invalid = static fn (string $f): string => !empty($errors[$f]) ? ' is-invalid' 
         <div class="card-header"><h2 class="card-title h6 mb-0"><?= e(__('Microsoft account')) ?></h2></div>
         <form method="post" action="<?= e(url('/users/' . (int) $target['id'] . '/sso-unlink')) ?>" data-confirm="<?= e(__('Unlink the Microsoft account? The user is signed out and must link it again under My profile to use Microsoft sign-in.')) ?>">
         <div class="card-body small"><?= Csrf::field() ?><?= e(__('Linked to {who}: this user can use "Sign in with Microsoft". Unlinking also turns password sign-in back on.', ['who' => ($target['sso_name'] ?? '') !== '' ? $target['sso_name'] : __('a Microsoft account')])) ?></div>
+        <div class="card-body small pt-0">
+            <?php if (($target['sso_blocked_at'] ?? null) !== null): ?><p class="text-danger mb-2"><?= e(__('This user is blocked because their Microsoft 365 account is disabled. Unlinking lifts the block: they can sign in with their old Sentinel password again. Turn the user off instead if they left.')) ?></p><?php endif; ?>
+            <?php if ((int) $target['id'] !== (int) $currentUser['id']): ?>
+            <label class="form-label mb-1" for="unlink_mine"><?= e(__('Your own password (to confirm)')) ?></label>
+            <input class="form-control form-control-sm" type="password" id="unlink_mine" name="my_password" required autocomplete="current-password">
+            <?php endif; ?></div>
         <div class="card-footer"><button type="submit" class="btn btn-outline-danger btn-sm"><?= e(__('Unlink Microsoft account')) ?></button></div>
         </form>
     </div>

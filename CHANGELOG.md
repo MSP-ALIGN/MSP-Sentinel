@@ -2,6 +2,32 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.85.3 (2026-12-24): One computer, one device, and honest counts
+
+The remaining medium fixes from the full review of the program.
+
+- **Devices.** "localhost" is no longer used as a device's name: Sentinel takes its NinjaOne display name, DNS name or
+  address instead, also for devices stored before. A computer that is off for a few days stays one device (it came apart
+  into two, with a false "not managed" warning), and a device that got a new address no longer keeps the old one as its
+  name. If NinjaOne suddenly reports no missing updates at all for a client, the earlier ones are kept until a sync about
+  a day later says the same.
+- **Scanning.** HTTPS on unusual ports (8006, 5001) is tested as HTTPS. DNS and email checks don't run after a scan was
+  canceled or its window ended. Without nmap no scans are queued, instead of a failed one and an email every minute.
+- **Default-password tests** stop trying logins on a host at the first lockout or block, whatever the service. Each
+  account is written down before Sentinel tries it, so a run that dies halfway never leads to a second try.
+- **Reports** count only real fixes, like the Metrics page: not devices that are gone or an unlinked NinjaOne.
+- **Vulnerabilities.** Exploit likelihood (EPSS) is fetched for installed software and missing updates too, not only for
+  services on the internet. Firefox ESR is compared with the ESR versions; its CVEs were missed before.
+- **Users.** A password or two-factor reset no longer locks out someone who signs in only with Microsoft. Unlinking
+  someone's Microsoft account asks for your own password and says when it lifts a block. Breached addresses are masked in
+  a finding's notes and history as well. A role with only the "due dates" right sees that form.
+- **Running the server.** The System page and `bin/doctor.php` report a worker that starts but never finishes, and NVD,
+  Microsoft, Linux and end-of-life data that got old. Data older than a week, no backup two days after installing or an
+  almost full disk is now a failure. Failed NVD lookups and a feeds job that stopped alert admins. An upgrade that fails
+  after the code was replaced keeps the scheduled jobs paused and says what to do. Signed pen-test authorizations up to
+  10 MB can be uploaded (it was 3 MB); the upgrade raises Nginx's limit too.
+- **Agents** get one job at a time, and a revoked agent also deletes its SSH key. Update the agents for the second part.
+
 ### 1.85.2 (2026-12-22): Missing evidence is never a fix
 
 Fixes from a full review of the program.

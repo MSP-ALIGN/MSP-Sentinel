@@ -454,6 +454,7 @@ final class App
         return new \Sentinel\System\WebUpdate((string) self::config()->get('web_update.state_dir', '/var/lib/msp-sentinel-update'), SENTINEL_ROOT . '/storage/update-request');
     }
 
+    /** Removes old data daily (see Retention). */
     public static function retention(): Retention
     {
         return new Retention(self::db(), self::settings(), self::audit());
@@ -469,6 +470,11 @@ final class App
                 $problem = (new \Sentinel\System\BackupStatus(self::settings()))->problem();
                 if ($problem !== null) {
                     self::alerts()->backupProblem($problem);
+                }
+                // The feeds job reports its own failures, but not that it never starts (1.85.3).
+                $started = self::settings()->fresh('feeds_run_started');
+                if ($started !== '' && strtotime($started . ' UTC') < time() - 2 * 86400) {
+                    self::alerts()->feedFailed('job', __('It last started on {t} UTC, though it is due every day. Check the cron job in /etc/cron.d/msp-sentinel and /var/log/msp-sentinel/feeds.log.', ['t' => $started]));
                 }
                 self::alerts()->ssoSecretExpiring(self::settings()); // 1.46: the app's client secret runs out
                 self::ssoAccountWatch()->runIfDue(); // 1.75: block users whose Microsoft 365 account is disabled (every 15 minutes)
@@ -944,7 +950,9 @@ final class App
                 }
                 return Response::redirect('/login');
             }
-            if ((int) $user['must_change_password'] === 1 && !$opts['allow_password_change']) {
+            // Not for someone whose password doesn't sign them in anyway (Microsoft sign-in is required, 1.85.3): the page asks for a
+            // temporary password they were never told. It is still due if passwords are allowed again.
+            if ((int) $user['must_change_password'] === 1 && !$opts['allow_password_change'] && \Sentinel\Auth\SsoPolicy::passwordAllowed($user, self::settings())) {
                 return Response::redirect('/profile/password');
             }
             // The route's permission (any one of a list), checked before the controller runs (1.40).

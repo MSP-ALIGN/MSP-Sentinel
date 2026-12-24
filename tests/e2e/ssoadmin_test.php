@@ -262,7 +262,7 @@ return [
         $directory($ctx, [OID_TECH => ['accountEnabled' => false]]);
         App::ssoAccountWatch()->run();
         Assert::same('disabled', $col($ctx, 'dirtech', 'sso_blocked_reason'));
-        $admin->submit('/users/' . $ids['dirtech'], '/users/' . $ids['dirtech'] . '/sso-unlink', []);
+        $admin->submit('/users/' . $ids['dirtech'], '/users/' . $ids['dirtech'] . '/sso-unlink', ['my_password' => 'Admin-Pass-0001!']);
         Assert::same([null, null], [$col($ctx, 'dirtech', 'sso_subject'), $col($ctx, 'dirtech', 'sso_blocked_at')], 'unlinked and unblocked');
         // Clean up for later tests.
         $ctx->db->exec("UPDATE users SET sso_subject = NULL, sso_name = '', sso_blocked_at = NULL, sso_blocked_reason = '', break_glass = 0 WHERE username IN ('dirtech', 'dirtwo', 'dirbg', 'admin')");

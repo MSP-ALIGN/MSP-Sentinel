@@ -397,13 +397,19 @@ final class VulnRepository
     }
 
     /**
-     * CVEs matched to open services (for the EPSS refresh).
+     * Every CVE that matters somewhere (for EPSS scores): on open services, website components, installed programs, and the
+     * ones findings name, such as servers' missing updates (1.85.3: it was open services only, so Fix first could not see
+     * that a flaw in installed software is likely to be exploited).
      *
      * @return list<string>
      */
     public function matchedCveIds(): array
     {
-        return $this->db->query('SELECT DISTINCT sv.cve_id FROM service_vulns sv JOIN services s ON s.id = sv.service_id AND s.is_open = 1')->fetchAll(PDO::FETCH_COLUMN);
+        $ids = $this->db->query("SELECT sv.cve_id FROM service_vulns sv JOIN services s ON s.id = sv.service_id AND s.is_open = 1
+                                 UNION SELECT cve_id FROM component_vulns
+                                 UNION SELECT sv.cve_id FROM software_vulns sv JOIN device_software s ON s.id = sv.software_id JOIN devices d ON d.id = s.device_id AND d.removed_at IS NULL
+                                 UNION SELECT cve_id FROM findings WHERE status = 'open' AND cve_id IS NOT NULL AND cve_id <> ''")->fetchAll(PDO::FETCH_COLUMN);
+        return array_values(array_filter(array_map('strval', $ids), [Cpe::class, 'isCveId']));
     }
 
     /** Record the outcome of a feed refresh. */

@@ -110,6 +110,7 @@ final class FeedUpdater
         $fields = preg_split('/(?<!\\\\):/', $query) ?: [];
         $queryVersion = stripslashes((string) ($fields[5] ?? ''));
         $queryUpdate = stripslashes((string) ($fields[6] ?? ''));
+        $queryEdition = stripslashes((string) ($fields[9] ?? ''));
         $cves = [];
         $total = 0;
         for ($page = 0; $page < self::NVD_MAX_PAGES; $page++) {
@@ -118,7 +119,7 @@ final class FeedUpdater
                 'virtualMatchString' => $query, 'startIndex' => $page * self::NVD_PAGE, 'resultsPerPage' => self::NVD_PAGE,
             ]);
             $answer = $this->http->getJson($url, $this->nvdKey !== null ? ['apiKey: ' . $this->nvdKey] : []);
-            $parsed = FeedParser::nvdPage($answer, $prefix, $queryVersion, $queryUpdate);
+            $parsed = FeedParser::nvdPage($answer, $prefix, $queryVersion, $queryUpdate, $queryEdition);
             $total = $parsed['total'];
             // A page with fewer rows than NVD itself counts is cut short: a failure, never "the rest was fixed" (1.85.2).
             if (count($answer['vulnerabilities']) < min(self::NVD_PAGE, $total - $page * self::NVD_PAGE)) {
@@ -150,21 +151,30 @@ final class FeedUpdater
      */
     public function refreshNvd(int $limit): array
     {
-        $ok = $failed = 0;
+        $ok = $failed = $refused = 0;
         if ($this->nvdBlocked()) {
             $this->repo->feedStatus('nvd', false, 'NVD asked us to wait; skipped this run.');
             return ['ok' => 0, 'failed' => 0, 'blocked' => true];
         }
         try {
             foreach ($this->repo->dueQueries($limit) as $query) {
-                $this->fetchQuery($query) ? $ok++ : $failed++;
+                if ($this->fetchQuery($query)) {
+                    $ok++;
+                } else {
+                    $failed++;
+                    // NVD answers 404 for a product or version it doesn't accept: the lookup is refused, the feed is fine.
+                    $refused += str_contains((string) ($this->repo->query($query)['error'] ?? ''), 'HTTP 404') ? 1 : 0;
+                }
             }
         } catch (RateLimited $ex) {
             $this->repo->feedStatus('nvd', false, "Fetched {$ok}, then NVD asked us to wait: " . $ex->getMessage());
             return ['ok' => $ok, 'failed' => $failed + 1, 'blocked' => true];
         }
-        $this->repo->feedStatus('nvd', $failed === 0, $failed === 0 ? "Fetched {$ok} product queries." : "Fetched {$ok}, {$failed} failed.", $ok);
-        return ['ok' => $ok, 'failed' => $failed, 'blocked' => false];
+        if ($ok === 0) {
+            $refused = 0; // nothing worked: NVD also answers 404 for an API key it doesn't accept
+        }
+        $this->repo->feedStatus('nvd', $failed === $refused, $failed === 0 ? "Fetched {$ok} product queries." : "Fetched {$ok}, {$failed} failed.", $ok);
+        return ['ok' => $ok, 'failed' => $failed - $refused, 'blocked' => false];
     }
 
     /** Download the KEV catalog and replace the local copy. Returns the number of entries, or throws. */

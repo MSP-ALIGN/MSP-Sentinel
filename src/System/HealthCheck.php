@@ -85,6 +85,10 @@ final class HealthCheck
         $safe('worker', __('Scan worker (cron)'), function () use ($add): void {
         $tick = $this->settings->fresh('worker_last_tick');
         $age = $tick === '' ? null : time() - (int) strtotime($tick . ' UTC');
+        if ($age !== null && $age <= 3600 && ($stuck = $this->stuckWorker()) !== null) {
+            $add('worker', __('Scan worker (cron)'), 'fail', $stuck);
+            return;
+        }
         $add('worker', __('Scan worker (cron)'), $age === null ? 'fail' : ($age <= 300 ? 'ok' : ($age <= 3600 ? 'warn' : 'fail')),
             $age === null ? __('Has never run. Add the worker cron job (every minute).') : __('Last run {n} minute(s) ago.', ['n' => intdiv($age, 60)]));
         });
@@ -98,7 +102,8 @@ final class HealthCheck
             }
             $h = $status->history();
             $problem = $status->problem();
-            $add('backups', __('Backups'), $h === [] ? 'warn' : ($problem === null ? 'ok' : 'fail'),
+            // None at all two days after installing means the nightly job doesn't run (1.85.3).
+            $add('backups', __('Backups'), $h === [] ? ($this->installedHours() > 48 ? 'fail' : 'warn') : ($problem === null ? 'ok' : 'fail'),
                 $h === [] ? __('No backup recorded yet. The installer adds a nightly backup job; the first one runs tonight (or run bin/backup.php).')
                     : ($problem ?? __('Last good backup {t} UTC ({mb} MB, {enc}).', ['t' => $h[0]['at'], 'mb' => round($h[0]['bytes'] / 1_000_000, 1),
                         'enc' => $h[0]['encrypted'] ? __('encrypted') : __('not encrypted')])));
@@ -106,11 +111,16 @@ final class HealthCheck
 
         // Feeds
         $safe('feeds', __('Threat feeds'), function () use ($add): void {
+        // KEV, EPSS and NVD are always used; the others only once something needs them (then they have a row). Data over a week
+        // old no longer says what is exploited or newly found: a failure, so monitoring doctor.php's exit code sees it (1.85.3).
         $feeds = $this->db->query('SELECT name, last_success FROM feed_status')->fetchAll(PDO::FETCH_KEY_PAIR);
-        foreach (['kev' => 'CISA KEV', 'epss' => 'EPSS'] as $feed => $name) {
+        foreach (['kev' => 'CISA KEV', 'epss' => 'EPSS', 'nvd' => 'NVD', 'msrc' => __('Microsoft updates'), 'osv' => __('Linux distributions'), 'eol' => __('Firmware end of life')] as $feed => $name) {
+            if (!array_key_exists($feed, $feeds) && !in_array($feed, ['kev', 'epss', 'nvd'], true)) {
+                continue;
+            }
             $last = $feeds[$feed] ?? null;
             $old = $last === null ? null : time() - (int) strtotime($last . ' UTC');
-            $add('feed_' . $feed, __('{feed} feed', ['feed' => $name]), $old !== null && $old <= 2 * 86400 ? 'ok' : 'warn',
+            $add('feed_' . $feed, __('{feed} feed', ['feed' => $name]), $old === null || $old <= 7 * 86400 ? ($old !== null && $old <= 2 * 86400 ? 'ok' : 'warn') : 'fail',
                 $old === null ? __('Not downloaded yet. It starts automatically within a few minutes of installing (or use Refresh now under Administration → Settings → Vulnerability data). If it stays like this, check /var/log/msp-sentinel/feeds.log.') : __('Last refreshed {n} hour(s) ago.', ['n' => intdiv($old, 3600)]));
         }
         });
@@ -122,7 +132,7 @@ final class HealthCheck
         @unlink($probe);
         $add('storage', __('Storage folder'), $writable ? 'ok' : 'fail', $writable ? __('Writable.') : __('{dir} is not writable by this user.', ['dir' => 'storage/']));
         $free = @disk_free_space($this->root);
-        $add('disk', __('Disk space'), $free === false || $free > 1_000_000_000 ? 'ok' : 'warn',
+        $add('disk', __('Disk space'), $free === false || $free > 1_000_000_000 ? 'ok' : ($free > 250_000_000 ? 'warn' : 'fail'),
             $free === false ? __('Unknown.') : __('{n} GB free.', ['n' => round($free / 1_000_000_000, 1)]));
 
         // HTTPS and links
@@ -148,5 +158,30 @@ final class HealthCheck
             $add('updates', __('Updates'), $newer === null ? 'ok' : 'warn', $newer === null ? __('Up to date (as of the last daily check).') : __('Version {v} is available.', ['v' => $newer]));
         }
         return $out;
+    }
+
+    /**
+     * Why the worker, though started every minute, doesn't get anything done, or null (1.85.3). A long scan is normal: it is
+     * only stuck when the job it runs started over a day ago (longer than any scan may take).
+     */
+    private function stuckWorker(): ?string
+    {
+        $done = $this->settings->fresh('worker_last_done');
+        $age = $done === '' ? null : time() - (int) strtotime($done . ' UTC');
+        if ($age === null || $age <= 2 * 3600) {
+            return null; // finishing runs (or just upgraded: not known yet)
+        }
+        $job = $this->db->query("SELECT id, TIMESTAMPDIFF(HOUR, started_at, UTC_TIMESTAMP()) AS hours FROM scan_jobs WHERE status = 'running' ORDER BY id LIMIT 1")->fetch();
+        if ($job !== false && (int) $job['hours'] < 24) {
+            return null;
+        }
+        return $job !== false ? __('Scan #{id} has been running for {n} hours; nothing else is scanned meanwhile. Cancel it, or restart the worker.', ['id' => (int) $job['id'], 'n' => (int) $job['hours']])
+            : __('It starts every minute but has not finished a run for {n} hours. Check /var/log/msp-sentinel/worker.log.', ['n' => intdiv($age, 3600)]);
+    }
+
+    /** Hours since the first user was created (the install). */
+    private function installedHours(): int
+    {
+        return (int) $this->db->query('SELECT COALESCE(TIMESTAMPDIFF(HOUR, MIN(created_at), UTC_TIMESTAMP()), 0) FROM users')->fetchColumn();
     }
 }

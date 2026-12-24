@@ -196,11 +196,14 @@ return [
         Assert::same(App::roles()->passwordAdminsAfter($adminId, $adminRole, true, true, true) - 1, App::roles()->passwordAdminsAfter($adminId, $adminRole, true, true, false), 'counted');
         // Unlink by an admin; the user links again from My profile.
         $admin->post('/users/' . $uid . '/sso-unlink', ['_csrf' => $admin->get('/users/' . $uid)->csrf()]);
+        Assert::true($subject($ctx) !== null, 'not without the admin\'s own password (1.85.3)');
+        $admin->post('/users/' . $uid . '/sso-unlink', ['_csrf' => $admin->get('/users/' . $uid)->csrf(), 'my_password' => 'Admin-Pass-0001!']);
         Assert::same(null, $subject($ctx), 'unlinked');
-        $ctx->db->exec("UPDATE users SET password_login = 1 WHERE id = {$uid}");
         Assert::redirect('/profile#security', $link($ctx));
         Assert::true($subject($ctx) !== null, 'linked again');
-        // An admin password reset (or 2FA reset) clears the link: the account may be compromised.
+        // An admin password reset (or 2FA reset) clears the link: the account may be compromised. The user can sign in with the
+        // new password then, also when only Microsoft sign-in was allowed (1.85.3: they were locked out).
+        $ctx->db->exec("UPDATE users SET password_login = 0 WHERE id = {$uid}");
         $admin->post('/users/' . $uid . '/password', ['_csrf' => $admin->get('/users/' . $uid)->csrf(), 'password' => 'Ssouser-Pass-0001!', 'my_password' => 'Admin-Pass-0001!']);
         Assert::same(null, $subject($ctx), 'a password reset clears the link');
         $ctx->db->exec("UPDATE users SET must_change_password = 0 WHERE id = {$uid}");

@@ -264,6 +264,7 @@ final class InventorySync
             $msg = __('{d} device(s), {s} program(s), {p} missing update(s)', ['d' => $stats['devices'], 's' => $stats['software'], 'p' => $stats['patches']])
                 . ($stats['removed'] > 0 ? ' ' . __('{n} device(s) no longer reported.', ['n' => $stats['removed']]) : '')
                 . ($stats['complete'] ? '' : ' ' . ($stats['warning'] !== '' ? $stats['warning'] : __('The source returned partial data; devices not in it were kept.')))
+                . (($stats['note'] ?? '') !== '' ? ' ' . $stats['note'] : '')
                 . ($pending > 0 ? ' ' . __('{n} product(s) are waiting for vulnerability data.', ['n' => $pending]) : '');
             $this->repo->recordSync($clientId, $sourceName, $stats['complete'] ? 'ok' : 'partial', $msg);
             return ['status' => 'ok', 'message' => $msg];

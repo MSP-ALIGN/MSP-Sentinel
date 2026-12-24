@@ -100,7 +100,7 @@ $act = $act ?? '';
                         <?php elseif (in_array($finding['verify_status'], ['queued', 'running'], true)): ?><span class="badge text-bg-info"><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i><?= e($finding['verify_status'] === 'queued' ? __('Waiting') : __('Running')) ?></span>
                         <?php else: ?><?= e(match ($verifyResult) { 'fixed' => __('Fixed'), 'still_present' => __('Still present'), default => __('Could not finish') }) ?> <span class="text-body-secondary"><?= e(when($finding['verify_finished_at'] ?? '')) ?></span><?php endif; ?></dd>
                 </dl>
-                <?php if ($editable && (can('findings.assign') || can('findings.verify'))): ?>
+                <?php if ($editable && (can('findings.assign') || can('findings.verify') || $isAdmin)): ?>
                 <?php if (can('findings.assign')): ?>
                 <form method="post" action="<?= e(url('/findings/' . (int) $finding['id'] . '/assign')) ?>" class="mb-2">
                     <?= Csrf::field() ?>

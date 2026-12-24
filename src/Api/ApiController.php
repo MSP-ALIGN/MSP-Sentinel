@@ -513,6 +513,7 @@ final class ApiController
         return $this->mayReadBreaches() ? $text : \Sentinel\Breach\BreachMonitor::maskAll($text);
     }
 
+    /** A finding as the API returns it: a fixed list of fields. The caller has checked that the token may see its client. */
     public static function findingOut(array $f): array
     {
         return ['id' => (int) $f['id'], 'client_id' => (int) $f['client_id'], 'asset_id' => $f['asset_id'] === null ? null : (int) $f['asset_id'], 'key' => $f['finding_key'],

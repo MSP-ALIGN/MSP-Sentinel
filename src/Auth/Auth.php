@@ -263,7 +263,7 @@ final class Auth
      */
     public static function safeReturnPath(string $path): ?string
     {
-        if (strlen($path) > 500 || preg_match('#^/(?![/\\\\])[A-Za-z0-9/_.\-]*(\?[A-Za-z0-9=&%_.\-+]*)?$#', $path) !== 1) {
+        if (strlen($path) > 500 || preg_match('#^/(?![/\\\\])[A-Za-z0-9/_.\-]*(\?[A-Za-z0-9=&%_.\-+]*)?$#D', $path) !== 1) {
             return null;
         }
         $bare = (string) strtok($path, '?');
@@ -362,6 +362,7 @@ final class Auth
         return $user === null ? [] : ($user['client_ids'] ?? null);
     }
 
+    /** Keep this session after a change that signs out the user's other sessions: a new session ID and CSRF token, and the new version. */
     public function refreshSessionVersion(): void
     {
         $id = Session::get('uid');

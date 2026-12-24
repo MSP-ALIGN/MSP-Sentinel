@@ -281,6 +281,7 @@ final class AgentController extends Controller
         return $this->agentRequest($request, $params, 'diagnostics', __('The agent sends its diagnostics at its next check-in between scans (up to the site\'s check-in interval, or after a running scan). Reload the page then.'));
     }
 
+    /** Ask an active agent of this client for a restart or diagnostics ($what is a fixed value from the callers, never input); 404 for another client's agent. */
     private function agentRequest(Request $request, array $params, string $what, string $done): Response
     {
         $client = $this->client($params);

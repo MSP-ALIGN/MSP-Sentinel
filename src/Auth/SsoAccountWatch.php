@@ -142,6 +142,7 @@ final class SsoAccountWatch
         return is_array($p) ? $p : [];
     }
 
+    /** Store how the last check went, for the Integrations page (escaped there). $message can hold Microsoft's error text: untrusted. */
     private function status(bool $ok, string $message, int $fails): void
     {
         $this->settings->set('sso_dir_status', (string) json_encode(['ok' => $ok, 'message' => mb_substr($message, 0, 300), 'at' => gmdate('Y-m-d H:i:s'), 'fails' => $fails]));

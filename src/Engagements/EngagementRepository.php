@@ -244,6 +244,13 @@ final class EngagementRepository
         return $rows;
     }
 
+    /** Write down that an account is about to be tried on a host in this engagement (1.85.3), before it is. */
+    public function recordCredAttempt(int $engagementId, string $ip, string $username): void
+    {
+        $this->db->prepare('INSERT IGNORE INTO engagement_cred_attempts (engagement_id, ip, username, tried_at) VALUES (:e, :ip, :u, UTC_TIMESTAMP())')
+            ->execute(['e' => $engagementId, 'ip' => $ip, 'u' => mb_substr($username, 0, 64)]);
+    }
+
     /**
      * What the default-credential test may still do (1.29.1), so no account ever sees a second failed attempt from
      * re-runs: 'done' holds, per address, the credential results already recorded in THIS engagement (that host isn't
@@ -252,19 +259,36 @@ final class EngagementRepository
      * tried again, one attempt each. Null when it isn't a retest.
      *
      * @param array<string,mixed> $e find()
-     * @return array{done:array<string,list<array<string,mixed>>>, retest:?array<string,array<string,string>>, incomplete:array<string,true>}
+     * @return array{done:array<string,list<array<string,mixed>>>, retest:?array<string,array<string,string>>, incomplete:array<string,true>, tried:array<string,list<string>>}
      */
     public function credsPlan(array $e): array
     {
         $done = [];
-        $incomplete = []; // addresses where a run was stopped before it got through every service (1.85.2)
-        foreach ($this->results((int) $e['id']) as $r) {
-            if (is_array($r['checks_list']['creds'] ?? null)) {
-                if (($r['checks_list']['creds_complete'] ?? true) !== true) {
-                    $incomplete[(string) $r['ip']] = true;
+        $incomplete = []; // addresses where the last run was stopped before it got through every service (1.85.2)
+        // From every result, not only each host's newest (1.85.3): a later run that was stopped before the password test must
+        // not hide that it was done. The newest answer per service counts.
+        $stmt = $this->db->prepare("SELECT ip, checks FROM engagement_results WHERE engagement_id = :e AND checks LIKE '%\"creds\"%' ORDER BY id");
+        $stmt->execute(['e' => (int) $e['id']]);
+        foreach ($stmt->fetchAll() as $r) {
+            $checks = (array) json_decode((string) $r['checks'], true);
+            if (is_array($checks['creds'] ?? null)) {
+                $ip = (string) $r['ip'];
+                $done[$ip] ??= [];
+                foreach ($checks['creds'] as $c) {
+                    $done[$ip][($c['service'] ?? '') . ':' . ($c['port'] ?? '')] = $c;
                 }
-                $done[(string) $r['ip']] = array_merge($done[(string) $r['ip']] ?? [], $r['checks_list']['creds']);
+                unset($incomplete[$ip]);
+                if (($checks['creds_complete'] ?? true) !== true) {
+                    $incomplete[$ip] = true;
+                }
             }
+        }
+        $done = array_map('array_values', $done);
+        $tried = [];
+        $stmt = $this->db->prepare('SELECT ip, username FROM engagement_cred_attempts WHERE engagement_id = :e');
+        $stmt->execute(['e' => (int) $e['id']]);
+        foreach ($stmt->fetchAll() as $r) {
+            $tried[(string) $r['ip']][] = (string) $r['username'];
         }
         $retest = null;
         if (!empty($e['retest_of'])) {
@@ -277,7 +301,7 @@ final class EngagementRepository
                 }
             }
         }
-        return ['done' => $done, 'retest' => $retest, 'incomplete' => $incomplete];
+        return ['done' => $done, 'retest' => $retest, 'incomplete' => $incomplete, 'tried' => $tried];
     }
 
     /** The engagement's scan jobs (external tests), newest first. @return list<array<string,mixed>> */

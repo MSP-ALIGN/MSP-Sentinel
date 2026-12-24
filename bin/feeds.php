@@ -69,6 +69,9 @@ try {
     $exit = $nvd['failed'] > 0 ? 1 : $exit;
     if ($nvd['blocked']) {
         $alerts->feedFailed('nvd', 'NVD asked Sentinel to slow down; the remaining lookups will run later.');
+    } elseif ($nvd['failed'] >= 5 && $nvd['failed'] > $nvd['ok'] || $nvd['failed'] > 0 && $nvd['ok'] === 0) {
+        // 1.85.3: an outage or a refused API key used to show only in the log.
+        $alerts->feedFailed('nvd', $nvd['failed'] . ' of ' . ($nvd['failed'] + $nvd['ok']) . ' NVD lookups failed. New CVEs may be missing until it works again; Sentinel retries every hour.');
     }
     $m = App::vulnMatcher()->matchClient(null, 0);
     fwrite(STDOUT, "Matching: {$m['services']} services, {$m['matches']} matches, {$m['pending']} waiting for data\n");

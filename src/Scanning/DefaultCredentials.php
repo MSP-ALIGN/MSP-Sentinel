@@ -14,7 +14,7 @@ namespace Sentinel\Scanning;
  *   asks for it), MySQL/MariaDB and PostgreSQL. At most THREE attempts per service, and NO USERNAME IS EVER TRIED
  *   TWICE ON ONE HOST (whatever the port or service: one device often serves the same accounts on several ports), so
  *   no account sees more than one failed attempt. Attempts on a host run one at a time, SPACING seconds apart (also
- *   between services). It stops at the first success, at any "locked" / "too many attempts" / "blocked" answer, at
+ *   between services). It stops for a service at its first success, for the whole host at any "locked" / "too many attempts" / "blocked" answer, at
  *   the per-host time budget, and when the caller says stop. Re-runs: the caller passes $only so a host already
  *   tested in the engagement isn't tried again, and a retest tries only the account that worked before (one attempt).
  * - "Open without any password" checks (no guessing): Redis (PING), MongoDB (one command that needs a login; its
@@ -79,15 +79,19 @@ final class DefaultCredentials
      * @param array<string,string>|null $only null: the full list; otherwise only these logins ("service:port" =>
      *        username), one attempt each (a retest re-checks the account that worked; [] tries no logins at all).
      *        The no-password checks always run (they guess nothing).
+     * @param list<string> $skip usernames an earlier, interrupted run already tried on this host: never tried again (1.85.3)
+     * @param (callable(string):void)|null $before called with each username right before it is tried, to record it
      * @return list<array{port:int, service:string, result:string, user:string, masked:string, tried:int}>
      *         result: 'login' (a default worked), 'no_auth' (open without a password), 'denied' (every default
      *         refused / a password is required), 'locked' (it signalled a lockout or block: stopped), 'error' (no
      *         usable answer)
      */
-    public function check(string $ip, array $ports, callable $shouldStop, ?array $only = null, float $budget = self::HOST_BUDGET): array
+    public function check(string $ip, array $ports, callable $shouldStop, ?array $only = null, float $budget = self::HOST_BUDGET, array $skip = [], ?callable $before = null): array
     {
         $out = [];
-        $this->usedUsers = [];
+        $this->usedUsers = array_fill_keys($skip, true);
+        $this->before = $before;
+        $locked = false;
         $this->lastAttempt = 0.0;
         $this->deadline = microtime(true) + max(0.0, min(self::HOST_BUDGET, $budget));
         foreach (array_slice($ports, 0, 200) as $p) {
@@ -97,6 +101,9 @@ final class DefaultCredentials
                 continue;
             }
             $login = !in_array($kind, ['redis', 'mongodb', 'elasticsearch', 'memcached'], true);
+            if ($locked && $login) {
+                continue; // the host signaled a lockout or block: no more logins on any of its services (1.85.3)
+            }
             $onlyUser = null;
             if ($login && $only !== null) {
                 $onlyUser = $only[$kind . ':' . $port] ?? null;
@@ -109,9 +116,10 @@ final class DefaultCredentials
                 : ['result' => $this->noAuth($kind, $ip, $port), 'user' => '', 'masked' => '', 'tried' => 0];
             if ($r !== null) {
                 $out[] = ['port' => $port, 'service' => $kind] + $r;
+                $locked = $locked || $r['result'] === 'locked';
             }
         }
-        $this->complete = !$shouldStop() && microtime(true) <= $this->deadline;
+        $this->complete = !$locked && $skip === [] && !$shouldStop() && microtime(true) <= $this->deadline;
         return $out;
     }
 
@@ -183,6 +191,8 @@ final class DefaultCredentials
 
     /** Usernames already tried on the current host (any service): never tried twice. @var array<string,true> */
     private array $usedUsers = [];
+    /** Told each username before it is tried. @var (callable(string):void)|null */
+    private $before = null;
     private float $lastAttempt = 0.0;
     private float $deadline = 0.0;
 
@@ -219,6 +229,9 @@ final class DefaultCredentials
             }
             $tried++;
             $this->usedUsers[$user] = true;
+            if ($this->before !== null) {
+                ($this->before)($user);
+            }
             $r = match ($kind) {
                 'ftp' => $this->ftp($ip, $port, $user, $pass),
                 'http_basic' => $this->httpBasic($ip, $port, $tls, $user, $pass),

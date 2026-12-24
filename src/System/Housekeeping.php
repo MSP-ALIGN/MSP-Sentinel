@@ -26,6 +26,14 @@ final class Housekeeping
     {
     }
 
+    /**
+     * A worker run got to its end (1.85.3): the heartbeat alone only shows that cron starts it, not that it works.
+     */
+    public function finished(): void
+    {
+        $this->settings->set('worker_last_done', gmdate('Y-m-d H:i:s'));
+    }
+
     /** Run what is due. */
     public function tick(): void
     {

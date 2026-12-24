@@ -125,9 +125,9 @@ uksort($checks, static fn (int $x, int $y): int => [$rank[$checks[$x]['status']]
         $keyAttrs = 'data-insecure-text="' . e(__('The release key is made and used in your browser, which needs an HTTPS page: open Sentinel through its https:// address.')) . '"'
             . ' data-failed-text="' . e(__('That did not work: ')) . '" data-password-text="' . e(__('use a key password of at least 12 characters, typed twice the same')) . '"'
             . ' data-wrong-key-text="' . e(__('this key file is not the release key Sentinel uses')) . '"';
-        $newPw = '<div class="col-md-4"><label class="form-label">' . e(__('Key file password')) . '</label><input class="form-control form-control-sm" type="password" data-key-field="new-password" autocomplete="new-password" minlength="12"></div>'
-            . '<div class="col-md-4"><label class="form-label">' . e(__('Key file password again')) . '</label><input class="form-control form-control-sm" type="password" data-key-field="new-password2" autocomplete="new-password"></div>';
-        $sentinelPw = '<div class="col-md-4"><label class="form-label">' . e(__('Your Sentinel password')) . '</label><input class="form-control form-control-sm" type="password" name="password" autocomplete="current-password" required></div>';
+        $newPw = static fn (string $f): string => '<div class="col-md-4"><label class="form-label" for="rk-1-' . $f . '">' . e(__('Key file password')) . '</label><input id="rk-1-' . $f . '" class="form-control form-control-sm" type="password" data-key-field="new-password" autocomplete="new-password" minlength="12"></div>'
+            . '<div class="col-md-4"><label class="form-label" for="rk-2-' . $f . '">' . e(__('Key file password again')) . '</label><input id="rk-2-' . $f . '" class="form-control form-control-sm" type="password" data-key-field="new-password2" autocomplete="new-password"></div>';
+        $sentinelPw = static fn (string $f): string => '<div class="col-md-4"><label class="form-label" for="rk-3-' . $f . '">' . e(__('Your Sentinel password')) . '</label><input id="rk-3-' . $f . '" class="form-control form-control-sm" type="password" name="password" autocomplete="current-password" required></div>';
         $note = '<div class="col-12"><div class="alert alert-warning py-1 px-2 mb-0 d-none" data-key-note role="status"></div></div>';
         ?>
 <?php if (can('release.manage')): ?>
@@ -136,7 +136,7 @@ uksort($checks, static fn (int $x, int $y): int => [$rank[$checks[$x]['status']]
         <?php if ($rk['key'] === ''): ?>
         <form method="post" action="<?= e(url('/admin/system/release-key')) ?>" class="row g-2 mb-3" data-confirm="<?= e(__('Create the release key? Your browser downloads the key file: keep it and its password safe, Sentinel can\'t give it back.')) ?>" data-release-key="create" <?= $keyAttrs ?>><?= \Sentinel\Core\Csrf::field() ?>
             <input type="hidden" name="mode" value="create"><input type="hidden" name="public_key" value="">
-            <?= $newPw . $sentinelPw . $note ?>
+            <?= $newPw('1') . $sentinelPw('1') . $note ?>
             <div class="col-12"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-key me-1" aria-hidden="true"></i><?= e(__('Create release key (downloads the key file)')) ?></button></div>
         </form>
         <?php else: ?>
@@ -151,8 +151,8 @@ uksort($checks, static fn (int $x, int $y): int => [$rank[$checks[$x]['status']]
                     <pre class="small mb-0 update-log"><?php foreach (($mf['files'] ?? []) as $path => $hash): ?><?= e($hash . '  ' . $path) ?>
 <?php endforeach; ?></pre></details></div>
             <div class="col-12"><label class="form-label" for="expected-hash"><?= e(__('Expected manifest SHA-256 (64 hex characters)')) ?></label><input class="form-control form-control-sm font-monospace" id="expected-hash" data-key-field="expected-hash" maxlength="64" autocomplete="off" spellcheck="false" required></div>
-            <div class="col-md-5"><label class="form-label"><?= e(__('Key file')) ?></label><input class="form-control form-control-sm" type="file" accept=".json,application/json" data-key-field="file"></div>
-            <div class="col-md-4"><label class="form-label"><?= e(__('Key file password')) ?></label><input class="form-control form-control-sm" type="password" data-key-field="password" autocomplete="off"></div>
+            <div class="col-md-5"><label class="form-label" for="rk-4"><?= e(__('Key file')) ?></label><input id="rk-4" class="form-control form-control-sm" type="file" accept=".json,application/json" data-key-field="file"></div>
+            <div class="col-md-4"><label class="form-label" for="rk-5"><?= e(__('Key file password')) ?></label><input id="rk-5" class="form-control form-control-sm" type="password" data-key-field="password" autocomplete="off"></div>
             <?= $note ?>
             <div class="col-12"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-pen me-1" aria-hidden="true"></i><?= e(__('Sign this version')) ?></button></div>
         </form>
@@ -162,16 +162,16 @@ uksort($checks, static fn (int $x, int $y): int => [$rank[$checks[$x]['status']]
         <details class="mb-2"><summary><?= e(__('Rotate the key (you have the current key file)')) ?></summary>
             <form method="post" action="<?= e(url('/admin/system/release-key')) ?>" class="row g-2 mt-1" data-confirm="<?= e(__('Rotate the release key? Agents move to the new key; keep the new key file and its password safe.')) ?>" data-release-key="rotate" data-public-key="<?= e($rk['key']) ?>" <?= $keyAttrs ?>><?= \Sentinel\Core\Csrf::field() ?>
                 <input type="hidden" name="mode" value="rotate"><input type="hidden" name="public_key" value=""><input type="hidden" name="statement" value=""><input type="hidden" name="statement_signature" value="">
-                <div class="col-md-5"><label class="form-label"><?= e(__('Current key file')) ?></label><input class="form-control form-control-sm" type="file" accept=".json,application/json" data-key-field="file"></div>
-                <div class="col-md-4"><label class="form-label"><?= e(__('Its password')) ?></label><input class="form-control form-control-sm" type="password" data-key-field="password" autocomplete="off"></div>
-                <?= $newPw . $sentinelPw . $note ?>
+                <div class="col-md-5"><label class="form-label" for="rk-6"><?= e(__('Current key file')) ?></label><input id="rk-6" class="form-control form-control-sm" type="file" accept=".json,application/json" data-key-field="file"></div>
+                <div class="col-md-4"><label class="form-label" for="rk-7"><?= e(__('Its password')) ?></label><input id="rk-7" class="form-control form-control-sm" type="password" data-key-field="password" autocomplete="off"></div>
+                <?= $newPw('2') . $sentinelPw('2') . $note ?>
                 <div class="col-12 form-text"><?= e(__('The current key signs the change, so agents accept the new key on their own. A new key file downloads; sign this version again with it.')) ?></div>
                 <div class="col-12"><button class="btn btn-sm btn-outline-primary" type="submit"><?= e(__('Rotate key')) ?></button></div>
             </form></details>
         <details class="mb-3"><summary class="text-danger"><?= e(__('Replace the key (the key file or its password is lost)')) ?></summary>
             <form method="post" action="<?= e(url('/admin/system/release-key')) ?>" class="row g-2 mt-1" data-release-key="replace" <?= $keyAttrs ?> data-confirm="<?= e(__('Replace the release key? Agents that pinned the old key will need the new one given by hand: on each Linux agent, echo NEWKEY | sudo tee /etc/sentinel-agent/release-key.pub (no installed code is run).')) ?>"><?= \Sentinel\Core\Csrf::field() ?>
                 <input type="hidden" name="mode" value="replace"><input type="hidden" name="public_key" value="">
-                <?= $newPw . $sentinelPw . $note ?>
+                <?= $newPw('3') . $sentinelPw('3') . $note ?>
                 <div class="col-12"><button class="btn btn-sm btn-outline-danger" type="submit"><?= e(__('Replace key')) ?></button></div>
             </form></details>
         <?php

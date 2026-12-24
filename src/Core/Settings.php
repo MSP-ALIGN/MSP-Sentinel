@@ -78,6 +78,7 @@ final class Settings
         'update_check_enabled' => '1',
         // Written by the worker (not shown in forms).
         'worker_last_tick' => '',
+        'worker_last_done' => '',
         'update_latest_version' => '',
         'update_checked_at' => '',
         // Why the last release check found no version (1.55.2): '' (it did), 'no_release' or 'unreachable'.

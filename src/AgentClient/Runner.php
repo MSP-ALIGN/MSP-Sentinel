@@ -126,6 +126,7 @@ final class Runner
             $this->snmpCredentials?->wipe();
             $this->sshCredentials?->wipe();
             $this->winrmCredentials?->wipe();
+            $this->ssh?->forgetKey(); // its key may still be on servers: nobody who gets this machine later can use it (1.85.3)
             return -1;
         }
         if ($res['status'] !== 200) {

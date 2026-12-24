@@ -125,6 +125,22 @@ write_web_update() {
       || echo "  Warning: could not start msp-sentinel-web-update.path (Update now in the web interface). Check: systemctl status msp-sentinel-web-update.path"
   fi
 }
+# Installs before 1.85.3 have Nginx refuse uploads over 4 MB, though a signed authorization may be 10 MB. The site file may
+# have been edited since, so only that exact line changes, and only if Nginx accepts the result.
+raise_upload_limit() {
+  local site=/etc/nginx/sites-available/msp-sentinel
+  [ -f "$site" ] && grep -q '^ *client_max_body_size 4m;$' "$site" || return 0
+  if [ "$dry" -eq 1 ]; then echo "  [dry-run] allow 13 MB uploads in $site"; return 0; fi
+  cp -p "$site" "$site.before-1.85.3"
+  sed -i 's/^\( *\)client_max_body_size 4m;$/\1client_max_body_size 13m;/' "$site"
+  if nginx -t >/dev/null 2>&1 && systemctl reload nginx; then
+    rm -f "$site.before-1.85.3"
+    echo "  Uploads up to 13 MB are allowed now (signed authorizations)."
+  else
+    mv -f "$site.before-1.85.3" "$site"
+    echo "  Warning: could not raise the upload limit in $site; set client_max_body_size to 13m by hand."
+  fi
+}
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 # valid_ip ADDR: one IPv4 address (each part 0-255) or an IPv6 address (hex groups and colons only).
 valid_ip() {
@@ -192,9 +208,26 @@ if [ "$mode" = upgrade ]; then
   fi
   say "Upgrading $old_version -> $new_version"
   say "Stopping the scheduled jobs while the code changes"
-  run mv -f /etc/cron.d/msp-sentinel /etc/msp-sentinel/cron.paused
-  # Put the jobs back whatever happens below.
-  trap '[ -f /etc/msp-sentinel/cron.paused ] && mv -f /etc/msp-sentinel/cron.paused /etc/cron.d/msp-sentinel || true' EXIT
+  # Already paused when an earlier upgrade stopped partway (see upgrade_exit).
+  if [ -f /etc/cron.d/msp-sentinel ] || [ ! -f /etc/msp-sentinel/cron.paused ]; then
+    run mv -f /etc/cron.d/msp-sentinel /etc/msp-sentinel/cron.paused
+  fi
+  # Put the jobs back when the upgrade stops before the code was replaced. After that, new code would run against a
+  # database that isn't upgraded: the jobs stay paused, and what to do next is printed.
+  code_replaced=0
+  upgrade_exit() {
+    [ -f /etc/msp-sentinel/cron.paused ] || return 0
+    if [ "$code_replaced" -eq 0 ]; then
+      mv -f /etc/msp-sentinel/cron.paused /etc/cron.d/msp-sentinel || true
+      return 0
+    fi
+    {
+      printf '\nThe upgrade to %s did not finish, so the scheduled jobs (scans, alerts, backups) stay PAUSED.\n' "$new_version"
+      printf 'Fix the problem shown above, then run the same upgrade again: it continues where it stopped.\n'
+      printf 'To go back to %s instead, follow "Rolling back" in docs/upgrade.md. The backup made before this upgrade is in\n/var/backups/msp-sentinel.\n' "$old_version"
+    } >&2
+  }
+  trap upgrade_exit EXIT
   if [ "$dry" -eq 0 ]; then
     waited=0
     while pgrep -u sentinel -f "$APP_DIR/bin/(worker|feeds|discover|backup).php" >/dev/null; do
@@ -208,6 +241,7 @@ if [ "$mode" = upgrade ]; then
   run runuser -u sentinel -- sh -c '[ -f /etc/msp-sentinel/backup.env ] && . /etc/msp-sentinel/backup.env; exec "$0" "$1"/bin/backup.php --dir=/var/backups/msp-sentinel --keep=14 ${SENTINEL_BACKUP_ENCRYPT:+--encrypt}' "$PHP_BIN" "$APP_DIR"
   say "Replacing the code (config and storage are kept)"
 stamp_repo
+  code_replaced=1
   run rsync -a --delete --exclude '/config/config.php*' --exclude /storage/ --exclude /dist/ "$SRC/" "$APP_DIR/"
   fix_permissions
   say "Database migrations"
@@ -216,6 +250,7 @@ stamp_repo
   write_service_files
   run rm -f /etc/msp-sentinel/cron.paused   # the new cron file was just written
   run systemctl reload "php${PHPV}-fpm"
+  raise_upload_limit
   say "Health check"
   run runuser -u sentinel -- "$PHP_BIN" "$APP_DIR/bin/doctor.php" || true
   say "Upgrade to $new_version finished."

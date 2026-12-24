@@ -19,7 +19,7 @@ final class Cpe
     /**
      * Parse an nmap CPE.
      *
-     * @return array{part:string,vendor:string,product:string,version:string}|null Null if invalid or not useful.
+     * @return array{part:string,vendor:string,product:string,version:string,edition?:string}|null Null if invalid or not useful.
      */
     public static function parse(string $uri): ?array
     {
@@ -47,7 +47,9 @@ final class Cpe
         if ($part !== 'a' && $version === '') {
             return null;
         }
-        return ['part' => $part, 'vendor' => $vendor, 'product' => $product, 'version' => $version];
+        // The software edition, in CPE 2.2's packed form "~edition~software edition~..." (1.85.3: Firefox ESR).
+        $edition = preg_match('/^~[^~]*~([a-z0-9_]{1,20})~[^~]*~[^~]*~[^~]*$/D', strtolower($parts[5] ?? ''), $m) === 1 && $version !== '' ? ['edition' => $m[1]] : [];
+        return ['part' => $part, 'vendor' => $vendor, 'product' => $product, 'version' => $version] + $edition;
     }
 
     /**
@@ -73,7 +75,7 @@ final class Cpe
     public static function matchString(array $cpe): string
     {
         $base = 'cpe:2.3:' . $cpe['part'] . ':' . self::esc($cpe['vendor']) . ':' . self::esc($cpe['product']);
-        return $cpe['version'] === '' ? $base : $base . ':' . self::esc($cpe['version']);
+        return $cpe['version'] === '' ? $base : $base . ':' . self::esc($cpe['version']) . (isset($cpe['edition']) ? ':*:*:*:' . self::esc($cpe['edition']) : '');
     }
 
     /**

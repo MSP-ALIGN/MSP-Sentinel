@@ -298,6 +298,12 @@ final class UserController extends Controller
             Session::flash('warning', __('Microsoft sign-in is required, so your own Microsoft link must stay. Ask another admin.'));
             return Response::redirect('/users/' . $id);
         }
+        // It turns password sign-in on and lifts a "Microsoft 365 account disabled" block, so it needs the admin's own password
+        // like every other change of someone's access (1.85.3).
+        if ($id !== (int) $this->user()['id'] && ($why = $this->confirmWithOwnPassword($request)) !== null) {
+            Session::flash('danger', $why);
+            return Response::redirect('/users/' . $id);
+        }
         // Unlinking an SSO-only user turns password sign-in back on, so they aren't locked out (1.43.2).
         App::db()->prepare("UPDATE users SET sso_subject = NULL, sso_name = '', sso_blocked_at = NULL, sso_blocked_reason = '', password_login = 1, session_version = session_version + 1, updated_at = UTC_TIMESTAMP() WHERE id = :id")->execute(['id' => $id]);
         $this->audit($request, 'user.sso_unlinked', 'user', $id, ['password_login_restored' => (int) ($target['password_login'] ?? 1) === 0]);
@@ -413,6 +419,20 @@ final class UserController extends Controller
         return $out;
     }
 
+    /**
+     * What to add to a reset's message (1.85.3): a reset removes the Microsoft link and turns password sign-in back on (else
+     * the user could sign in neither way), but while Microsoft sign-in is required the password alone doesn't let them in.
+     *
+     * @param array<string,mixed> $target the user before the reset
+     */
+    private function relinkHint(array $target): string
+    {
+        if (($target['sso_subject'] ?? null) === null || !\Sentinel\Auth\SsoPolicy::required(App::settings()) || (int) ($target['break_glass'] ?? 0) === 1) {
+            return '';
+        }
+        return ' ' . __('Their Microsoft account was unlinked, and Microsoft sign-in is required: link it again below, or they can\'t sign in.');
+    }
+
     /** POST /users/{id}/password: set a temporary password. */
     public function resetPassword(Request $request, array $params): Response
     {
@@ -436,9 +456,9 @@ final class UserController extends Controller
         }
         App::users()->setPassword($id, Passwords::hash($password), true);
         // An admin reset means the account may be compromised: a Microsoft link goes too (1.43.2); the user links again.
-        App::db()->prepare("UPDATE users SET sso_subject = NULL, sso_name = '', sso_blocked_at = NULL, sso_blocked_reason = '' WHERE id = :id")->execute(['id' => $id]);
-        $this->audit($request, 'user.password_reset', 'user', $id);
-        Session::flash('success', __('Temporary password set for {name}. They must change it at next sign-in.', ['name' => $target['username']]));
+        App::db()->prepare("UPDATE users SET sso_subject = NULL, sso_name = '', sso_blocked_at = NULL, sso_blocked_reason = '', password_login = 1 WHERE id = :id")->execute(['id' => $id]);
+        $this->audit($request, 'user.password_reset', 'user', $id, ['password_login_restored' => (int) ($target['password_login'] ?? 1) === 0]);
+        Session::flash('success', __('Temporary password set for {name}. They must change it at next sign-in.', ['name' => $target['username']]) . $this->relinkHint($target));
         return Response::redirect('/users/' . $id);
     }
 
@@ -465,7 +485,7 @@ final class UserController extends Controller
         }
         App::users()->resetTotp($id, Passwords::hash($password));
         $this->audit($request, 'user.2fa_reset', 'user', $id, ['password_reset' => true]);
-        Session::flash('success', __('Two-factor authentication reset for {name}. Give them the new temporary password directly. They will change it and set up two-factor authentication again at next sign-in.', ['name' => $target['username']]));
+        Session::flash('success', __('Two-factor authentication reset for {name}. Give them the new temporary password directly. They will change it and set up two-factor authentication again at next sign-in.', ['name' => $target['username']]) . $this->relinkHint($target));
         return Response::redirect('/users/' . $id);
     }
 
@@ -582,6 +602,7 @@ final class UserController extends Controller
             'allowed' => $this->holdsAll($r['permissions']), 'builtin' => $r['role_key'] !== null], App::roles()->all());
     }
 
+    /** A role's name for messages and the audit log; '' when it doesn't exist. Escaped where it is shown. */
     private function roleName(int $roleId): string
     {
         return (string) (App::roles()->find($roleId)['name'] ?? '');

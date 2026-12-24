@@ -28,7 +28,7 @@ final class SoftwareCatalog
      */
     public const PRODUCTS = [
         'Google Chrome' => ['Google Chrome', 'cpe:/a:google:chrome'],
-        'Mozilla Firefox ESR' => ['Mozilla Firefox(?: \\d[\\d.]*)? ESR', 'cpe:/a:mozilla:firefox_esr'],
+        'Mozilla Firefox ESR' => ['Mozilla Firefox(?: \\d[\\d.]*)? ESR', 'cpe:/a:mozilla:firefox'],
         'Mozilla Firefox' => ['Mozilla Firefox', 'cpe:/a:mozilla:firefox'],
         'Mozilla Thunderbird' => ['Mozilla Thunderbird', 'cpe:/a:mozilla:thunderbird'],
         'Microsoft Edge' => ['Microsoft Edge', 'cpe:/a:microsoft:edge_chromium'],
@@ -92,7 +92,8 @@ final class SoftwareCatalog
             if (in_array($label, self::PADDED, true)) {
                 $v = (string) preg_replace('/^(\d+\.\d+?)(?:\.0+)+$/', '$1', $v);
             }
-            return ['product' => $label, 'cpe' => $cpe . ':' . $v];
+            // NVD lists Firefox ESR as Firefox with software edition "esr" (1.85.3; its own product name ended in 2012).
+            return ['product' => $label, 'cpe' => $cpe . ':' . $v . ($label === 'Mozilla Firefox ESR' ? '::~~esr~~~' : '')];
         }
         return null;
     }

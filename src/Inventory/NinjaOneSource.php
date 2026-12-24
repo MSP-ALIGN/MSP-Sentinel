@@ -184,7 +184,8 @@ final class NinjaOneSource implements InventorySource, PatchInstallSource
                 $os = is_array($d['os'] ?? null) ? $d['os'] : [];
                 $devices[$d['id']] = [
                     'source_id' => (string) $d['id'],
-                    'name' => self::str($d['systemName'] ?? '') ?: self::str($d['displayName'] ?? ''),
+                    // "localhost" is no name (1.85.3): the name someone gave it in NinjaOne is better.
+                    'name' => \Sentinel\Agent\AgentService::hostname(self::str($d['systemName'] ?? '')) ?: (self::str($d['displayName'] ?? '') ?: self::str($d['systemName'] ?? '')),
                     'dns_name' => self::str($d['dnsName'] ?? ''),
                     'device_class' => $class,
                     'node_class' => (string) ($d['nodeClass'] ?? ''),

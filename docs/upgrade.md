@@ -90,7 +90,7 @@ The installer never downgrades, so a rollback is done by hand with the previous 
 made first (the newest file in `/var/backups/msp-sentinel/` from before the upgrade):
 
 ```sh
-sudo mv /etc/cron.d/msp-sentinel /etc/msp-sentinel/cron.paused          # stop the jobs
+sudo mv /etc/cron.d/msp-sentinel /etc/msp-sentinel/cron.paused          # stop the jobs (skip this if a failed upgrade already paused them)
 tar xzf msp-sentinel-<old version>.tar.gz                               # the release you had before
 sudo rsync -a --delete --exclude '/config/config.php*' --exclude /storage/ msp-sentinel-<old version>/ /opt/msp-sentinel/
 sudo find /opt/msp-sentinel -path /opt/msp-sentinel/storage -prune -o -exec chown root:sentinel {} +

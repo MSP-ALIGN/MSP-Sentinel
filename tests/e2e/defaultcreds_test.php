@@ -167,9 +167,10 @@ return [
         Assert::same(0, $code, 'agent: ' . $out);
         $modes = array_count_values(array_column($attempts($ctx), 1));
         Assert::same(1, $modes['ftp-locked'] ?? 0, 'FTP: stopped at the "too many failed logins" answer after one attempt');
+        Assert::same(0, $modes['pg-md5'] ?? 0, 'and no login on any other service of that host (1.85.3)');
         Assert::same(1, $modes['pg-scram'] ?? 0, 'PostgreSQL (SCRAM): "postgres" worked first');
         $results = App::engagements()->results($id);
-        Assert::same(['10.89.0.30'], array_column($results, 'ip'));
+        Assert::same(['10.89.0.30', '10.89.0.31'], array_column($results, 'ip'));
         $page = $tech->get('/engagements/' . $id)->body;
         Assert::contains('A vendor default password works on PostgreSQL (user &quot;postgres&quot;)', $page);
         Assert::contains('MongoDB lets anyone in without a password', $page);

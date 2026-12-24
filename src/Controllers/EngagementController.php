@@ -204,7 +204,9 @@ final class EngagementController extends Controller
         // The signed authorisation: a PDF, kept by its hash.
         $doc = $request->uploadedFile('document');
         $docBytes = $doc !== null ? (int) filesize($doc) : 0;
-        if ($doc === null) {
+        if ($doc === null && in_array($request->uploadError('document'), [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
+            $errors['document'] = __('That file is larger than this server accepts ({n}). The signed authorization can be at most 10 MB; an admin can raise upload_max_filesize.', ['n' => (string) ini_get('upload_max_filesize')]);
+        } elseif ($doc === null) {
             $errors['document'] = __('Attach the client\'s signed authorization (PDF).');
         } elseif ($docBytes === 0 || $docBytes > self::MAX_DOC_BYTES || (string) file_get_contents($doc, false, null, 0, 5) !== '%PDF-') {
             $errors['document'] = __('The signed authorization must be a PDF of at most 10 MB.');
