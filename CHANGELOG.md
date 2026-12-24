@@ -2,6 +2,24 @@
 
 All notable changes, newest first. Versions follow semantic versioning: `x.Y.0` adds features, `x.y.Z` only fixes.
 
+### 1.86.0 (2026-12-24): A cleaner, faster interface
+
+The whole program was gone through page by page. Same colors, glow and radar; calmer pages, and fewer clicks per finding.
+
+- **Findings open beside the list.** Click a finding and it slides in: assign it, verify the fix or decide it, then go to
+  the next one (**J** and **K**, or the arrows) without losing your place. Works from Findings, a client's pages, the
+  dashboard and Fix first. The full page is one click away, and Ctrl-click still opens it in a new tab.
+- **The main menu no longer changes inside a client.** A client has a header with its name, risk, **Scan now** and
+  **Create report**, and its sections as tabs. Click the name to switch to another client on the same page.
+- **Findings views in one row:** All open, Fix first, Assigned to me, Unassigned, Overdue, Due soon, Accepted risks and
+  False positives, with counts. One filter row applies as you choose; filters in use show as chips you can remove.
+- **The dashboard and a client's Overview start with the work:** totals in one row, then Fix first beside the risk.
+- **Shorter pages.** Agents shows the daily controls first and folds each setup part with its state. System is in tabs.
+  Help lists its topics and opens the one you pick. A device lists each problem once.
+- **Phones:** devices and agents fit the screen, and tab rows scroll sideways.
+- Press **/** to search from anywhere.
+- No migrations; agents don't need updating. Old links and bookmarks keep working.
+
 ### 1.85.4 (2026-12-24): Complete CVE lookups
 
 **Sentinel missed most known vulnerabilities (CVEs) of the products it found.** It asked the NVD for one exact version,

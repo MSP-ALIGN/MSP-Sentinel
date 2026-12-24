@@ -14,7 +14,6 @@ $chip = static function (string $sev, string $text): string {
 $matched = array_values(array_filter($device['software'], static fn (array $s): bool => $s['cpe'] !== ''));
 $other = count($device['software']) - count($matched);
 ?>
-<p class="small"><a href="<?= e(url('/clients/' . (int) $client['id'] . '/devices')) ?>"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i><?= e($client['name']) ?></a></p>
 <div class="row g-3">
     <div class="col-lg-5">
         <div class="card mb-3">
@@ -154,25 +153,18 @@ $other = count($device['software']) - count($matched);
             <?php endif; ?>
         </div>
         <?php endif; ?>
+    </div>
+    <div class="col-lg-7">
+        <?php // 1.86: what is wrong with it first, then what is on it. ?>
         <div class="card mb-3">
             <div class="card-header"><h2 class="card-title h6 mb-0"><?= e(__('Problems and findings')) ?></h2></div>
             <div class="card-body small">
                 <?php if ($issues === [] && $deviceFindings === []): ?><span class="text-body-secondary"><?= e(__('No findings.')) ?></span><?php endif; ?>
-                <?php foreach ($issues as $i): ?><div><?= $chip($i['severity'], $i['text']) ?><?php if ($i['detail'] !== ''): ?><span class="text-body-secondary"><?= e($i['detail']) ?></span><?php endif; ?></div><?php endforeach; ?>
-                <?php if ($deviceFindings !== []): ?><ul class="list-unstyled mt-2 mb-0"><?php foreach ($deviceFindings as $f): ?><li class="mb-1"><?= $findingSeverityBadge((string) $f['severity']) ?> <a href="<?= e(url('/findings/' . (int) $f['id'])) ?>"><?= e($f['title']) ?></a></li><?php endforeach; ?></ul><?php endif; ?>
+                <?php // 1.86: a problem that is also a finding is listed once, as the finding (which can be worked on). ?>
+                <?php $findingTitles = array_column($deviceFindings, 'title'); foreach ($issues as $i): if (in_array($i['text'], $findingTitles, true)) { continue; } ?><div><?= $chip($i['severity'], $i['text']) ?><?php if ($i['detail'] !== ''): ?><span class="text-body-secondary"><?= e($i['detail']) ?></span><?php endif; ?></div><?php endforeach; ?>
+                <?php if ($deviceFindings !== []): ?><ul class="list-unstyled mt-2 mb-0"><?php foreach ($deviceFindings as $f): ?><li class="mb-1"><?= $findingSeverityBadge((string) $f['severity']) ?> <a data-peek="<?= (int) $f['id'] ?>" href="<?= e(url('/findings/' . (int) $f['id'])) ?>"><?= e($f['title']) ?></a></li><?php endforeach; ?></ul><?php endif; ?>
             </div>
         </div>
-        <div class="card">
-            <div class="card-header"><h2 class="card-title h6 mb-0"><?= e(__('Missing updates')) ?></h2></div>
-            <div class="card-body small p-0">
-                <?php if ($device['patches'] === []): ?><p class="text-body-secondary p-3 mb-0"><?= e(__('None reported.')) ?></p><?php else: ?>
-                <table class="table table-sm mb-0"><thead><tr><th><?= e(__('Update')) ?></th><th><?= e(__('Severity')) ?></th><th><?= e(__('Status')) ?></th><th><?= e(__('Since')) ?></th></tr></thead><tbody>
-                <?php foreach ($device['patches'] as $p): ?><tr><td><?= e($p['kb'] !== '' ? $p['kb'] . ' · ' : '') ?><?= e($p['name']) ?></td><td><?= e($p['severity'] ?: '-') ?></td><td><?= e($p['status'] === 'failed' ? __('Failed') : __('Pending')) ?></td><td class="text-nowrap"><?= e(($p['detected_at'] ?? '') !== '' ? substr(when((string) $p['detected_at']), 0, 10) : '?') ?></td></tr><?php endforeach; ?>
-                </tbody></table><?php endif; ?>
-            </div>
-        </div>
-    </div>
-    <div class="col-lg-7">
         <?php if ($ports !== []): ?>
         <div class="card mb-3">
             <div class="card-header"><h2 class="card-title h6 mb-0"><?= e(__('Open services (found by the agent)')) ?></h2></div>
@@ -188,11 +180,11 @@ $other = count($device['software']) - count($matched);
             </div>
         </div>
         <?php endif; ?>
-        <div class="card">
+        <div class="card mb-3">
             <div class="card-header"><h2 class="card-title h6 mb-0"><?= e(__('Installed software')) ?></h2></div>
             <div class="card-body small p-0">
                 <p class="text-body-secondary px-3 pt-3"><?= e(__('Programs in Sentinel\'s software catalog are matched to known vulnerabilities for the installed version. {n} other program(s) are listed but not matched (not in the catalog).', ['n' => $other])) ?></p>
-                <table class="table table-sm mb-0"><thead><tr><th><?= e(__('Program')) ?></th><th><?= e(__('Version')) ?></th><th><?= e(__('Vulnerabilities')) ?></th></tr></thead><tbody>
+                <div class="table-responsive sn-scroll"><table class="table table-sm mb-0"><thead><tr><th><?= e(__('Program')) ?></th><th><?= e(__('Version')) ?></th><th><?= e(__('Vulnerabilities')) ?></th></tr></thead><tbody>
                 <?php foreach ($device['software'] as $s): ?>
                 <tr><td><?= e($s['name']) ?><?php if ($s['publisher'] !== ''): ?><div class="text-body-secondary"><?= e($s['publisher']) ?></div><?php endif; ?></td>
                     <td class="font-monospace"><?= e($s['version']) ?></td>
@@ -200,7 +192,16 @@ $other = count($device['software']) - count($matched);
                         <?php elseif ((string) $s['cves'] === ''): ?><span class="text-body-secondary"><?= e(__('none known')) ?></span>
                         <?php else: ?><?php foreach (array_slice(explode(',', (string) $s['cves']), 0, 8) as $cve): ?><a class="badge text-bg-danger me-1" href="https://nvd.nist.gov/vuln/detail/<?= e(rawurlencode($cve)) ?>" target="_blank" rel="noopener noreferrer"><?= e($cve) ?></a><?php endforeach; ?><?php endif; ?></td></tr>
                 <?php endforeach; ?>
-                </tbody></table>
+                </tbody></table></div>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header"><h2 class="card-title h6 mb-0"><?= e(__('Missing updates')) ?></h2></div>
+            <div class="card-body small p-0">
+                <?php if ($device['patches'] === []): ?><p class="text-body-secondary p-3 mb-0"><?= e(__('None reported.')) ?></p><?php else: ?>
+                <table class="table table-sm mb-0"><thead><tr><th><?= e(__('Update')) ?></th><th><?= e(__('Severity')) ?></th><th><?= e(__('Status')) ?></th><th><?= e(__('Since')) ?></th></tr></thead><tbody>
+                <?php foreach ($device['patches'] as $p): ?><tr><td><?= e($p['kb'] !== '' ? $p['kb'] . ' · ' : '') ?><?= e($p['name']) ?></td><td><?= e($p['severity'] ?: '-') ?></td><td><?= e($p['status'] === 'failed' ? __('Failed') : __('Pending')) ?></td><td class="text-nowrap"><?= e(($p['detected_at'] ?? '') !== '' ? substr(when((string) $p['detected_at']), 0, 10) : '?') ?></td></tr><?php endforeach; ?>
+                </tbody></table><?php endif; ?>
             </div>
         </div>
     </div>

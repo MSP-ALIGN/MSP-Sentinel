@@ -7,7 +7,7 @@
 **Self-hosted security monitoring for MSPs.** Find what attackers can see and reach, across every client,
 inside and outside the network, and get it fixed on time.
 
-![Version 1.85.4](https://img.shields.io/badge/version-1.85.4-ff5a1f?style=flat-square)
+![Version 1.86.0](https://img.shields.io/badge/version-1.86.0-ff5a1f?style=flat-square)
 ![License AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue?style=flat-square)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777bb4?style=flat-square&logo=php&logoColor=white)
 ![MariaDB](https://img.shields.io/badge/MariaDB-10.6%2B-003545?style=flat-square&logo=mariadb&logoColor=white)
@@ -139,6 +139,24 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 [docs/README.md](docs/README.md#reference). The same help is built into the app (**Help** in the menu).
 
 ## What's new
+
+### 1.86.0 (2026-12-24): A cleaner, faster interface
+
+The whole program was gone through page by page. Same colors, glow and radar; calmer pages, and fewer clicks per finding.
+
+- **Findings open beside the list.** Click a finding and it slides in: assign it, verify the fix or decide it, then go to
+  the next one (**J** and **K**, or the arrows) without losing your place. Works from Findings, a client's pages, the
+  dashboard and Fix first. The full page is one click away, and Ctrl-click still opens it in a new tab.
+- **The main menu no longer changes inside a client.** A client has a header with its name, risk, **Scan now** and
+  **Create report**, and its sections as tabs. Click the name to switch to another client on the same page.
+- **Findings views in one row:** All open, Fix first, Assigned to me, Unassigned, Overdue, Due soon, Accepted risks and
+  False positives, with counts. One filter row applies as you choose; filters in use show as chips you can remove.
+- **The dashboard and a client's Overview start with the work:** totals in one row, then Fix first beside the risk.
+- **Shorter pages.** Agents shows the daily controls first and folds each setup part with its state. System is in tabs.
+  Help lists its topics and opens the one you pick. A device lists each problem once.
+- **Phones:** devices and agents fit the screen, and tab rows scroll sideways.
+- Press **/** to search from anywhere.
+- No migrations; agents don't need updating. Old links and bookmarks keep working.
 
 ### 1.85.4 (2026-12-24): Complete CVE lookups
 

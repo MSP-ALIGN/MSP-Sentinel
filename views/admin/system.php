@@ -3,7 +3,8 @@
  * System page (admins): health checks, version/updates, data retention.
  * Expects: $checks, $backups (BackupStatus::history, 1.37), $demoLoaded (bool), $version, $build (null or branch/commit/development), $branchStatus (null or branch/behind/head),
  *          $webUpdate (available, pending, status, log), $newer, $updateEnabled, $checkedAt, $retention, $retentionLast, $sourceUrl.
- * Every value is escaped. Status is shown with an icon and a word, not colour alone.
+ * 1.86: in tabs like Settings (each pane's id is its address: #health, #updates, #agents, #backups, #retention), so the
+ * redirects after saving land on the right one. Every value is escaped. Status is shown with an icon and a word, not colour alone.
  */
 use Sentinel\Core\Csrf;
 
@@ -14,10 +15,23 @@ $rank = ['fail' => 0, 'warn' => 1, 'ok' => 2];
 $checks = array_values($checks);
 uksort($checks, static fn (int $x, int $y): int => [$rank[$checks[$x]['status']] ?? 3, $x] <=> [$rank[$checks[$y]['status']] ?? 3, $y]);
 ?>
-<div class="row g-3">
-<div class="col-xl-8">
-<?php if (can('system.manage')): ?>
-<div class="card mb-3" id="health">
+<?php
+$mayManage = can('system.manage');
+$tabs = $mayManage ? ['health' => [__('Health'), 'bi-heart-pulse'], 'updates' => [__('Updates'), 'bi-arrow-up-circle'], 'agents' => [__('Agents'), 'bi-router'], 'backups' => [__('Backups'), 'bi-archive'], 'retention' => [__('Data'), 'bi-database']]
+    : ['agents' => [__('Agents'), 'bi-router']];
+$firstTab = array_key_first($tabs);
+$paneAttr = static fn (string $id): string => 'class="tab-pane fade' . ($id === $firstTab ? ' show active' : '') . '" id="' . $id . '" role="tabpanel" aria-labelledby="' . $id . '-tab" tabindex="0"';
+?>
+<ul class="nav nav-tabs mb-3" role="tablist" data-hash-tabs>
+    <?php foreach ($tabs as $id => [$label, $icon]): ?>
+    <li class="nav-item" role="presentation"><button class="nav-link<?= $id === $firstTab ? ' active' : '' ?>" id="<?= e($id) ?>-tab" data-bs-toggle="tab" data-bs-target="#<?= e($id) ?>" type="button" role="tab"
+        aria-controls="<?= e($id) ?>" aria-selected="<?= $id === $firstTab ? 'true' : 'false' ?>"><i class="bi <?= e($icon) ?> me-1" aria-hidden="true"></i><?= e($label) ?><?php if ($id === 'health' && $fails > 0): ?> <span class="tab-count"><?= $fails ?></span><?php endif; ?></button></li>
+    <?php endforeach; ?>
+</ul>
+<div class="tab-content">
+<?php if ($mayManage): ?>
+<div <?= $paneAttr('health') ?>>
+<div class="card mb-3">
     <div class="card-header d-flex align-items-center"><h2 class="card-title h5 mb-0"><?= e(__('Health')) ?></h2>
         <span class="ms-auto small text-body-secondary"><?= e(__('Same checks from the command line: php bin/doctor.php')) ?></span></div>
     <?php if ($fails > 0): ?><div class="card-body pb-0"><div class="alert alert-danger mb-0"><?= e(__('{n} problem(s) need attention.', ['n' => $fails])) ?></div></div><?php endif; ?>
@@ -32,11 +46,9 @@ uksort($checks, static fn (int $x, int $y): int => [$rank[$checks[$x]['status']]
         </table>
     </div>
 </div>
-<?php endif; ?>
 </div>
-<div class="col-xl-4">
-<?php if (can('system.manage')): ?>
-<div class="card mb-3" id="updates">
+<div <?= $paneAttr('updates') ?>>
+<div class="card mb-3 sn-readable">
     <div class="card-header"><h2 class="card-title h5 mb-0"><?= e(__('Version and updates')) ?></h2></div>
     <div class="card-body small">
         <p class="mb-2"><?= e(__('Installed: {v}', ['v' => $version])) ?><?php if ($build !== null): ?> · <?= e(__('branch {b}, commit {c}', ['b' => $build['branch'], 'c' => $build['commit']])) ?><?php endif; ?></p>
@@ -106,8 +118,10 @@ uksort($checks, static fn (int $x, int $y): int => [$rank[$checks[$x]['status']]
         <?php endif; ?>
     </div>
 </div>
+</div>
 <?php endif; ?>
-<div class="card mb-3" id="agents">
+<div <?= $paneAttr('agents') ?>>
+<div class="card mb-3 sn-readable">
     <div class="card-header"><h2 class="card-title h5 mb-0"><?= e(__('On-premises agent updates')) ?></h2></div>
     <div class="card-body small">
         <?php $rel = $agentRelease->version(); ?>
@@ -230,9 +244,11 @@ uksort($checks, static fn (int $x, int $y): int => [$rank[$checks[$x]['status']]
 <?php endif; ?>
     </div>
 </div>
+</div>
 
-<?php if (can('system.manage')): ?>
-<div class="card mb-3" id="backups">
+<?php if ($mayManage): ?>
+<div <?= $paneAttr('backups') ?>>
+<div class="card mb-3 sn-readable">
     <div class="card-header"><h2 class="card-title h5 mb-0"><?= e(__('Backups')) ?></h2></div>
     <div class="card-body">
         <?php if (($backups ?? []) === []): ?>
@@ -260,22 +276,10 @@ uksort($checks, static fn (int $x, int $y): int => [$rank[$checks[$x]['status']]
     </div>
 </div>
 
-<div class="card mb-3" id="demo">
-    <div class="card-header"><h2 class="card-title h5 mb-0"><?= e(__('Demo data')) ?></h2></div>
-    <div class="card-body small">
-        <p><?= e(__('Made-up clients with findings, devices, scan history and reports, for trying Sentinel out or training. They use *.example names and documentation addresses, are marked Demo, and are never scanned. Removing them deletes only demo clients and what belongs to them.')) ?></p>
-        <?php if ($demoLoaded): ?>
-        <form method="post" action="<?= e(url('/admin/system/demo')) ?>" data-confirm="<?= e(__('Remove all demo clients and everything that belongs to them?')) ?>"><?= Csrf::field() ?><input type="hidden" name="action" value="remove">
-            <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1" aria-hidden="true"></i><?= e(__('Remove demo data')) ?></button>
-        </form>
-        <?php else: ?>
-        <form method="post" action="<?= e(url('/admin/system/demo')) ?>" data-confirm="<?= e(__('Load four demo clients? Demo findings are assigned to you.')) ?>"><?= Csrf::field() ?><input type="hidden" name="action" value="load">
-            <button type="submit" class="btn btn-outline-primary btn-sm"><i class="bi bi-easel me-1" aria-hidden="true"></i><?= e(__('Load demo data')) ?></button>
-        </form>
-        <?php endif; ?>
-    </div>
 </div>
-<div class="card mb-3" id="retention">
+<div <?= $paneAttr('retention') ?>>
+<div class="row g-3"><div class="col-xl-6">
+<div class="card mb-3">
     <div class="card-header"><h2 class="card-title h5 mb-0"><?= e(__('Data retention')) ?></h2></div>
     <form method="post" data-confirm="<?= e(__('Save the retention periods? The next clean-up permanently deletes data older than these periods.')) ?>" action="<?= e(url('/admin/system/retention')) ?>" novalidate>
         <?= Csrf::field() ?>
@@ -292,6 +296,23 @@ uksort($checks, static fn (int $x, int $y): int => [$rank[$checks[$x]['status']]
         <div class="card-footer"><button type="submit" class="btn btn-primary btn-sm"><?= e(__('Save retention')) ?></button></div>
     </form>
 </div>
-<?php endif; ?>
+</div><div class="col-xl-6">
+<div class="card mb-3" id="demo">
+    <div class="card-header"><h2 class="card-title h5 mb-0"><?= e(__('Demo data')) ?></h2></div>
+    <div class="card-body small">
+        <p><?= e(__('Made-up clients with findings, devices, scan history and reports, for trying Sentinel out or training. They use *.example names and documentation addresses, are marked Demo, and are never scanned. Removing them deletes only demo clients and what belongs to them.')) ?></p>
+        <?php if ($demoLoaded): ?>
+        <form method="post" action="<?= e(url('/admin/system/demo')) ?>" data-confirm="<?= e(__('Remove all demo clients and everything that belongs to them?')) ?>"><?= Csrf::field() ?><input type="hidden" name="action" value="remove">
+            <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash me-1" aria-hidden="true"></i><?= e(__('Remove demo data')) ?></button>
+        </form>
+        <?php else: ?>
+        <form method="post" action="<?= e(url('/admin/system/demo')) ?>" data-confirm="<?= e(__('Load four demo clients? Demo findings are assigned to you.')) ?>"><?= Csrf::field() ?><input type="hidden" name="action" value="load">
+            <button type="submit" class="btn btn-outline-primary btn-sm"><i class="bi bi-easel me-1" aria-hidden="true"></i><?= e(__('Load demo data')) ?></button>
+        </form>
+        <?php endif; ?>
+    </div>
 </div>
+</div></div>
+</div>
+<?php endif; ?>
 </div>

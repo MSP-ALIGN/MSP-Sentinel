@@ -9,7 +9,23 @@ require __DIR__ . '/../dashboard/helpers.php';
 $c = $ov['summary'];
 $w = $ov['window'];
 ?>
+<?php // 1.86: the totals and what to fix first, then risk and history, then the details. ?>
 <div class="client-console">
+    <section class="hud hud-kpis" aria-label="<?= e(__('Totals')) ?>">
+        <a class="kpi kpi-fail" href="<?= e(url('/clients/' . (int) $client['id'] . '/findings')) ?>"><span class="kpi-n"><?= (int) $c['fail'] ?></span><span class="kpi-l"><i class="bi bi-x-octagon" aria-hidden="true"></i> <?= e(__('Open Fail')) ?></span></a>
+        <a class="kpi kpi-warn" href="<?= e(url('/clients/' . (int) $client['id'] . '/findings')) ?>"><span class="kpi-n"><?= (int) $c['warn'] ?></span><span class="kpi-l"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> <?= e(__('Open Warning')) ?></span></a>
+        <a class="kpi kpi-kev" href="<?= e(url('/clients/' . (int) $client['id'] . '/vulnerabilities')) ?>"><span class="kpi-n"><?= (int) $c['kev'] ?></span><span class="kpi-l"><i class="bi bi-bug" aria-hidden="true"></i> <?= e(__('Known exploited')) ?></span></a>
+        <a class="kpi" href="<?= e(url('/clients/' . (int) $client['id'] . '/scans')) ?>"><span class="kpi-n"><?= (int) $ov['surface']['hosts'] ?></span><span class="kpi-l"><i class="bi bi-hdd-network" aria-hidden="true"></i> <?= e(__('Hosts')) ?></span></a>
+        <a class="kpi" href="<?= e(url('/clients/' . (int) $client['id'] . '/scans')) ?>"><span class="kpi-n"><?= (int) $ov['surface']['services'] ?></span><span class="kpi-l"><i class="bi bi-door-open" aria-hidden="true"></i> <?= e(__('Open services')) ?></span></a>
+        <?php if (($ov['unmanaged_rmm'] ?? null) !== null): ?>
+        <a class="kpi<?= (int) $ov['unmanaged'] > 0 ? ' kpi-warn' : '' ?>" href="<?= e(url('/clients/' . (int) $client['id'] . '/devices?show=unmanaged')) ?>"><span class="kpi-n<?= $ov['unmanaged_rmm'] === '' ? ' kpi-small' : '' ?>"><?= $ov['unmanaged_rmm'] === '' ? '—' : (int) $ov['unmanaged'] ?></span><span class="kpi-l"><i class="bi bi-question-diamond" aria-hidden="true"></i> <?= e($ov['unmanaged_rmm'] === '' ? __('Unmanaged computers: RMM data not current') : __('Unmanaged computers')) ?></span></a>
+        <?php endif; ?>
+        <?php if ($ov['paused']): ?>
+        <div class="kpi kpi-window is-paused"><span class="kpi-n kpi-small"><?= e(__('Paused')) ?></span><span class="kpi-l"><i class="bi bi-pause-circle" aria-hidden="true"></i> <?= e(__('Scanning is paused')) ?></span></div>
+        <?php else: ?>
+        <div class="kpi kpi-window <?= $w !== null && $w['open'] ? 'is-open' : '' ?>"><span class="kpi-n kpi-small"><?= e($w === null ? '—' : $duration($w['in'])) ?></span><span class="kpi-l"><i class="bi bi-clock" aria-hidden="true"></i> <?= e($w === null ? ((int) ($client['is_demo'] ?? 0) === 1 ? __('Demo client: never scanned') : __('No valid scan window')) : ($w['open'] ? __('Window open, closes in') : __('Window opens in'))) ?></span></div>
+        <?php endif; ?>
+    </section>
     <section class="hud hud-gauge" aria-labelledby="h-c-risk">
         <h2 id="h-c-risk" class="hud-title"><?= e(__('Risk')) ?></h2>
         <?php if (($c['last_scan'] ?? null) === null && (int) $c['fail'] === 0 && (int) $c['warn'] === 0): ?>
@@ -28,43 +44,9 @@ $w = $ov['window'];
         <?php endif; ?>
         <?php endif; ?>
     </section>
-    <section class="hud hud-kpis" aria-label="<?= e(__('Totals')) ?>">
-        <a class="kpi kpi-fail" href="<?= e(url('/clients/' . (int) $client['id'] . '/findings')) ?>"><span class="kpi-n"><?= (int) $c['fail'] ?></span><span class="kpi-l"><i class="bi bi-x-octagon" aria-hidden="true"></i> <?= e(__('Open Fail')) ?></span></a>
-        <a class="kpi kpi-warn" href="<?= e(url('/clients/' . (int) $client['id'] . '/findings')) ?>"><span class="kpi-n"><?= (int) $c['warn'] ?></span><span class="kpi-l"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> <?= e(__('Open Warning')) ?></span></a>
-        <a class="kpi kpi-kev" href="<?= e(url('/clients/' . (int) $client['id'] . '/vulnerabilities')) ?>"><span class="kpi-n"><?= (int) $c['kev'] ?></span><span class="kpi-l"><i class="bi bi-bug" aria-hidden="true"></i> <?= e(__('Known exploited')) ?></span></a>
-        <a class="kpi" href="<?= e(url('/clients/' . (int) $client['id'] . '/scans')) ?>"><span class="kpi-n"><?= (int) $ov['surface']['hosts'] ?></span><span class="kpi-l"><i class="bi bi-hdd-network" aria-hidden="true"></i> <?= e(__('Hosts')) ?></span></a>
-        <a class="kpi" href="<?= e(url('/clients/' . (int) $client['id'] . '/scans')) ?>"><span class="kpi-n"><?= (int) $ov['surface']['services'] ?></span><span class="kpi-l"><i class="bi bi-door-open" aria-hidden="true"></i> <?= e(__('Open services')) ?></span></a>
-        <?php if (($ov['unmanaged_rmm'] ?? null) !== null): ?>
-        <a class="kpi<?= (int) $ov['unmanaged'] > 0 ? ' kpi-warn' : '' ?>" href="<?= e(url('/clients/' . (int) $client['id'] . '/devices?show=unmanaged')) ?>"><span class="kpi-n<?= $ov['unmanaged_rmm'] === '' ? ' kpi-small' : '' ?>"><?= $ov['unmanaged_rmm'] === '' ? '—' : (int) $ov['unmanaged'] ?></span><span class="kpi-l"><i class="bi bi-question-diamond" aria-hidden="true"></i> <?= e($ov['unmanaged_rmm'] === '' ? __('Unmanaged computers: RMM data not current') : __('Unmanaged computers')) ?></span></a>
-        <?php endif; ?>
-        <?php if ($ov['paused']): ?>
-        <div class="kpi kpi-window is-paused"><span class="kpi-n kpi-small"><?= e(__('Paused')) ?></span><span class="kpi-l"><i class="bi bi-pause-circle" aria-hidden="true"></i> <?= e(__('Scanning is paused')) ?></span></div>
-        <?php else: ?>
-        <div class="kpi kpi-window <?= $w !== null && $w['open'] ? 'is-open' : '' ?>"><span class="kpi-n kpi-small"><?= e($w === null ? '—' : $duration($w['in'])) ?></span><span class="kpi-l"><i class="bi bi-clock" aria-hidden="true"></i> <?= e($w === null ? ((int) ($client['is_demo'] ?? 0) === 1 ? __('Demo client: never scanned') : __('No valid scan window')) : ($w['open'] ? __('Window open, closes in') : __('Window opens in'))) ?></span></div>
-        <?php endif; ?>
-    </section>
-    <?php if (($ov['os_families'] ?? []) !== []): // 1.73: devices per operating-system family ?>
-    <section class="hud hud-os" aria-labelledby="h-c-os">
-        <h2 id="h-c-os" class="hud-title"><?= e(__('Devices by operating system')) ?></h2>
-        <ul class="list-inline mb-0 small">
-            <?php foreach ($ov['os_families'] as $fam => $n): ?><li class="list-inline-item"><a href="<?= e(url('/clients/' . (int) $client['id'] . '/devices')) ?>"><?= e(__($fam)) ?></a> <span class="badge text-bg-secondary"><?= (int) $n ?></span></li><?php endforeach; ?>
-        </ul>
-    </section>
-    <?php endif; ?>
-    <section class="hud hud-trend" aria-labelledby="h-c-trend">
-        <h2 id="h-c-trend" class="hud-title"><?= e(__('Open findings, last 90 days')) ?></h2>
-        <?php if (count($ov['trend']) < 2): ?>
-        <p class="trend-note"><i class="bi bi-graph-up" aria-hidden="true"></i><?= e(__('The trend builds up day by day: check back tomorrow.')) ?></p>
-        <?php else: ?>
-        <?= Svg::trend($ov['trend'], __('Open Fail and Warning findings for this client over the last 90 days')) ?>
-        <p class="legend-line"><span class="lg-fail">━ <?= e(__('Fail')) ?></span> <span class="lg-warn">┅ <?= e(__('Warning')) ?></span>
-            <span class="hud-meta ms-2"><?= e(__('Last scan: {t}', ['t' => $c['last_scan'] !== null ? when((string) $c['last_scan']) : __('never')])) ?></span></p>
-        <?php endif; ?>
-        
-    </section>
     <?php $fixItems = $ov['fix_first'] ?? []; $fixCount = (int) ($ov['fix_first_count'] ?? 0); $fixClientId = (int) $client['id']; $fixHeadingId = 'h-c-fix'; require __DIR__ . '/../partials/fix_first.php'; ?>
     <?php if (($ov['coverage'] ?? []) !== []): // 1.85 ?>
-    <section class="hud hud-fixfirst" aria-labelledby="h-c-coverage" data-testid="client-coverage">
+    <section class="hud hud-coverage" aria-labelledby="h-c-coverage" data-testid="client-coverage">
         <h2 id="h-c-coverage" class="hud-title"><i class="bi bi-bullseye me-1" aria-hidden="true"></i><?= e(__('Coverage gaps')) ?></h2>
         <ul class="hud-list">
             <?php foreach ($ov['coverage'] as $g): ?>
@@ -96,6 +78,17 @@ $w = $ov['window'];
         </p>
         <?php endif; ?>
     </section>
+    <section class="hud hud-trend" aria-labelledby="h-c-trend">
+        <h2 id="h-c-trend" class="hud-title"><?= e(__('Open findings, last 90 days')) ?></h2>
+        <?php if (count($ov['trend']) < 2): ?>
+        <p class="trend-note"><i class="bi bi-graph-up" aria-hidden="true"></i><?= e(__('The trend builds up day by day: check back tomorrow.')) ?></p>
+        <?php else: ?>
+        <?= Svg::trend($ov['trend'], __('Open Fail and Warning findings for this client over the last 90 days')) ?>
+        <p class="legend-line"><span class="lg-fail">━ <?= e(__('Fail')) ?></span> <span class="lg-warn">┅ <?= e(__('Warning')) ?></span>
+            <span class="hud-meta ms-2"><?= e(__('Last scan: {t}', ['t' => $c['last_scan'] !== null ? when((string) $c['last_scan']) : __('never')])) ?></span></p>
+        <?php endif; ?>
+        
+    </section>
     <section class="hud hud-surface" aria-labelledby="h-c-surface">
         <h2 id="h-c-surface" class="hud-title"><?= e(__('Attack surface')) ?></h2>
         <?= Svg::bars($ov['surface']['categories'], __('Open services by type for this client')) ?>
@@ -121,4 +114,12 @@ $w = $ov['window'];
         </ul>
         <?php endif; ?>
     </section>
+    <?php if (($ov['os_families'] ?? []) !== []): // 1.73: devices per operating-system family ?>
+    <section class="hud hud-os" aria-labelledby="h-c-os">
+        <h2 id="h-c-os" class="hud-title"><?= e(__('Devices by operating system')) ?></h2>
+        <ul class="list-inline mb-0 small">
+            <?php foreach ($ov['os_families'] as $fam => $n): ?><li class="list-inline-item"><a href="<?= e(url('/clients/' . (int) $client['id'] . '/devices')) ?>"><?= e(__($fam)) ?></a> <span class="badge text-bg-secondary"><?= (int) $n ?></span></li><?php endforeach; ?>
+        </ul>
+    </section>
+    <?php endif; ?>
 </div>

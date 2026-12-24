@@ -220,7 +220,7 @@ return [
         $admin = $ctx->login('admin', 'Admin-Pass-0001!');
         $all = $admin->get('/findings')->body;
         Assert::contains('Findings Example', $all);
-        Assert::contains('Open Fail', $all);
+        Assert::contains('All open', $all);
         $fail = $admin->get('/findings?severity=fail&status=all&client=' . $id)->body;
         Assert::contains('Remote Desktop open to the internet', $fail);
         Assert::notContains('CVE-2099-0101', $fail, 'warnings filtered out');

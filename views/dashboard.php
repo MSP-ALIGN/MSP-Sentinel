@@ -7,13 +7,12 @@
  * (int), $currentUser. Every value is escaped.
  */
 ?>
-<?php if ($globallyPaused): ?>
-<?php require __DIR__ . '/partials/kill_switch.php'; ?>
-<div class="dash-actions"><button type="button" class="btn btn-sm btn-outline-secondary refresh-toggle" data-refresh-toggle aria-pressed="false" data-label-pause="<?= e(__('Pause live refresh')) ?>" data-label-resume="<?= e(__('Resume live refresh')) ?>" title="<?= e(__('Stops this page refreshing itself every minute. Scans are not affected.')) ?>"><?= e(__('Pause live refresh')) ?></button></div>
-<?php else: ?>
-<?php // 1.80: the kill switch on the left, well apart from the harmless "Pause live refresh" on the right. ?>
-<div class="dash-actions justify-content-between"><div><?php require __DIR__ . '/partials/kill_switch.php'; ?></div><button type="button" class="btn btn-sm btn-outline-secondary refresh-toggle" data-refresh-toggle aria-pressed="false" data-label-pause="<?= e(__('Pause live refresh')) ?>" data-label-resume="<?= e(__('Resume live refresh')) ?>" title="<?= e(__('Stops this page refreshing itself every minute. Scans are not affected.')) ?>"><?= e(__('Pause live refresh')) ?></button></div>
-<?php endif; ?>
+<?php if ($globallyPaused): ?><?php require __DIR__ . '/partials/kill_switch.php'; ?><?php endif; ?>
+<?php // 1.86: both page-wide switches sit right of the heading, so the page starts with the work. ?>
+<?php ob_start(); ?>
+<button type="button" class="btn btn-sm btn-outline-secondary" data-refresh-toggle aria-pressed="false" data-label-pause="<?= e(__('Pause live refresh')) ?>" data-label-resume="<?= e(__('Resume live refresh')) ?>" title="<?= e(__('Stops this page refreshing itself every minute. Scans are not affected.')) ?>"><?= e(__('Pause live refresh')) ?></button>
+<?php if (!$globallyPaused): ?><?php require __DIR__ . '/partials/kill_switch.php'; ?><?php endif; ?>
+<?php \Sentinel\Core\View::setActions((string) ob_get_clean()); ?>
 <?php
 // 1.80: "Work queue": what needs doing across this user's clients (and what is assigned to them), linked to the matching Findings lists.
 $fc = $fixCounts ?? ['mine' => 0, 'overdue' => 0, 'due_soon' => 0, 'unassigned' => 0];

@@ -5,7 +5,7 @@ different since last week?", not only "what is wrong?".
 
 ## Where to find them
 
-- **A client's Changes page:** in the client's menu, under Findings. The number next to it counts risky changes
+- **A client's Changes page:** the **Changes** tab on the client's page. The number next to it counts risky changes
   nobody has reviewed yet.
 - **All clients:** **Changes** in the main menu lists the changes of every client you can see.
 - **Risky, not reviewed** shows only the risky changes still waiting for someone.

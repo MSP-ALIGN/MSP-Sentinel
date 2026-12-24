@@ -12,7 +12,7 @@ Create a branded report for a client, save it as a PDF, or export the findings a
 ## Create a report
 
 1. Either open **Reports** in the menu and use **Create a report** (pick the **Client**), or open the client's own
-   **Reports** page (in the client's menu, under Changes).
+   **Reports** page (the client's **Reports** tab).
 2. Choose the **Report**:
    - **Executive summary (for management)**: an overall rating, the top 5 risks in plain English, totals and a trend.
    - **Technical findings (for IT)**: every open finding with its evidence and how to fix it, what was fixed in the

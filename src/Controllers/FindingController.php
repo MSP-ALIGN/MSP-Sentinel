@@ -93,6 +93,28 @@ final class FindingController extends Controller
     }
 
     /**
+     * GET /findings/{id}/panel: the finding alone, for the side panel on lists (1.86). The same access rule as its page (the
+     * route checks that the user may see its client); marked as a fragment, which is all the script accepts.
+     */
+    public function panel(Request $request, array $params): Response
+    {
+        $finding = App::findings()->find((int) ($params['id'] ?? 0)) ?? throw new HttpException(404);
+        return Response::html(\Sentinel\Core\View::render('findings/panel', $this->pageData($finding, []) + ['currentUser' => \Sentinel\Auth\UserRepository::publicFields($this->user())], null))
+            ->header('X-Sentinel-Fragment', '1');
+    }
+
+    /**
+     * Where to go after an action on one finding: its page, or (1.86) back to the list it was opened from in the side panel,
+     * which opens the panel again at "#finding-ID". Untrusted: the "return" field; only the dashboard, the findings list, search and
+     * a client's own pages on this site are accepted, never another address.
+     */
+    private static function after(Request $request, int $id): string
+    {
+        $raw = $request->input('return');
+        return strlen($raw) <= 600 && preg_match('#^/(findings|search|clients/[0-9]{1,10}(/[a-z]{1,20}(/[0-9]{1,18})?)?)?(\?[A-Za-z0-9_=&%.+\-]*)?$#D', $raw) === 1 ? $raw . '#finding-' . $id : '/findings/' . $id;
+    }
+
+    /**
      * The finding page with its data (also used to show form errors).
      *
      * @param array<string,mixed> $finding
@@ -100,6 +122,20 @@ final class FindingController extends Controller
      * @param array<string,string> $values
      */
     private function showPage(array $finding, array $errors, array $values = [], int $status = 200, string $act = ''): Response
+    {
+        // 1.80: the heading names the problem, not the number (the number is in the card header).
+        return $this->page('findings/show', (string) $finding['title'], $this->pageData($finding, $errors, $values, $act), $status);
+    }
+
+    /**
+     * What the finding's page and side panel show.
+     *
+     * @param array<string,mixed> $finding
+     * @param array<string,string> $errors
+     * @param array<string,string> $values
+     * @return array<string,mixed>
+     */
+    private function pageData(array $finding, array $errors, array $values = [], string $act = ''): array
     {
         $events = App::findings()->events((int) $finding['id']);
         // A breached address is shown in full only with 'breach.addresses' (1.40.1); others see it masked, as on the
@@ -110,8 +146,7 @@ final class FindingController extends Controller
             $finding['triage_note'] = $mask($finding['triage_note'] ?? null); // notes can name the address too (1.85.3)
             $events = array_map(static fn (array $ev): array => ['note' => $mask($ev['note'] ?? null)] + $ev, $events);
         }
-        // 1.80: the heading names the problem, not the number (the number is in the card header).
-        return $this->page('findings/show', (string) $finding['title'], [
+        return [
             'titleClass' => 'is-long',
             'finding' => $finding,
             'act' => $act, // 1.84: 'assign' or 'accept' when opened from an alert's button
@@ -165,7 +200,7 @@ final class FindingController extends Controller
                 return ['kev' => $kev, 'bundle' => \Sentinel\Findings\TriageRules::isBundle($f), 'seesAll' => $mine === null, 'findings' => $spread['findings'], 'clients' => $spread['clients'],
                     'choices' => array_map(static fn (array $c): array => ['id' => (int) $c['id'], 'name' => (string) $c['name']], App::clients()->all(false, $mine))];
             })($finding),
-        ], $status);
+        ];
     }
 
     /** POST /findings/{id}/assign: assignee = a user ID, "me", or "" to unassign. */
@@ -192,7 +227,7 @@ final class FindingController extends Controller
         $change = App::fixWorkflow()->assign($id, $assignee, $me, $note);
         if ($change === null) {
             Session::flash('info', __('Nothing changed.'));
-            return Response::redirect('/findings/' . $id);
+            return Response::redirect(self::after($request, $id));
         }
         $this->audit($request, 'finding.assigned', 'finding', $id, ['client_id' => (int) $finding['client_id'], 'from' => $change['from'], 'to' => $change['to']]);
         if ($assignee !== null) {
@@ -203,7 +238,7 @@ final class FindingController extends Controller
             }
         }
         Session::flash('success', $assignee === null ? __('Finding unassigned.') : ($assignee === $me ? __('You own this finding now.') : __('Finding assigned.')));
-        return Response::redirect((string) $request->input('return') === 'list' ? '/findings?assignee=none' : '/findings/' . $id);
+        return Response::redirect((string) $request->input('return') === 'list' ? '/findings?assignee=none' : self::after($request, $id));
     }
 
     /** POST /findings/{id}/due (admins): a date (Y-m-d) for this finding, or reset=1 to follow the policy. */
@@ -228,7 +263,7 @@ final class FindingController extends Controller
         App::fixWorkflow()->setDue($id, $reset ? null : $date, (int) $this->user()['id'], $note);
         $this->audit($request, 'finding.due_changed', 'finding', $id, ['client_id' => (int) $finding['client_id'], 'from' => $finding['due_at'], 'to' => $reset ? 'policy' : $date, 'note' => mb_substr($note, 0, 300)]);
         Session::flash('success', $reset ? __('The due date follows the policy again.') : __('Due date set.'));
-        return Response::redirect('/findings/' . $id);
+        return Response::redirect(self::after($request, $id));
     }
 
     /** Minimum time between two verify rechecks of the same finding. */
@@ -263,7 +298,7 @@ final class FindingController extends Controller
                 ? __('Recheck queued. It runs within a minute (after any scan already running), and the result appears in the history.')
                 : __('Recheck queued. It runs in the client\'s scan window (now, if the window is open), and the result appears in the history.'));
         }
-        return Response::redirect('/findings/' . $id);
+        return Response::redirect(self::after($request, $id));
     }
 
     /**
@@ -342,7 +377,7 @@ final class FindingController extends Controller
         $previous = App::findings()->triage($id, $status, $note, (int) $this->user()['id']);
         if ($previous === null) {
             Session::flash('info', __('Nothing changed: the finding already has that status, or it was resolved meanwhile.'));
-            return Response::redirect('/findings/' . $id);
+            return Response::redirect(self::after($request, $id));
         }
         if ($status === 'open') {
             App::fixWorkflow()->recomputeDue((int) $finding['client_id']); // a reopened finding is due again (same deadline)
@@ -354,7 +389,7 @@ final class FindingController extends Controller
             'false_positive' => __('Marked as false positive. It reopens automatically if the evidence changes.'),
             default => __('Finding reopened.'),
         });
-        return Response::redirect('/findings/' . $id);
+        return Response::redirect(self::after($request, $id));
     }
 
     /** Most findings one bulk action may touch. */

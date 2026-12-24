@@ -2,7 +2,7 @@
 /**
  * Main signed-in layout (AdminLTE 4).
  * Expects: $title, $content (already rendered HTML from a view), $currentUser (public fields); optional $clientNav
- * (ClientController::nav): the client menu, and the client name above the heading and in the browser tab (1.51);
+ * (ClientController::nav): the client's header with its tabs (1.86), and its name in the browser tab (1.51);
  * optional $titleClass 'is-long' (1.80) for headings that are sentences (a finding's title): normal case, smaller.
  * Page actions (1.80): buttons a view set with View::setActions, printed right of the heading.
  * Security: $content is trusted rendered output. Every other value is escaped.
@@ -27,11 +27,12 @@ $path = $path === '' || $path[0] !== '/' ? '/' . $path : $path;
 if ($path !== '/') {
     $path = rtrim($path, '/') ?: '/';
 }
-$navItem = static function (string $href, string $icon, string $label, bool $exact = false) use ($path): string {
-    // "/" and "/admin" (the overview) are active only on exactly that page; others on any page below them. $exact (1.80):
-    // inside a client the global "All findings" is active only on /findings itself, so a client's finding page highlights
-    // just the client's own Findings item.
-    $active = ($exact || in_array($href, ['/', '/admin'], true) ? $path === $href : ($path === $href || str_starts_with($path, $href . '/'))) ? ' active' : '';
+$inClient = isset($clientNav);
+$navItem = static function (string $href, string $icon, string $label, bool $exact = false, bool $inside = false) use ($path, $inClient): string {
+    // "/" and "/admin" (the overview) are active only on exactly that page; others on any page below them. $inside (1.86):
+    // a client's page (also a finding's or report's own page) belongs to Clients, whatever its address.
+    $match = $exact || in_array($href, ['/', '/admin'], true) ? $path === $href : ($path === $href || str_starts_with($path, $href . '/'));
+    $active = $inside || ($match && !$inClient) ? ' active' : '';
     return '<li class="nav-item"><a href="' . e(url($href)) . '" class="nav-link' . $active . '"' . ($active !== '' ? ' aria-current="page"' : '') . '>'
         . '<i class="nav-icon bi ' . e($icon) . '" aria-hidden="true"></i><p>' . e($label) . '</p></a></li>';
 };
@@ -56,7 +57,7 @@ try {
 }
 ?>
 <!doctype html>
-<html lang="en" data-bs-theme="<?= ($currentUser['ui_theme'] ?? 'dark') === 'light' ? 'light' : 'dark' ?>" data-confirm-title="<?= e(__('Are you sure?')) ?>" data-confirm-yes="<?= e(__('Yes, continue')) ?>" data-confirm-no="<?= e(__('Cancel')) ?>">
+<html lang="en" data-bs-theme="<?= ($currentUser['ui_theme'] ?? 'dark') === 'light' ? 'light' : 'dark' ?>" data-base="<?= e($base) ?>" data-panel-loading="<?= e(__('Loading…')) ?>" data-panel-close="<?= e(__('Close')) ?>" data-panel-prev="<?= e(__('Previous')) ?>" data-panel-next="<?= e(__('Next')) ?>" data-panel-full="<?= e(__('Open full page')) ?>" data-panel-title="<?= e(__('Finding')) ?>" data-confirm-title="<?= e(__('Are you sure?')) ?>" data-confirm-yes="<?= e(__('Yes, continue')) ?>" data-confirm-no="<?= e(__('Cancel')) ?>">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -86,7 +87,8 @@ try {
                 <label class="visually-hidden" for="sn-search-q"><?= e(__('Search')) ?></label>
                 <div class="input-group input-group-sm">
                     <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
-                    <input class="form-control" type="search" id="sn-search-q" name="q" maxlength="100" placeholder="<?= e(__('Search clients, findings, CVEs, hosts, devices…')) ?>" value="<?= e((string) ($searchQuery ?? '')) ?>" autocomplete="off">
+                    <input class="form-control" type="search" id="sn-search-q" name="q" maxlength="100" placeholder="<?= e(__('Search clients, findings, CVEs, hosts, devices…')) ?>" data-search-key value="<?= e((string) ($searchQuery ?? '')) ?>" autocomplete="off">
+                    <span class="input-group-text sn-key" aria-hidden="true" title="<?= e(__('Press / to search')) ?>"><kbd>/</kbd></span>
                 </div>
             </form>
             <?php endif; ?>
@@ -134,7 +136,7 @@ try {
         </div>
     </nav>
 
-    <aside class="app-sidebar bg-body-secondary shadow<?= $inAdmin ? ' is-admin' : (isset($clientNav) ? ' is-client' : '') ?>" data-bs-theme="dark">
+    <aside class="app-sidebar bg-body-secondary shadow<?= $inAdmin ? ' is-admin' : '' ?>" data-bs-theme="dark">
         <div class="sidebar-brand">
             <a href="<?= e(url('/')) ?>" class="brand-link" title="<?= e($product) ?>">
                 <img src="<?= e(asset('img/logo.svg')) ?>" alt="" class="brand-logo" width="34" height="34">
@@ -154,41 +156,19 @@ try {
                     <?= $navItem('/help', 'bi-question-circle', __('Help')) ?>
                 </ul>
             </nav>
-            <?php elseif (isset($clientNav) && is_array($clientNav)): ?>
-            <?php // A client's own menu (ClientController::nav): its sections, with the main pages kept above (1.51) and Help below. ?>
-            <nav class="mt-2" aria-label="<?= e(__('Main menu')) ?>">
-                <ul class="nav sidebar-menu flex-column">
-                    <?= $navItem('/', 'bi-speedometer2', __('Dashboard')) ?>
-                    <li class="nav-item"><a href="<?= e(url('/clients')) ?>" class="nav-link admin-exit"><i class="nav-icon bi bi-arrow-left-circle" aria-hidden="true"></i><p><?= e(__('All clients')) ?></p></a></li>
-                    <?= $navItem('/findings', 'bi-exclamation-diamond', __('All findings'), true) ?>
-                </ul>
-            </nav>
-            <div class="client-mode" title="<?= e($clientNav['name']) ?>"><i class="bi bi-building" aria-hidden="true"></i><span><?= e($clientNav['name']) ?></span>
-                <?php if ($clientNav['demo']): ?><span class="badge text-bg-info"><?= e(__('Demo')) ?></span><?php endif; ?>
-                <?php if ($clientNav['archived']): ?><span class="badge text-bg-secondary"><?= e(__('Archived')) ?></span><?php endif; ?></div>
-            <nav aria-label="<?= e(__('Client sections')) ?>">
-                <ul class="nav sidebar-menu flex-column">
-                    <?php foreach ($clientNav['groups'] as $group): ?>
-                    <?php if ($group['label'] !== null): ?><li class="nav-header"><?= e(mb_strtoupper($group['label'])) ?></li><?php endif; ?>
-                    <?php foreach ($group['items'] as $it): ?>
-                    <li class="nav-item"><a href="<?= e(url($it['url'])) ?>" class="nav-link<?= $it['active'] ? ' active' : '' ?>"<?= $it['active'] ? ' aria-current="page"' : '' ?>>
-                        <i class="nav-icon bi <?= e($it['icon']) ?>" aria-hidden="true"></i><p><?= e($it['label']) ?><?php if (($it['badge'] ?? 0) > 0): ?> <span class="badge text-bg-danger ms-1"><?= (int) $it['badge'] ?></span><?php endif; ?></p></a></li>
-                    <?php endforeach; ?>
-                    <?php endforeach; ?>
-                    <?= $navItem('/help', 'bi-question-circle', __('Help')) ?>
-                </ul>
-            </nav>
             <?php else: ?>
             <nav class="mt-2" aria-label="<?= e(__('Main menu')) ?>">
                 <ul class="nav sidebar-menu flex-column">
                     <?= $navItem('/', 'bi-speedometer2', __('Dashboard')) ?>
-                    <?= $navItem('/clients', 'bi-building', __('Clients')) ?>
+                    <?= $navItem('/clients', 'bi-building', __('Clients'), false, isset($clientNav)) ?>
                     <?= $navItem('/findings', 'bi-exclamation-diamond', __('Findings')) ?>
                     <?= $navItem('/changes', 'bi-clock-history', __('Changes')) ?>
+                    <?= $navItem('/reports', 'bi-file-earmark-text', __('Reports')) ?>
+                    <li class="nav-header"><?= e(mb_strtoupper(__('Insight'))) ?></li>
                     <?= $navItem('/coverage', 'bi-bullseye', __('Coverage')) ?>
                     <?= $navItem('/metrics', 'bi-graph-up', __('Metrics')) ?>
+                    <li class="nav-header"><?= e(mb_strtoupper(__('Testing'))) ?></li>
                     <?= $navItem('/engagements', 'bi-crosshair', __('Pen-test engagements')) ?>
-                    <?= $navItem('/reports', 'bi-file-earmark-text', __('Reports')) ?>
                     <?php if (can('prospects.scan')): ?>
                     <?= $navItem('/prospects', 'bi-binoculars', __('Prospect scans')) ?>
                     <?php endif; ?>
@@ -206,17 +186,17 @@ try {
     <main class="app-main">
         <div class="app-content-header">
             <div class="container-fluid">
-                <?php if (isset($clientNav['name']) && ($title ?? '') !== $clientNav['name']): ?><div class="small text-body-secondary"><i class="bi bi-building me-1" aria-hidden="true"></i><?= e($clientNav['name']) ?></div><?php endif; ?>
-                <?php $pageActions = \Sentinel\Core\View::actions(); ?>
-                <?php if ($pageActions !== ''): ?>
+                <?php if (isset($clientNav)): ?><?php require __DIR__ . '/../partials/client_head.php'; ?><?php endif; ?>
+                <?php
+                $pageActions = \Sentinel\Core\View::actions();
+                // On a client's own section the active tab is the visible heading; the h1 stays for screen readers.
+                $quietHeading = isset($clientNav) && ($title ?? '') === $clientNav['section_label'];
+                ?>
                 <?php // 1.80: a page's main actions sit right of the heading on every page (they wrap below it on a phone). ?>
-                <div class="d-flex flex-wrap align-items-center gap-2 page-head">
-                    <h1 class="h3 mb-0 me-auto<?= ($titleClass ?? '') === 'is-long' ? ' is-long' : '' ?>"><?= e($title ?? '') ?></h1>
-                    <div class="d-flex flex-wrap gap-2 page-actions"><?= $pageActions ?></div>
+                <div class="page-head<?= $quietHeading ? ' is-section' : '' ?>">
+                    <h1 class="h3 mb-0<?= ($titleClass ?? '') === 'is-long' ? ' is-long' : '' ?><?= $quietHeading ? ' visually-hidden' : '' ?>"><?= e($title ?? '') ?></h1>
+                    <?php if ($pageActions !== ''): ?><div class="page-actions"><?= $pageActions ?></div><?php endif; ?>
                 </div>
-                <?php else: ?>
-                <h1 class="h3 mb-0<?= ($titleClass ?? '') === 'is-long' ? ' is-long' : '' ?>"><?= e($title ?? '') ?></h1>
-                <?php endif; ?>
             </div>
         </div>
         <div class="app-content">

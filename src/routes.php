@@ -178,6 +178,7 @@ $router->add('GET', '/findings', [FindingController::class, 'index']);
 $router->add('GET', '/coverage', [\Sentinel\Controllers\InsightsController::class, 'coverage']);
 $router->add('GET', '/metrics', [\Sentinel\Controllers\InsightsController::class, 'metrics']);
 $router->add('GET', '/findings/{id}', [FindingController::class, 'show'], ['client' => 'finding']);
+$router->add('GET', '/findings/{id}/panel', [FindingController::class, 'panel'], ['client' => 'finding']);
 $router->add('POST', '/findings/{id}/triage', [FindingController::class, 'triage'], ['perm' => 'findings.triage', 'client' => 'finding']);
 // Fix workflow: technicians and admins assign and verify; only admins set a finding's own due date.
 $router->add('POST', '/findings/{id}/assign', [FindingController::class, 'assign'], ['perm' => 'findings.assign', 'client' => 'finding']);

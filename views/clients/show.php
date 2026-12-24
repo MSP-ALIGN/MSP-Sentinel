@@ -1,7 +1,7 @@
 <?php
 /**
- * A client's pages: the section in $section (ClientController::SECTIONS), with the client's menu in the sidebar
- * ($clientNav, drawn by the layout). Shared notices first, then only that section.
+ * A client's pages: the section in $section (ClientController::SECTIONS), under the client's header and tabs
+ * ($clientNav, drawn by the layout: partials/client_head.php). Shared notices first, then only that section.
  * Expects: $client, $section, $today, $globallyPaused, $currentUser, $findingCounts, and the section's own data
  * (ClientController::show loads it): e.g. $sites/$authorisations/$overview for the overview.
  * Every value is escaped. Actions are shown only to roles allowed to use them (the routes enforce it too).
@@ -17,7 +17,7 @@ $scheduled = array_values(array_filter($authorisations, static fn ($a) => $a['st
 $authDone = $activeCount > 0 || $scheduled !== [];
 ?>
 <?php if ($globallyPaused): ?><?php require __DIR__ . '/../partials/kill_switch.php'; ?><?php endif; ?>
-<?php // 1.80: the demo notice once, on the Overview; the other sections rely on the "Demo" badge in the client menu. ?>
+<?php // 1.80: the demo notice once, on the Overview; the other sections rely on the "Demo" badge in the client's header. ?>
 <?php if ((int) ($client['is_demo'] ?? 0) === 1 && $section === 'overview'): ?>
 <div class="alert alert-info"><i class="bi bi-easel" aria-hidden="true"></i><?= e(__('Demo client: made-up data for trying Sentinel out. It is never scanned.')) ?><?php if (can('system.manage')): ?> <a href="<?= e(url('/admin/system')) ?>"><?= e(__('Remove all demo data under Administration → System.')) ?></a><?php endif; ?></div>
 <?php endif; ?>
@@ -70,7 +70,7 @@ $canScanNow = $activeCount > 0 && !$globallyPaused && !$paused && can('scans.run
 </section>
 <?php endif; ?>
 <?php if (!$archived): ?>
-<div class="dash-actions"><button type="button" class="btn btn-sm btn-outline-secondary refresh-toggle" data-refresh-toggle aria-pressed="false" data-label-pause="<?= e(__('Pause live refresh')) ?>" data-label-resume="<?= e(__('Resume live refresh')) ?>" title="<?= e(__('Stops this page refreshing itself every minute. Scans are not affected.')) ?>"><?= e(__('Pause live refresh')) ?></button></div>
+<div class="dash-actions"><button type="button" class="btn btn-sm btn-link refresh-toggle" data-refresh-toggle aria-pressed="false" data-label-pause="<?= e(__('Pause live refresh')) ?>" data-label-resume="<?= e(__('Resume live refresh')) ?>" title="<?= e(__('Stops this page refreshing itself every minute. Scans are not affected.')) ?>"><?= e(__('Pause live refresh')) ?></button></div>
 <div id="live-client" data-refresh-url="<?= e(url('/clients/' . $clientId . '/overview?range=' . (int) $overview['range'])) ?>" aria-live="off">
     <?php $ov = $overview; require __DIR__ . '/overview.php'; ?>
 </div>
@@ -131,14 +131,6 @@ $canScanNow = $activeCount > 0 && !$globallyPaused && !$paused && can('scans.run
                 <?php elseif ($activeCount === 0 && !$archived): ?>
                 <p class="small text-body-secondary"><?= e(__('Someone whose role can manage authorizations records the client\'s authorization first.')) ?></p>
                 <?php endif; ?>
-                <?php // 1.51: Scan now on the overview too (as the help says); the window override stays on Scans and ports. ?>
-                <?php if ($activeCount > 0 && !$archived && !$globallyPaused && (int) ($client['is_demo'] ?? 0) === 0 && can('scans.run')): ?>
-                <form method="post" class="mb-2 d-flex flex-wrap gap-2 align-items-center" action="<?= e(url('/clients/' . $clientId . '/scan')) ?>" data-confirm="<?= e(__('Start a scan of this client now? Only addresses and names in its active authorization are scanned.')) ?>" novalidate>
-                    <?= Csrf::field() ?>
-                    <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-broadcast me-1" aria-hidden="true"></i><?= e(__('Scan now')) ?></button>
-                    <a class="small" href="<?= e(url('/clients/' . $clientId . '/scans')) ?>"><?= e(__('Scans and ports')) ?></a>
-                </form>
-                <?php endif; ?>
                 <?php if (can('scanning.pause')): ?>
                 <form method="post" action="<?= e(url('/clients/' . $clientId . '/pause')) ?>" data-confirm="<?= e(__('Pause all scanning for this client now?')) ?>">
                     <?= Csrf::field() ?>
@@ -148,8 +140,9 @@ $canScanNow = $activeCount > 0 && !$globallyPaused && !$paused && can('scans.run
                 <?php endif; ?>
             </div>
         </div>
-
-        <div class="card">
+    </div>
+    <div class="col-xl-4 col-lg-6">
+        <div class="card mb-3">
             <div class="card-header"><h2 class="card-title h5 mb-0"><?= e(__('Sites')) ?></h2></div>
             <ul class="list-group list-group-flush">
                 <?php foreach ($sites as $site): ?>

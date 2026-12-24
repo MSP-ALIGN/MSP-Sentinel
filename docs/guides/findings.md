@@ -96,10 +96,20 @@ distribution build that may already carry the fix). Sentinel never guesses a ver
 - **Agents and NinjaOne** for internal devices, and **breach monitoring** for breached accounts: see
   [On-premises agents](agents.md) and [Integrations](integrations.md).
 
+## Work through the list
+
+Click a finding and it opens beside the list (1.86): the evidence, why it matters, how to fix it, and the forms to
+assign it, verify the fix or decide it. After each action you are back in the list at the same place, with the finding
+still open; the arrows, or the **J** and **K** keys, go to the next and previous one. **Open full page**, or Ctrl-click in
+the list, shows the finding on its own page, which also has **Decide for many clients**.
+
+The row above the list has ready-made views with counts. Filters apply as you choose them and show as chips; click a
+chip to remove its filter.
+
 ## Work on a group at once
 
 The same problem on several targets of one client (one CVE on three servers, a missing header on two sites) is one
-row, "on 3 targets". **One row per target** switches back to the plain list.
+row, "on 3 targets". **Per target** switches back to the plain list.
 
 1. Open the row to see each target.
 2. Act on all of them at once: assign, accept the risk or mark false positive (one note for all), reopen, or verify
@@ -107,7 +117,7 @@ row, "on 3 targets". **One row per target** switches back to the plain list.
 
 Each target is still its own finding: it is checked, rechecked, resolved and audited on its own.
 
-**Pick findings yourself:** in **One row per target**, tick the findings you want (or the box in the header for the
+**Pick findings yourself:** in **Per target**, tick the findings you want (or the box in the header for the
 whole page), choose an action above the list (assign, accept risk / false positive / reopen, due date for admins,
 verify fix) and click **Apply to selected**. Up to 500 at once; each is checked and audited on its own.
 

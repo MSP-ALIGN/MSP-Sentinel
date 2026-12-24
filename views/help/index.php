@@ -7,6 +7,8 @@
  * The filter box filters the cards of every section; a section whose cards all are hidden is hidden too
  * (data-filter-group, sentinel.js). The release history is last, folded away. Every value is escaped with e().
  * 1.80: the search box comes first; numbered steps are a list; each topic links back to the contents.
+ * 1.86: the contents stay beside the topics on a wide screen, and each topic is folded until opened (its link, the
+ * address or a search opens it), so the page is a list to pick from rather than one long text.
  */
 $sections = [
     'start' => ['id' => 'start-here', 'title' => __('Start here'), 'icon' => 'bi-flag'],
@@ -46,20 +48,20 @@ $blocks = static function (array $paragraphs): array {
     return $out;
 };
 ?>
-<div class="row g-3">
-    <div class="col-xl-9">
         <?php // 1.80: search first, then the contents. ?>
         <div class="d-flex align-items-center gap-2 mb-3"><label class="visually-hidden" for="help-filter"><?= e(__('Search the help')) ?></label>
             <input class="form-control" type="search" id="help-filter" maxlength="100" data-filter-list="#help-topics" data-filter-count="#help-filter-count" data-filter-from-url placeholder="<?= e(__('Search the help…')) ?>">
             <span class="small text-body-secondary text-nowrap" id="help-filter-count" aria-live="polite"></span></div>
 
-        <nav class="card mb-3" aria-labelledby="help-toc-title" id="help-contents">
+<div class="row g-3">
+    <div class="col-xl-3 col-lg-4">
+        <nav class="card mb-3 help-toc" aria-labelledby="help-toc-title" id="help-contents">
             <div class="card-header"><h2 class="card-title h5 mb-0" id="help-toc-title"><?= e(__('Contents')) ?></h2></div>
             <div class="card-body">
                 <ul class="list-unstyled mb-0" id="help-toc">
                     <?php foreach ($sections as $key => $s): if ($grouped[$key] === []) { continue; } ?>
                     <li class="mb-2"><i class="bi <?= e($s['icon']) ?> me-2" aria-hidden="true"></i><a href="#<?= e($s['id']) ?>"><?= e($s['title']) ?></a>
-                        <div class="small ms-4"><?php foreach ($grouped[$key] as $i => $t): ?><?= $i > 0 ? ' · ' : '' ?><a class="link-secondary" href="#<?= e($slug((string) $t['title'])) ?>"><?= e($t['title']) ?></a><?php endforeach; ?></div></li>
+                        <div class="small ms-4 help-toc-topics"><?php foreach ($grouped[$key] as $t): ?><a class="link-secondary" href="#<?= e($slug((string) $t['title'])) ?>"><?= e($t['title']) ?></a><?php endforeach; ?></div></li>
                     <?php endforeach; ?>
                     <?php if ($releases !== []): ?>
                     <li><i class="bi bi-clock-history me-2" aria-hidden="true"></i><a href="#release-history"><?= e(__('Release history')) ?></a></li>
@@ -67,16 +69,15 @@ $blocks = static function (array $paragraphs): array {
                 </ul>
             </div>
         </nav>
-
+    </div>
+    <div class="col-xl-9 col-lg-8">
         <div id="help-topics">
             <?php foreach ($sections as $key => $s): if ($grouped[$key] === []) { continue; } ?>
             <section data-filter-group id="<?= e($s['id']) ?>" class="mb-4" aria-labelledby="<?= e($s['id']) ?>-title">
                 <h2 class="h4 mb-3" id="<?= e($s['id']) ?>-title"><i class="bi <?= e($s['icon']) ?> me-2" aria-hidden="true"></i><?= e($s['title']) ?></h2>
                 <?php foreach ($grouped[$key] as $topic): ?>
-                <div data-filter-item id="<?= e($slug((string) $topic['title'])) ?>" class="card mb-3">
-                    <?php // Anchors of earlier titles (1.51.1), so old links and bookmarks still land on the topic. ?>
-                    <?php foreach ((array) ($topic['old_anchors'] ?? []) as $old): ?><span id="<?= e($slug((string) $old)) ?>"></span><?php endforeach; ?>
-                    <div class="card-header"><h3 class="card-title h5 mb-0"><?= e($topic['title']) ?></h3></div>
+                <details data-filter-item id="<?= e($slug((string) $topic['title'])) ?>" class="card mb-2 help-topic">
+                    <summary class="card-header"><h3 class="card-title h6 mb-0"><?= e($topic['title']) ?></h3><?php // Anchors of earlier titles (1.51.1), so old links and bookmarks still land on the topic. ?><?php foreach ((array) ($topic['old_anchors'] ?? []) as $old): ?><span id="<?= e($slug((string) $old)) ?>"></span><?php endforeach; ?></summary>
                     <div class="card-body">
                         <?php // 1.80: runs of "1. ...", "2. ..." paragraphs are shown as a numbered list. ?>
                         <?php foreach ($blocks($topic['paragraphs']) as $block): ?>
@@ -88,7 +89,7 @@ $blocks = static function (array $paragraphs): array {
                         <?php endforeach; ?>
                         <a class="small link-secondary" href="#help-contents"><i class="bi bi-arrow-up me-1" aria-hidden="true"></i><?= e(__('Back to contents')) ?></a>
                     </div>
-                </div>
+                </details>
                 <?php endforeach; ?>
             </section>
             <?php endforeach; ?>
