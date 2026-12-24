@@ -312,17 +312,34 @@ final class Runner
         }
     }
 
-    /** Send finished results that Sentinel hasn't accepted yet (2xx accepted; 404/409: it no longer wants them). */
+    /**
+     * Send finished results that Sentinel hasn't accepted yet (2xx accepted; 404/409: it no longer wants them), oldest
+     * first. Results refused for their size are sent again compressed; if that is refused too, Sentinel gets a short
+     * result with the reason instead, so the scan ends with a reason there and the next results are not held up (1.85.2: one
+     * oversized result used to block every later one). An outage or a busy Sentinel (5xx, 429) stops this round.
+     */
     private function sendPending(): void
     {
         foreach ($this->state->pending() as $jobId => $results) {
             try {
                 $up = $this->http->post('/agent/v1/jobs/' . $jobId . '/results', $results, 600);
+                // 413: too large (the web server, or Sentinel). Sentinel before 1.85.2 said 400 for that.
+                if ($up['status'] === 413 || ($up['status'] === 400 && strlen((string) json_encode($results)) > 4_000_000)) {
+                    ($this->log)('Results of job ' . $jobId . ' refused (HTTP ' . $up['status'] . '); sending them compressed.');
+                    $up = $this->http->post('/agent/v1/jobs/' . $jobId . '/results', $results, 600, true);
+                }
+                if (in_array($up['status'], [400, 413], true)) {
+                    ($this->log)('Results of job ' . $jobId . ' refused (HTTP ' . $up['status'] . '); reporting that instead.');
+                    $why = $up['status'] === 413 ? 'The results were too large for Sentinel to accept. Split the site into smaller ranges, or read fewer servers per site.'
+                        : 'Sentinel did not accept the results (HTTP 400). Check that the agent and Sentinel are on the same version.';
+                    $up = $this->http->post('/agent/v1/jobs/' . $jobId . '/results', ['status' => 'failed', 'hosts' => [], 'unscanned' => [],
+                        'messages' => [$why]], 60);
+                }
             } catch (\Throwable $ex) {
                 ($this->log)('Upload of job ' . $jobId . ' failed (will retry): ' . mb_substr($ex->getMessage(), 0, 200));
                 return;
             }
-            if (($up['status'] >= 200 && $up['status'] < 300) || in_array($up['status'], [404, 409], true)) {
+            if (($up['status'] >= 200 && $up['status'] < 300) || in_array($up['status'], [400, 404, 409, 413], true)) {
                 $this->state->clearPending($jobId);
                 ($this->log)('Results of job ' . $jobId . ' sent (HTTP ' . $up['status'] . ').');
             } else {
@@ -345,7 +362,9 @@ final class Runner
         $this->lastCheck = microtime(true);
         $engagement = $job['engagement'] ?? null;
         // An engagement stops at its signed end time on the agent's own clock, even if Sentinel can't be reached.
-        $shouldStop = fn (): bool => $this->shouldStop($job['job_id']) || ($engagement !== null && time() >= (int) $engagement['ends_at'] && ($this->stopNow = true));
+        // Any job stops when the last day of its signed authorization ends (1.85.2).
+        $until = min((int) ($job['authorised_until'] ?? PHP_INT_MAX), $engagement !== null ? (int) $engagement['ends_at'] : PHP_INT_MAX);
+        $shouldStop = fn (): bool => $this->shouldStop($job['job_id']) || (time() >= $until && ($this->stopNow = true));
         $messages = [];
         $found = [];
         $byFamily = [];
@@ -383,6 +402,7 @@ final class Runner
         if ($engagement !== null) {
             return $this->runEngagement($job, $engagement, $found, $nmap, $shouldStop, $messages, $complete);
         }
+        $tried = [];
         if ($job['kind'] === 'full') {
             foreach ($found as $ip => $host) {
                 if ($shouldStop()) {
@@ -391,7 +411,12 @@ final class Runner
                 }
                 try {
                     $scan = $nmap->scan((string) $ip, $job['ports'], $shouldStop);
-                    if ($scan['stopped'] || $scan['timed_out'] || $scan['overflow']) {
+                    if (!$scan['stopped'] && ($scan['timed_out'] || $scan['overflow'])) {
+                        $messages[] = $ip . ': the port scan took too long or answered far too much, and was stopped. What is known about it is kept.';
+                        $tried[$ip] = true;
+                        continue;
+                    }
+                    if ($scan['stopped']) {
                         $complete = false;
                         continue;
                     }
@@ -441,7 +466,16 @@ final class Runner
                         $found[$ip]['ntlm'] = $info;
                     }
                 }
-                $found[$ip]['scanned'] = true;
+                if ($shouldStop()) {
+                    // Stopped partway through this host (1.85.2): its checks are not all there, so it counts as not scanned.
+                    $complete = false;
+                    break;
+                }
+                // Only a port scan nmap finished replaces what Sentinel knows about the host. One that gave no answer at all
+                // says so: Sentinel then waits for a second scan before it believes that everything was closed.
+                $found[$ip]['scanned'] = $parsed['complete'] && $scan['exit'] === 0;
+                $found[$ip]['silent'] = $parsed['silent'];
+                $tried[$ip] = true;
             }
         }
         // 1.71: model, firmware and uptime of the devices found, over SNMP with the site's sealed credentials (full scans
@@ -504,9 +538,11 @@ final class Runner
         if ($job['kind'] === 'full' && ($job['listen'] ?? 0) > 0 && $this->listener !== null && !$shouldStop()) {
             $extra['names'] = $this->listener->listen($job['listen'], static fn (string $ip): bool => InternalRanges::allWithin([$ip], $job['ranges']), $shouldStop);
         }
+        // Hosts to continue with in the next scan. Not one nmap gave up on (its own time limit): Sentinel keeps what it knows
+        // about it, and trying it again right away would only repeat that for as long as the scan window is open.
         $unscanned = [];
         foreach ($found as $ip => $h) {
-            if ($job['kind'] === 'full' && $h['scanned'] !== true) {
+            if ($job['kind'] === 'full' && $h['scanned'] !== true && !isset($tried[$ip])) {
                 $unscanned[] = (string) $ip;
                 unset($found[$ip]['ports']); // nothing known about its ports this time: Sentinel keeps what it had
             }
@@ -555,7 +591,8 @@ final class Runner
                 $parsed = NmapXmlParser::parse($scan['xml'], (string) $ip, 20_000_000);
                 $h['ports'] = $parsed['open'];
                 $h['hostscripts'] = $parsed['hostscripts'];
-                $h['scanned'] = $parsed['complete'] && $scan['exit'] === 0;
+                $h['scanned'] = $parsed['complete'] && $scan['exit'] === 0 && !$parsed['silent'];
+                $h['silent'] = $parsed['silent'] && $parsed['complete'] && $scan['exit'] === 0;
             } catch (\Throwable $ex) {
                 $messages[] = $ip . ': ' . mb_substr($ex->getMessage(), 0, 200);
                 $complete = false;
@@ -572,6 +609,7 @@ final class Runner
                 && !isset($engagement['creds_done'][(string) $ip])) { // already tested in this engagement: never again
                 $retest = $engagement['creds_retest'] ?? null;
                 $h['creds'] = $this->creds->check((string) $ip, $h['ports'], $shouldStop, $retest === null ? null : ($retest[(string) $ip] ?? []));
+                $h['creds_complete'] = $this->creds->complete;
             }
             // Check templates (1.76): only when signed in the job's tests; read-only requests to this host's web services
             // and named ports, at the site's signed pace, stopping when Sentinel or the window says so.

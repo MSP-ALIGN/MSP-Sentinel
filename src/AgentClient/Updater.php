@@ -173,9 +173,13 @@ final class Updater
             return 'Could not prepare the update folder.';
         }
         foreach ($m['files'] as $path => $hash) {
-            $r = $this->http->post('/agent/v1/update/file', ['version' => $target, 'path' => $path], 120);
+            $r = self::file($this->http, $target, $path);
             $content = is_string($r['data']['content'] ?? null) ? base64_decode($r['data']['content'], true) : false;
-            if ($r['status'] !== 200 || $content === false || strlen($content) > ReleaseManifest::MAX_FILE_BYTES || !hash_equals($hash, hash('sha256', $content))) {
+            if ($r['status'] !== 200) {
+                self::removeTree($dir);
+                return 'Could not download the release: Sentinel answered HTTP ' . $r['status'] . ' for ' . $path . '. Nothing was changed; try the update again.';
+            }
+            if ( $content === false || strlen($content) > ReleaseManifest::MAX_FILE_BYTES || !hash_equals($hash, hash('sha256', $content))) {
                 self::removeTree($dir);
                 return 'Release refused: ' . $path . ' does not match the signed release.';
             }
@@ -193,6 +197,24 @@ final class Updater
         rename($this->stateDir . '/update-request.tmp', $this->stateDir . '/update-request');
         ($this->log)('Update to ' . $m['version'] . ' staged (' . count($m['files']) . ' files, signature and hashes checked); the update helper installs it.');
         return '';
+    }
+
+    /**
+     * Ask Sentinel for one file of a release (also used by the Windows update task). A "too many requests" answer is waited
+     * out, a few times (1.85.2): it used to end the update as if the file had been changed. The caller checks the content.
+     *
+     * @return array{status:int, data:array<string,mixed>}
+     * @throws \RuntimeException When Sentinel can't be reached.
+     */
+    public static function file(Http $http, string $version, string $path, int $wait = 61): array
+    {
+        for ($try = 0; ; $try++) {
+            $r = $http->post('/agent/v1/update/file', ['version' => $version, 'path' => $path], 120);
+            if ($r['status'] !== 429 || $try >= 3) {
+                return $r;
+            }
+            sleep($wait);
+        }
     }
 
     /** The helper's last result (version, ok, message, request, at) when not reported yet. @return array<string,mixed>|null */

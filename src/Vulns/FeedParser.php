@@ -28,12 +28,23 @@ final class FeedParser
      * Each CVE also gets 'platforms' (1.49): the operating systems the product is only vulnerable on (e.g. Chrome
      * "running on" Android), or [] when it is vulnerable whatever it runs on. See platformsFor().
      *
-     * @return array{total:int, cves:list<array{cve_id:string,summary:string,cvss_score:?float,cvss_severity:string,cvss_version:string,published:?string,last_modified:?string,platforms:list<string>}>}
+     * 1.85.1: given the version the query asked about ($queryVersion, and the CPE update field $queryUpdate, e.g. "p1"), each CVE
+     * also gets 'range' (see rangeFor()): 'in' when that version is inside an affected range or listed exactly,
+     * 'unbounded' when the product is listed with no usable range. CVEs whose own configurations exclude the version
+     * ('out') are left out: NVD's virtualMatchString search returns them anyway (for Firefox 162.0.1 it returned CVEs
+     * listing only Firefox 3.5 to 3.6.11), so the search result alone never means "affected".
+     *
+     * @return array{total:int, cves:list<array{cve_id:string,summary:string,cvss_score:?float,cvss_severity:string,cvss_version:string,published:?string,last_modified:?string,platforms:list<string>,range:string}>}
      */
-    public static function nvdPage(array $page, ?string $productPrefix = null): array
+    public static function nvdPage(array $page, ?string $productPrefix = null, string $queryVersion = '', string $queryUpdate = ''): array
     {
+        // 1.85.2: an answer without its count or its list (an error page as JSON, "{}") is a failure, never "no CVEs":
+        // storing it would close real findings as fixed.
+        if (!is_int($page['totalResults'] ?? null) || $page['totalResults'] < 0 || !is_array($page['vulnerabilities'] ?? null)) {
+            throw new \RuntimeException('NVD sent an answer without CVE data; keeping the previous one.');
+        }
         $out = [];
-        foreach ((array) ($page['vulnerabilities'] ?? []) as $item) {
+        foreach ($page['vulnerabilities'] as $item) {
             $cve = is_array($item) ? ($item['cve'] ?? null) : null;
             if (!is_array($cve) || !is_string($cve['id'] ?? null) || !Cpe::isCveId($cve['id'])) {
                 continue;
@@ -42,6 +53,11 @@ final class FeedParser
                 continue;
             }
             if ($productPrefix !== null && !self::marksVulnerable((array) ($cve['configurations'] ?? []), $productPrefix)) {
+                continue;
+            }
+            // 1.85.1: Sentinel checks the version against the CVE's own ranges (without a version or prefix: unbounded).
+            $range = $productPrefix !== null && $queryVersion !== '' ? self::rangeFor((array) ($cve['configurations'] ?? []), $productPrefix, $queryVersion, $queryUpdate) : 'unbounded';
+            if ($range === 'out') {
                 continue;
             }
             $summary = '';
@@ -61,9 +77,97 @@ final class FeedParser
                 'published' => self::date($cve['published'] ?? null),
                 'last_modified' => self::dateTime($cve['lastModified'] ?? null),
                 'platforms' => $productPrefix !== null ? self::platformsFor((array) ($cve['configurations'] ?? []), $productPrefix) : [],
+                'range' => $range,
             ];
         }
         return ['total' => max(0, (int) ($page['totalResults'] ?? 0)), 'cves' => $out];
+    }
+
+    /**
+     * Where a version stands against a CVE's affected entries for one product (1.85.1), from NVD's configurations:
+     * - 'in': an entry marked vulnerable for this product lists this exact version (and the same or any update), or
+     *   a range (versionStart/EndIncluding/Excluding) that contains it;
+     * - 'unbounded': no entry contains it, but one lists the product with no version and no range (any version: NVD
+     *   gives no usable range, so the match can't be confirmed);
+     * - 'out': every entry for the product is an exact version or a range that doesn't contain it (not affected).
+     * The best answer over all entries wins (in > unbounded > out). No entry for the product at all counts as
+     * 'unbounded' (never a reason to call it affected, never silently dropped), and so does an 'out' that rests on a
+     * close call (UpstreamVersion::uncertain: letters, updates or one version a prefix of the other), so a real problem
+     * is never dropped on a version-format detail. Versions compare with UpstreamVersion, with the update appended.
+     *
+     * Untrusted JSON: only strings are read; anything malformed is skipped. At most 10,000 nodes are visited.
+     *
+     * @param array<mixed> $configurations
+     */
+    public static function rangeFor(array $configurations, string $productPrefix, string $version, string $update = ''): string
+    {
+        $prefix = strtolower($productPrefix);
+        $update = strtolower($update);
+        // The version with its update ("8.9" + "p1" = "8.9p1"), as ranges and exact versions are compared (1.85.1 review).
+        $full = in_array($update, ['', '*', '-'], true) ? $version : $version . $update;
+        $rank = ['out' => 1, 'unbounded' => 2, 'in' => 3];
+        $best = null;
+        $uncertain = false; // an 'out' that rests on letters, updates or a version prefix: never a reason to drop
+        $stack = $configurations;
+        $seen = 0;
+        while ($stack !== [] && $seen++ < 10000) {
+            $item = array_pop($stack);
+            if (!is_array($item)) {
+                continue;
+            }
+            foreach ((array) ($item['cpeMatch'] ?? []) as $m) {
+                if (!is_array($m) || ($m['vulnerable'] ?? false) !== true || !is_string($m['criteria'] ?? null) || !str_starts_with(strtolower($m['criteria']), $prefix)) {
+                    continue;
+                }
+                $f = self::cpeFields(strtolower($m['criteria']));
+                $critVersion = stripslashes($f[5] ?? '*');
+                $critUpdate = stripslashes($f[6] ?? '*');
+                $bounds = [];
+                foreach (['versionStartIncluding', 'versionStartExcluding', 'versionEndIncluding', 'versionEndExcluding'] as $k) {
+                    if (is_string($m[$k] ?? null) && $m[$k] !== '') {
+                        $bounds[$k] = $m[$k];
+                    }
+                }
+                if ($critVersion !== '*' && $critVersion !== '-' && $critVersion !== '') {
+                    // One exact version. Update "*" means any update; "-" or none means no update; else that update.
+                    $exact = in_array($critUpdate, ['*', '-', ''], true) ? $critVersion : $critVersion . $critUpdate;
+                    $same = $critUpdate === '*'
+                        ? UpstreamVersion::compare($version, $critVersion) === 0 || UpstreamVersion::compare($full, $critVersion) === 0
+                        : UpstreamVersion::compare($full, $exact) === 0;
+                    $verdict = $same ? 'in' : 'out';
+                    $uncertain = $uncertain || (!$same && UpstreamVersion::uncertain($full, $exact));
+                } elseif ($bounds === []) {
+                    $verdict = 'unbounded';
+                } else {
+                    $in = true;
+                    foreach ($bounds as $k => $b) {
+                        $c = UpstreamVersion::compare($full, $b);
+                        $ok = match ($k) {
+                            'versionStartIncluding' => $c >= 0,
+                            'versionStartExcluding' => $c > 0,
+                            'versionEndIncluding' => $c <= 0,
+                            default => $c < 0,
+                        };
+                        $uncertain = $uncertain || (!$ok && UpstreamVersion::uncertain($full, $b));
+                        $in = $in && $ok;
+                    }
+                    $verdict = $in ? 'in' : 'out';
+                }
+                if ($best === null || $rank[$verdict] > $rank[$best]) {
+                    $best = $verdict;
+                }
+                if ($best === 'in') {
+                    return 'in';
+                }
+            }
+            foreach (['nodes', 'children'] as $key) {
+                foreach ((array) ($item[$key] ?? []) as $child) {
+                    $stack[] = $child;
+                }
+            }
+        }
+        // Only a clear "outside every range" drops a CVE; a close call is unverified (shown, never a Fail).
+        return $best === null || ($best === 'out' && $uncertain) ? 'unbounded' : $best;
     }
 
     /**

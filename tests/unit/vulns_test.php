@@ -38,7 +38,12 @@ return [
         Assert::same(['HIGH', '4.0'], [$byId['CVE-2099-0002']['cvss_severity'], $byId['CVE-2099-0002']['cvss_version']], 'severity derived when missing; v4 used when no v3.1');
         Assert::notContains("\x07", $byId['CVE-2099-0001']['summary'], 'control characters removed');
         Assert::same('2099-01-15', $byId['CVE-2099-0001']['published']);
-        Assert::same(['total' => 0, 'cves' => []], FeedParser::nvdPage(['vulnerabilities' => 'nope']));
+        try {
+            FeedParser::nvdPage(['vulnerabilities' => 'nope']);
+            Assert::true(false, 'an answer without CVE data is refused (1.85.2), never read as "no CVEs"');
+        } catch (\RuntimeException $ex) {
+            Assert::contains('without CVE data', $ex->getMessage());
+        }
     },
     'KEV and EPSS parsing validates every row' => function (TestContext $ctx): void {
         $kev = FeedParser::kev(json_decode((string) file_get_contents($ctx->root . '/tests/fixtures/feeds/kev.json'), true));
@@ -58,6 +63,11 @@ return [
         Assert::same('info', $g('possible', 0, 'CRITICAL'));
         Assert::same('warn', $g('distro', 1, 'CRITICAL'), 'distribution build with a KEV: warning, not fail');
         Assert::same('info', $g('distro', 0, 'CRITICAL'));
+        // 1.85.1: unverified (no usable range, or a vague version) never fails; known exploited, High or Critical warn.
+        Assert::same('warn', $g('unverified', 1, 'CRITICAL'), 'unverified KEV: warning, never fail');
+        Assert::same('warn', $g('unverified', 0, 'CRITICAL'));
+        Assert::same('warn', $g('unverified', 0, 'HIGH'));
+        Assert::same('info', $g('unverified', 0, 'MEDIUM'), 'lower ones: device and service pages only');
         Assert::same('fail', ExposureRules::vulnSeverity(['confidence' => 'confirmed', 'in_kev' => 0, 'cvss_score' => 10.0, 'cvss_severity' => 'HIGH']), 'graded from the score: CVSS v2 10.0 counts as critical');
     },
 ];

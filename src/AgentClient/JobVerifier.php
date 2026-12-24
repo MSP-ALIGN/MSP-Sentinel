@@ -56,7 +56,7 @@ final class JobVerifier
      * @param list<int> $doneIds Jobs this agent already ran.
      * @return array{job_id:int, kind:string, targets:list<string>, ports:list<int>, udp_ports:list<int>, ranges:list<string>, ssh:list<array{ip:string, port:int, user:string, host_key:string, auth:string}>,
      *               winrm:list<array{ip:string, port:int, cert_pin:string}>,
-     *               directory:?array{domain:string, dc_ip:string, cert_trusted:string}, listen:int, timing:string, snmp_read:bool,
+     *               directory:?array{domain:string, dc_ip:string, cert_trusted:string}, listen:int, timing:string, snmp_read:bool, authorised_until:int,
      *               engagement:?array{id:int, tests:list<string>, exclusions:list<string>, ends_at:int, creds_done:array<string,true>, creds_retest:?array<string,array<string,string>>}}|string The job, or why it was refused.
      */
     public function verify(string $payload, string $signature, array $doneIds, ?int $now = null): array|string
@@ -102,13 +102,20 @@ final class JobVerifier
             return 'authorization is not for this site';
         }
         try {
-            $today = (new \DateTimeImmutable('@' . $now))->setTimezone(new \DateTimeZone((string) ($a['timezone'] ?? 'UTC')))->format('Y-m-d');
+            $zone = new \DateTimeZone((string) ($a['timezone'] ?? 'UTC'));
+            $today = (new \DateTimeImmutable('@' . $now))->setTimezone($zone)->format('Y-m-d');
         } catch (\Throwable) {
             return 'authorization has an invalid time zone';
         }
         if (!is_string($a['valid_from'] ?? null) || !is_string($a['valid_until'] ?? null) || $today < $a['valid_from'] || $today > $a['valid_until']) {
             return 'authorization is not valid today';
         }
+        // The moment its last day ends at the site: the running job stops there (1.85.2), even without a word from Sentinel.
+        $end = \DateTimeImmutable::createFromFormat('!Y-m-d', $a['valid_until'], $zone);
+        if ($end === false) {
+            return 'authorization is not valid today';
+        }
+        $authorisedUntil = $end->modify('+1 day')->getTimestamp();
         $ranges = [];
         foreach ((array) ($a['ranges'] ?? []) as $r) {
             $p = is_string($r) ? InternalRanges::parse($r) : ['error' => 'x'];
@@ -277,7 +284,7 @@ final class JobVerifier
             }
         }
         return ['job_id' => $jobId, 'kind' => (string) $job['kind'], 'targets' => $targets, 'ports' => array_values($ports), 'udp_ports' => array_values($udp), 'ranges' => $ranges,
-                'directory' => $directory, 'listen' => $listen, 'timing' => $timing, 'engagement' => $engagement, 'snmp_read' => $snmpRead, 'snmp_targets' => $snmpTargets, 'ssh' => $ssh,
+                'directory' => $directory, 'listen' => $listen, 'timing' => $timing, 'engagement' => $engagement, 'snmp_read' => $snmpRead, 'authorised_until' => $authorisedUntil, 'snmp_targets' => $snmpTargets, 'ssh' => $ssh,
                 'winrm' => $winrm];
     }
 }

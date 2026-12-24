@@ -73,7 +73,10 @@ final class NmapXmlParser
      * @param string $xml       nmap -oX output for one host.
      * @param string $expectIp  The address that was scanned. Hosts with any other address are ignored.
      * @return array{complete:bool, open:list<array{port:int,service:string,product:string,version:string,extra:string,cpe:string,scripts:list<array{id:string,output:string}>}>,
-     *               hostscripts:list<array{id:string,output:string}>}  scripts: nmap script results (engagements only), untrusted text
+     *               hostscripts:list<array{id:string,output:string}>, silent:bool, no_route:bool,
+     *               filtered:list<array{0:int,1:int,2:string}>}  1.85.2: silent: nmap finished, but every port was "filtered":
+     *               nothing shows that packets reached the host. no_route: at least one port failed because the scanner's own
+     *               network had no way there. filtered: port ranges without an answer, with nmap's reason (see unanswered()). scripts: nmap script results (engagements only), untrusted text
      * @throws \RuntimeException if the XML can't be parsed at all.
      */
     public static function parse(string $xml, string $expectIp, int $maxBytes = self::MAX_BYTES): array
@@ -96,6 +99,8 @@ final class NmapXmlParser
         // it didn't hit nmap's host timeout, and it has a <ports> section. Only then may ports
         // missing from the output be treated as closed. A timeout must never "close" open services.
         $hostComplete = false;
+        $filtered = [];
+        $answered = false;
         $open = [];
         $hostScripts = [];
         foreach ($doc->host as $host) {
@@ -105,6 +110,29 @@ final class NmapXmlParser
             }
             $hostComplete = (string) ($host['timedout'] ?? '') !== 'true' && isset($host->ports);
             $hostScripts = self::scripts($host->hostscript->script ?? []);
+            // Ports nmap listed one by one, then those it only counted, by state and reason ("98 filtered: no-response, ports
+            // 1-21,23-99"; versions before 7.9 don't say which: then every port not known otherwise). Not filtered = answered.
+            foreach ($host->ports->port ?? [] as $port) {
+                $state = (string) ($port->state['state'] ?? '');
+                if ($state === 'filtered') {
+                    $filtered[] = [(int) $port['portid'], (int) $port['portid'], (string) $port->state['reason']];
+                }
+                $answered = $answered || !in_array($state, ['', 'filtered'], true);
+            }
+            foreach ($host->ports->extraports ?? [] as $x) {
+                if ((string) $x['state'] !== 'filtered') {
+                    $answered = true;
+                    continue;
+                }
+                foreach ($x->extrareasons ?? [] as $why) {
+                    $list = (string) $why['ports'] !== '' ? (string) $why['ports'] : '1-65535';
+                    foreach (array_slice(explode(',', $list), 0, 65535) as $part) {
+                        if (preg_match('/^(\d{1,5})(?:-(\d{1,5}))?$/', $part, $m) === 1) {
+                            $filtered[] = [(int) $m[1], (int) ($m[2] ?? $m[1]), (string) $why['reason']];
+                        }
+                    }
+                }
+            }
             foreach ($host->ports->port ?? [] as $port) {
                 if ((string) $port['protocol'] !== 'tcp' || (string) ($port->state['state'] ?? '') !== 'open') {
                     continue;
@@ -126,7 +154,27 @@ final class NmapXmlParser
                 ];
             }
         }
-        return ['complete' => $runFinished && $hostComplete, 'open' => $open, 'hostscripts' => $hostScripts];
+        return ['complete' => $runFinished && $hostComplete, 'open' => $open, 'hostscripts' => $hostScripts, 'silent' => $filtered !== [] && !$answered,
+                'no_route' => in_array('net-unreach', array_column($filtered, 2), true), 'filtered' => $filtered];
+    }
+
+    /**
+     * Why a port gave no answer in a parse() result (1.85.2): nmap's reason ('no-response', 'host-unreach', 'net-unreach', ...),
+     * or '' when it answered (open or refused) or nmap said nothing about it.
+     *
+     * @param array{open:list<array<string,mixed>>, filtered:list<array{0:int,1:int,2:string}>} $parsed
+     */
+    public static function unanswered(array $parsed, int $port): string
+    {
+        if (in_array($port, array_column($parsed['open'], 'port'), true)) {
+            return '';
+        }
+        foreach ($parsed['filtered'] as [$from, $to, $reason]) {
+            if ($port >= $from && $port <= $to) {
+                return $reason !== '' ? $reason : 'no-response';
+            }
+        }
+        return '';
     }
 
     /**

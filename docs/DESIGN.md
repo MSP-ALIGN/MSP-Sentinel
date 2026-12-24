@@ -48,8 +48,10 @@ Sentinel's findings through the API.
      optional NVD API key.
 
    All of this is cached locally.
-5. **Matcher:** maps each detected product and version to a CPE, then to CVEs. The result is **confirmed** when the
-   version is known, or **product found, version unknown** when it isn't. It never guesses a version.
+5. **Matcher:** maps each detected product and version to a CPE, then to CVEs. Since 1.85.1 it checks the version
+   against each CVE's own affected ranges from NVD: **confirmed** inside a range, dropped outside every range, and
+   **unverified** when NVD gives no usable range or the version is missing or too vague to check (only KEV CVEs are
+   kept then). It never guesses a version.
 6. **Diff and alerts:** compares each scan with the previous one. It raises "new port", "port closed", "new KEV CVE"
    and "certificate expires in 14 days or less".
 7. **API** (`/api/v1/clients`, `/assets`, `/findings`, `/scans`, `/reports`, `/clients/{id}/summary`): paginated,
@@ -109,7 +111,7 @@ Sentinel's findings through the API.
   - an expired certificate.
 - **WARN:**
   - a confirmed high CVE;
-  - "product found, version unknown" on a product that has KEV entries;
+  - an unverified KEV, high or critical CVE (never a FAIL, never its own ticket, 1.85.1);
   - FTP open;
   - a certificate expiring within 14 days;
   - weak TLS.

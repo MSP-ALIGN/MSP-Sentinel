@@ -33,6 +33,7 @@ $row = static function (array $v) use ($sevStyle): string {
     $label = match ($v['confidence']) {
         'confirmed' => __('Confirmed: reported version is affected'),
         'distro' => __('Distribution build: the fix may be backported, check the distribution\'s security notices'),
+        'unverified' => __('Unverified: no usable version range, or the version is too vague to check'),
         default => __('Product found, version unknown'),
     };
     $out .= '<td class="small vuln-summary"><span class="badge text-bg-light border text-wrap text-start">' . e($label) . '</span>'
@@ -47,7 +48,7 @@ $kevUpdated = $feeds['kev']['last_success'] ?? null;
         <span class="small text-body-secondary ms-auto"><?= e($kevUpdated !== null ? __('Known-exploited list updated {d}', ['d' => when($kevUpdated)]) : __('Vulnerability data has not been downloaded yet: it starts automatically within a few minutes of installing.')) ?></span>
     </div>
     <div class="card-body">
-        <p class="small text-body-secondary"><?= e(__('Matched from the product and version each service reports, using NVD, the CISA list of known exploited vulnerabilities and EPSS exploit-likelihood scores. "Confirmed" means the reported version is affected; banners can be wrong. Without a version, only known-exploited issues are shown, marked as possible.')) ?></p>
+        <p class="small text-body-secondary"><?= e(__('Matched from the product and version each service reports, using NVD, the CISA list of known exploited vulnerabilities and EPSS exploit-likelihood scores. "Confirmed" means the reported version is inside the CVE\'s affected range; banners can be wrong. "Unverified" means NVD gives no usable range, or the version is too vague to check (without a version, only known-exploited issues are shown): never a Fail and never its own ticket.')) ?></p>
         <?php if ($vulnCoverage['waiting'] + $vulnCoverage['failed'] + $vulnCoverage['no_product'] > 0): ?>
         <p class="small mb-2"><i class="bi bi-info-circle me-1" aria-hidden="true"></i><?= e(__('Coverage: {w} product(s) waiting for vulnerability data, {f} lookup(s) failed, {n} open service(s) without product information (not matched).', ['w' => $vulnCoverage['waiting'], 'f' => $vulnCoverage['failed'], 'n' => $vulnCoverage['no_product']])) ?></p>
         <?php endif; ?>

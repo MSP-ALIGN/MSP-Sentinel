@@ -13,7 +13,9 @@ declare(strict_types=1);
  * "badxml", "exit1", "hosttimeout" (nmap's own host timeout). Unknown IPs have no open ports.
  * A test can "close" ports (as if the client fixed them) by listing "ip:port" strings in
  * nmap-closed.json next to the args log, and take hosts off the network (discovery) with
- * nmap-down.json. Discovery sweeps (-sn) report the fixture hosts inside the given networks.
+ * nmap-down.json. Addresses listed in nmap-silent.json answer nothing at all (every port "filtered", as real nmap reports
+ * a host behind a dropping firewall, or any host while the scanner is offline); "ip:port" or "ip:port:reason" entries do that
+ * for one port, while the host's other ports are refused. Discovery sweeps (-sn) report the fixture hosts inside the given networks.
  */
 
 $log = $argv[1];
@@ -164,6 +166,18 @@ $e = static fn (string $s): string => str_replace("\n", '&#xa;', htmlspecialchar
 $addrType = str_contains($ip, ':') ? 'ipv6' : 'ipv4';
 echo "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE nmaprun>\n<nmaprun scanner=\"nmap\" args=\"fake\" version=\"7.94SVN\" xmloutputversion=\"1.05\">\n";
 echo "<host><status state=\"up\" reason=\"user-set\"/><address addr=\"{$e($ip)}\" addrtype=\"{$addrType}\"/><ports>\n";
+$silent = is_file(dirname($log) . '/nmap-silent.json') ? (array) json_decode((string) file_get_contents(dirname($log) . '/nmap-silent.json'), true) : [];
+if (in_array($ip, $silent, true)) {
+    $host = ['open' => []];
+    echo '<extraports state="filtered" count="' . count($ports) . '"><extrareasons reason="no-response" count="' . count($ports) . '"/></extraports>';
+}
+foreach ($silent as $entry) {
+    [$sIp, $sPort, $sReason] = explode(':', (string) $entry, 3) + [1 => '', 2 => 'no-response'];
+    if ($sIp === $ip && $sPort !== '' && isset($ports[(int) $sPort])) {
+        $host['open'] = array_filter($host['open'], static fn (array $s): bool => $s['port'] !== (int) $sPort);
+        echo "<extraports state=\"closed\" count=\"1\"/><port protocol=\"tcp\" portid=\"{$sPort}\"><state state=\"filtered\" reason=\"{$sReason}\"/></port>";
+    }
+}
 foreach ($host['open'] as $svc) {
     if (!isset($ports[$svc['port']])) {
         continue; // only report ports that were asked for

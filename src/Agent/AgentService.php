@@ -115,11 +115,16 @@ final class AgentService
             $lastAny = $this->db->prepare("SELECT MAX(created_at) FROM agent_jobs WHERE site_id = :s AND status NOT IN ('cancelled','expired','failed')");
             $lastAny->execute(['s' => $siteId]);
             $anyAt = $lastAny->fetchColumn();
-            if ($remaining !== []) {
+            // A full scan that failed (its results were refused, say) is tried again after a day, not at every run (1.85.2).
+            $failed = $this->db->prepare("SELECT COUNT(*) FROM agent_jobs WHERE site_id = :s AND kind = 'full' AND trigger_type = 'scheduled' AND status = 'failed' AND created_at > UTC_TIMESTAMP() - INTERVAL 20 HOUR
+                                          AND id > COALESCE((SELECT MAX(id) FROM agent_jobs WHERE site_id = :s2 AND kind = 'full' AND status IN ('done','partial')), 0)");
+            $failed->execute(['s' => $siteId, 's2' => $siteId]);
+            $wait = (int) $failed->fetchColumn() > 0;
+            if ($remaining !== [] && !$wait) {
                 $targets = array_map(static fn (string $ip): string => $ip . (str_contains($ip, ':') ? '/128' : '/32'), array_slice($remaining, 0, self::MAX_RESUME));
                 $this->agents->queueJob((int) $s['agent_id'], (int) $s['client_id'], $siteId, (int) $auth['id'], 'full', 'scheduled', null, self::PORTS, self::JOB_HOURS, $targets);
                 $count++;
-            } elseif ($doneAt === null || $doneAt === false || strtotime($doneAt . ' UTC') < time() - self::FULL_DAYS * 86400) {
+            } elseif (!$wait && ($doneAt === null || $doneAt === false || strtotime($doneAt . ' UTC') < time() - self::FULL_DAYS * 86400)) {
                 $this->agents->queueJob((int) $s['agent_id'], (int) $s['client_id'], $siteId, (int) $auth['id'], 'full', 'scheduled', null, self::PORTS, self::JOB_HOURS);
                 $count++;
             } elseif ($anyAt === null || $anyAt === false || strtotime($anyAt . ' UTC') < time() - self::LIGHT_HOURS * 3600) {
@@ -319,6 +324,7 @@ final class AgentService
                     }
                     $scanned = $full && ($h['scanned'] ?? false) === true && is_array($h['ports'] ?? null);
                     [$deviceId, $isNew] = $this->upsertDevice($clientId, $siteId, $ip, $h, $scanned);
+                    $scanned = $scanned && !$this->unanswered($deviceId, ($h['silent'] ?? false) === true);
                     if ($isNew) {
                         $new[] = ['ip' => $ip, 'hostname' => self::hostname($h['hostname'] ?? ''), 'mac' => self::mac((string) ($h['mac'] ?? ''))];
                     }
@@ -344,7 +350,8 @@ final class AgentService
         }
         if ($full && $status === 'done') {
             $this->db->prepare("UPDATE devices SET removed_at = UTC_TIMESTAMP() WHERE source = 'agent' AND site_id = :s AND removed_at IS NULL
-                                AND COALESCE(last_full_seen, first_seen) < UTC_TIMESTAMP() - INTERVAL " . self::REMOVE_AFTER_DAYS . ' DAY')->execute(['s' => $siteId]);
+                                AND COALESCE(last_full_seen, first_seen) < UTC_TIMESTAMP() - INTERVAL " . self::REMOVE_AFTER_DAYS . ' DAY
+                                AND last_seen < :sent')->execute(['s' => $siteId, 'sent' => (string) ($job['sent_at'] ?? $job['created_at'])]); // not one this very scan found (1.85.2)
         }
         $this->inventory->refreshMerges($clientId); // machines the inventory source knows show as one device (1.38)
         $remaining = [];
@@ -740,6 +747,9 @@ final class AgentService
                     'extra' => $clean($p['extra'] ?? '', 200), 'cpe' => $clean($p['cpe'] ?? '', 255), 'scripts' => $scripts($p['scripts'] ?? [])];
             }
             $checks = ['hostscripts' => $scripts($h['hostscripts'] ?? []), 'mac' => self::mac((string) ($h['mac'] ?? ''))];
+            if (($h['silent'] ?? false) === true && ($h['scanned'] ?? false) !== true) {
+                $checks['silent'] = true;
+            }
             if (is_array($h['udp'] ?? null)) {
                 $checks['udp'] = array_slice(array_map(static fn ($v): string => is_scalar($v) ? mb_substr((string) $v, 0, 500) : '', $h['udp']), 0, 20, true);
             }
@@ -750,11 +760,14 @@ final class AgentService
             // Default-credential results (only when the engagement has that test): fixed values only; the username and the
             // masked password as text, never anything longer (the agent never sends the password itself).
             if (in_array('default_creds', $e['tests_list'], true)) {
-                $done = $engagements->credsPlan($e)['done'][$ip] ?? null;
+                $plan = $engagements->credsPlan($e);
+                $done = $plan['done'][$ip] ?? null;
                 if ($done !== null) {
                     $checks['creds'] = $done; // tested earlier in this engagement: the earlier result stands
+                    $checks['creds_complete'] = !isset($plan['incomplete'][$ip]);
                 } elseif (is_array($h['creds'] ?? null)) {
                     $checks['creds'] = \Sentinel\Scanning\DefaultCredentials::cleanResults($h['creds']);
+                    $checks['creds_complete'] = ($h['creds_complete'] ?? true) === true; // agents before 1.85.2 don't say
                 }
             }
             // Check templates (1.76, only when the engagement has that test): only templates Sentinel's own pack knows,
@@ -780,6 +793,31 @@ final class AgentService
         return $stats;
     }
 
+    /** Hours between two scans without any answer before a device's services count as closed (as for the external scans). */
+    private const SILENT_HOURS = 20;
+
+    /**
+     * Whether a finished scan in which a device answered nothing at all must not replace its known services yet (1.85.2): the
+     * device may just have left the network, or something blocked the agent. A second scan at least SILENT_HOURS later that
+     * finds the same is believed (a firewall was turned on). $silent is the agent's word; it can only delay a change.
+     */
+    private function unanswered(int $deviceId, bool $silent): bool
+    {
+        if (!$silent) {
+            $this->db->prepare('UPDATE devices SET silent_since = NULL WHERE id = :id AND silent_since IS NOT NULL')->execute(['id' => $deviceId]);
+            return false;
+        }
+        $stmt = $this->db->prepare('SELECT EXISTS (SELECT 1 FROM device_ports p WHERE p.device_id = d.id) AS known,
+                                           d.silent_since IS NOT NULL AND d.silent_since <= UTC_TIMESTAMP() - INTERVAL ' . self::SILENT_HOURS . ' HOUR AS twice FROM devices d WHERE d.id = :id');
+        $stmt->execute(['id' => $deviceId]);
+        $d = $stmt->fetch();
+        if ($d === false || (int) $d['known'] === 0 || (int) $d['twice'] === 1) {
+            return false;
+        }
+        $this->db->prepare('UPDATE devices SET silent_since = COALESCE(silent_since, UTC_TIMESTAMP()) WHERE id = :id')->execute(['id' => $deviceId]);
+        return true;
+    }
+
     /**
      * Replace a device's open ports (a finished host scan), with certificate and web page summaries,
      * and its "software" rows for vulnerability matching (service CPEs reported by nmap).
@@ -791,8 +829,9 @@ final class AgentService
         $up = $this->db->prepare(
             'INSERT INTO device_ports (device_id, port, service, product, version, extra_info, tls, web, checks, first_seen, last_seen)
              VALUES (:d, :p, :s, :pr, :v, :x, :tls, :web, :chk, UTC_TIMESTAMP(), UTC_TIMESTAMP())
-             ON DUPLICATE KEY UPDATE service = VALUES(service), product = VALUES(product), version = VALUES(version), extra_info = VALUES(extra_info),
-                tls = VALUES(tls), web = VALUES(web), checks = VALUES(checks), last_seen = UTC_TIMESTAMP()'
+             ON DUPLICATE KEY UPDATE tls = IF(VALUES(tls) IS NULL AND :istls = 1 AND service = VALUES(service) AND product = VALUES(product), tls, VALUES(tls)),
+                web = IF(VALUES(web) IS NULL AND :isweb = 1 AND service = VALUES(service) AND product = VALUES(product), web, VALUES(web)),
+                service = VALUES(service), product = VALUES(product), version = VALUES(version), extra_info = VALUES(extra_info), checks = VALUES(checks), last_seen = UTC_TIMESTAMP()'
         );
         $keep = [];
         $software = [];
@@ -807,7 +846,11 @@ final class AgentService
             $product = InventoryRepository::clean($p['product'] ?? '', 120);
             $version = InventoryRepository::clean($p['version'] ?? '', 80);
             $extra = InventoryRepository::clean($p['extra'] ?? '', 200);
-            $up->execute(['d' => $deviceId, 'p' => $port, 's' => InventoryRepository::clean($p['service'] ?? '', 60), 'pr' => $product, 'v' => $version, 'x' => $extra,
+            // A certificate or web page check that failed or was skipped keeps the last result while the same service and
+            // product answer there (1.85.2): no answer is not evidence that an expired certificate was replaced. MariaDB sets
+            // columns left to right, so tls and web are compared before service and product change.
+            $service = InventoryRepository::clean($p['service'] ?? '', 60);
+            $up->execute(['istls' => \Sentinel\Scanning\EndpointRepository::isTls($port, $service) ? 1 : 0, 'isweb' => \Sentinel\Scanning\EndpointRepository::isWeb($port, $service) ? 1 : 0, 'd' => $deviceId, 'p' => $port, 's' => InventoryRepository::clean($p['service'] ?? '', 60), 'pr' => $product, 'v' => $version, 'x' => $extra,
                           'tls' => self::tls($p['tls'] ?? null), 'web' => self::web($p['web'] ?? null), 'chk' => self::checks($p['checks'] ?? null, ['smb1', 'signing_required', 'nla_required'], (string) ($previous[$port] ?? ''))]);
             $keep[$port] = true;
             $cpe = \Sentinel\Vulns\Cpe::parse(is_string($p['cpe'] ?? null) ? $p['cpe'] : '');

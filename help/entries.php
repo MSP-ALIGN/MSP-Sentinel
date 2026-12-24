@@ -60,7 +60,7 @@ return [
                 'A finding is anything Sentinel grades as Fail or Warning: a risky service open to the internet, a certificate problem, an exposed admin page, a vulnerability, a breached account. Info items are not findings; they stay on the client\'s pages.',
                 'Open Findings (all clients) or a client\'s Findings. The same problem on several targets of one client is one row ("on 3 targets"); "One row per target" shows them separately. Filter by client, status, grade, type, owner and due date, or type part of a title, target or CVE in Contains.',
                 'Open a finding to see its evidence, Why it matters and How to fix, its owner, due date and history.',
-                'To decide (Technician or Admin, always with a note): Accepted risk means the client knows and accepts it; it stays accepted until the problem goes away. False positive means it isn\'t really a problem; it reopens by itself if the evidence changes, for example a different version. Reopen undoes either decision. Every decision is in the finding\'s history and the audit log.',
+                'To decide (Technician or Admin, always with a note): Accepted risk means the client knows and accepts it; it stays accepted until the problem goes away, or until a known-exploited CVE (for a program, also a new Fail-grade one) joins it. False positive means it isn\'t really a problem; it reopens by itself if the evidence changes. For a CVE finding, a new installed version alone keeps the decision; it reopens when a CVE appears that it didn\'t list, or the match gets stronger (for example unverified to confirmed). Reopen undoes either decision. Every decision is in the finding\'s history and the audit log.',
                 'To act on findings you pick: switch to One row per target, tick them (or the header box for the whole page), choose the action above the list and click Apply to selected.',
                 'To act on a whole group, open its row: assign, accept risk / false positive / reopen with one note, verify fix on each, and (admins) set one due date. Each target stays its own finding: checked, resolved and audited on its own, exactly as if you had clicked each one.',
                 'Nobody resolves a finding by hand: it resolves when a check really sees the problem gone, for example a port a complete scan finds closed. A host that wasn\'t scanned keeps its findings, and vulnerability findings wait while new vulnerability data is fetched. A problem that comes back reopens the same finding, marked "Reappeared"; an accepted risk or false positive with the same evidence stays decided.',
@@ -372,11 +372,11 @@ return [
             'section' => 'reference',
             'title' => 'Vulnerabilities',
             'paragraphs' => [
-                'Sentinel matches each open service to known vulnerabilities (CVEs) from the product and version it reports. When the version is known, the US National Vulnerability Database (NVD) decides which CVEs affect exactly that version: these are "Confirmed". A banner can be wrong or hide backported fixes, so check before you act.',
-                'Linux distributions (Ubuntu, Debian, Red Hat and others) often fix vulnerabilities without changing the version. When a banner shows a distribution build, matches are marked "Distribution build: the fix may be backported" instead of "Confirmed": check the distribution\'s security notices.',
-                'Only CVEs where NVD lists the product itself as vulnerable are matched, not ones where it is merely the platform. Products still waiting for data, or that couldn\'t be looked up, are named: "no matches" is never claimed for them. When only the product is known, Sentinel shows only vulnerabilities known to be exploited (CISA KEV), marked "Product found, version unknown".',
+                'Sentinel matches each open service to known vulnerabilities (CVEs) from the product and version it reports. When the version is known, Sentinel checks it against each CVE\'s own affected version ranges in the US National Vulnerability Database (NVD): inside a range it is "Confirmed"; outside every range the CVE is left out (NVD\'s search also returns those). A banner can be wrong or hide backported fixes, so check before you act.',
+                'Linux distributions (Ubuntu, Debian, Red Hat and others) often fix vulnerabilities without changing the version. When a banner or a package version (such as 1:2.47.3-0+deb13u1) shows a distribution build, matches are marked "Distribution build: the fix may be backported" instead of "Confirmed": check the distribution\'s security notices.',
+                'Only CVEs where NVD lists the product itself as vulnerable are matched, not ones where it is merely the platform. Products still waiting for data, or that couldn\'t be looked up, are named: "no matches" is never claimed for them. When only the product is known, or the version is too vague to check (such as "4"), Sentinel shows only vulnerabilities known to be exploited (CISA KEV), marked "Unverified". A CVE NVD lists with no usable version range is "Unverified" too.',
                 'Known-exploited vulnerabilities come first, then critical and high ones, each with its CVSS score and EPSS score (how likely it is to be exploited in the next 30 days). Lower-severity matches are counted and can be expanded.',
-                'Fail: a confirmed known-exploited or critical vulnerability. Warning: a confirmed high one, or a known-exploited one on a product whose version is unknown. The data refreshes daily (bin/feeds.php); its status is on Administration → Settings.',
+                'Fail: a confirmed known-exploited or critical vulnerability. Warning: a confirmed high one, or an unverified known-exploited, high or critical one. Unverified matches never fail, never open a ticket of their own and are never on Fix first. A false positive stays decided when only the installed version changes; it reopens when a new CVE appears or the match gets stronger. The data refreshes daily (bin/feeds.php); its status is on Administration → Settings.',
             ],
         ],
         [
@@ -472,6 +472,28 @@ return [
         ],
     ],
     'releases' => [
+        [
+            'version' => '1.85.2',
+            'date' => '2026-12-22',
+            'items' => [
+                'An open port that suddenly gives no answer is not closed at once: never while Sentinel is offline, otherwise when a second scan at least 20 hours later finds the same. A refused port closes at once. After closing a port at the firewall, use Verify fix.',
+                'Retest letters say "fixed" only when that test really ran to the end on that host, and the host answered.',
+                'Empty or cut-short NVD and known-exploited data is refused; website CVEs wait for data on a new version; lookups that keep failing are tried daily instead of never.',
+                'Internal scans stop when their authorization ends, also in the middle of a scan.',
+                'Backups are checked before they count, a full disk never replaces good ones, and databases over 4 GB are backed up whole.',
+                'Agent updates no longer run into Sentinel\'s request limit; a scan result that is too large no longer holds up the next ones. Update the agents.',
+            ],
+        ],
+        [
+            'version' => '1.85.1',
+            'date' => '2026-12-22',
+            'items' => [
+                'CVE matches are checked against each CVE\'s own version range: confirmed only inside it; CVEs whose ranges exclude the version are dropped.',
+                'Unverified: no usable range, or a version too vague to check. Shown (a Warning if known exploited, High or Critical), never a Fail, a ticket or Fix first.',
+                'Debian and Ubuntu package versions from NinjaOne count as distribution builds. False positives stay decided when only the version changes.',
+                'bin/cve-recheck.php: a read-only dry run listing which CVE findings would close, change or stay.',
+            ],
+        ],
         [
             'version' => '1.85.0',
             'date' => '2026-12-18',

@@ -148,7 +148,7 @@ if ($exec && $sh !== null && $score !== null): ?>
         <?php foreach ($f['items'] as $it): ?>
         <tr><td><code><?= e($it['target']) ?></code><?php if (isset($it['source'])): ?><br><span class="small muted"><?= e((string) $it['source'] === 'external' ? __('from the internet') : __('inside the network')) ?></span><?php endif; ?></td>
             <td><?= e($it['detail']) ?><?php $ev = \Sentinel\Reports\ReportBuilder::readableEvidence((string) $it['finding_type'], (string) $it['evidence']); if ($ev !== ''): ?><br><span class="small"><?= e($ev) ?></span><?php endif; ?>
-                <?php if ($it['finding_type'] === 'vuln'): ?><br><span class="small muted"><?= e(match ($it['confidence']) { 'confirmed' => __('Confirmed for the reported version'), 'distro' => __('Possible: distribution build, the fix may be backported'), default => __('Possible: version unknown') }) ?></span><?php endif; ?></td>
+                <?php if ($it['finding_type'] === 'vuln'): ?><br><span class="small muted"><?= e(match ($it['confidence']) { 'confirmed' => __('Confirmed for the reported version'), 'distro' => __('Possible: distribution build, the fix may be backported'), 'unverified' => __('Unverified: no usable version range, or the version is too vague to check'), default => __('Possible: version unknown') }) ?></span><?php endif; ?></td>
             <td class="nowrap"><?= e($date($it['first_seen'])) ?> / <?= e($date($it['last_seen'])) ?><?= (int) $it['reappeared'] === 1 ? '<br>' . e(__('reappeared after being fixed')) : '' ?></td></tr>
         <?php endforeach; ?>
         </tbody>

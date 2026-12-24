@@ -43,7 +43,7 @@ final class FixFirst
     {
         $high = sprintf('%.5F', self::EPSS_HIGH);
         return "(CASE WHEN f.status <> 'open' THEN 0
-            WHEN f.cve_id IS NOT NULL AND f.cve_id <> '' AND EXISTS (SELECT 1 FROM kev_catalog kx WHERE kx.cve_id = f.cve_id) THEN 1
+            WHEN f.cve_id IS NOT NULL AND f.cve_id <> '' AND f.evidence NOT LIKE 'unverified|%' AND EXISTS (SELECT 1 FROM kev_catalog kx WHERE kx.cve_id = f.cve_id) THEN 1
             WHEN f.severity = 'fail' AND f.source = 'external' AND " . self::EPSS_SQL . " >= {$high} THEN 2
             WHEN f.severity = 'fail' AND f.source = 'external' THEN 3
             WHEN f.severity = 'fail' AND " . self::EPSS_SQL . " >= {$high} THEN 4

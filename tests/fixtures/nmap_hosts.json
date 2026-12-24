@@ -55,6 +55,9 @@
       }
     ]
   },
+  "10.99.0.5": {
+    "behaviour": "hosttimeout"
+  },
   "203.0.113.166": {
     "behaviour": "hosttimeout"
   },

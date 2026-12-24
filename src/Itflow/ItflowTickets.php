@@ -917,7 +917,7 @@ final class ItflowTickets
     /** A finding with what its ticket needs (client name, KEV), or null. @return array<string,mixed>|null */
     private function findingForTicket(int $id): ?array
     {
-        $stmt = $this->db->prepare('SELECT f.*, c.name AS client_name, (k.cve_id IS NOT NULL) AS in_kev, k.required_action AS kev_action, k.due_date AS kev_due
+        $stmt = $this->db->prepare('SELECT f.*, c.name AS client_name, (k.cve_id IS NOT NULL AND f.evidence NOT LIKE \'unverified|%\') AS in_kev, k.required_action AS kev_action, k.due_date AS kev_due
                                     FROM findings f JOIN clients c ON c.id = f.client_id LEFT JOIN kev_catalog k ON k.cve_id = f.cve_id WHERE f.id = :id');
         $stmt->execute(['id' => $id]);
         $f = $stmt->fetch();
@@ -1084,10 +1084,10 @@ final class ItflowTickets
              LEFT JOIN kev_catalog k ON k.cve_id = f.cve_id
              LEFT JOIN itflow_tickets t ON t.kind IN ('finding', 'member') AND t.finding_id = f.id
              WHERE f.status = 'open' AND (t.id IS NULL OR t.state = 'gone' OR (t.state = 'failed' AND t.retry_at <= UTC_TIMESTAMP()))
-               AND (f.severity = 'fail' OR k.cve_id IS NOT NULL OR t.state = 'failed')
+               AND (f.severity = 'fail' OR (k.cve_id IS NOT NULL AND f.evidence NOT LIKE 'unverified|%') OR t.state = 'failed')
                AND (t.id IS NOT NULL OR COALESCE(f.opened_at, f.first_seen) >= :since OR k.date_added >= DATE(:since2))
                AND (t.id IS NOT NULL OR c.itflow_resumed_at IS NULL OR COALESCE(f.opened_at, f.first_seen) >= c.itflow_resumed_at)
-             ORDER BY (k.cve_id IS NOT NULL) DESC, f.id LIMIT " . $this->budget
+             ORDER BY (k.cve_id IS NOT NULL AND f.evidence NOT LIKE 'unverified|%') DESC, f.id LIMIT " . $this->budget
         );
         $stmt->execute(['since' => $since, 'since2' => $since]);
         foreach ($stmt->fetchAll() as $row) {
@@ -1190,7 +1190,7 @@ final class ItflowTickets
              FROM itflow_tickets t JOIN findings f ON f.id = t.finding_id
              JOIN clients c ON c.id = f.client_id AND c.is_archived = 0 AND c.is_demo = 0 AND c.itflow_sync_off = 0
              JOIN psa_client_links pl ON pl.client_id = c.id AND pl.provider = 'itflow'
-             JOIN kev_catalog k ON k.cve_id = f.cve_id
+             JOIN kev_catalog k ON k.cve_id = f.cve_id AND f.evidence NOT LIKE 'unverified|%'
              WHERE t.kind = 'finding' AND t.state = 'open' AND t.kev_noted = 0 AND (f.status = 'open' OR " . self::OPEN_MEMBER_SQL . ") LIMIT 50"
         )->fetchAll();
         foreach ($rows as $r) {

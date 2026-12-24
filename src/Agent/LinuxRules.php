@@ -80,7 +80,8 @@ final class LinuxRules
         $names = array_keys($packages);
         sort($names);
         return ['code' => 'linux_updates', 'severity' => $severity, 'text' => $title, 'detail' => $detail,
-                'evidence' => 'linux_updates|' . hash('sha256', implode(',', $names)) . '|' . count($names), 'cve' => (string) $worst['cve']];
+                'evidence' => 'linux_updates|' . hash('sha256', implode(',', $names)) . '|' . count($names), 'cve' => (string) $worst['cve'],
+                'exploited' => array_map('strval', array_keys($kevHits))];
     }
 
     /**

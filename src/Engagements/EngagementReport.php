@@ -74,11 +74,13 @@ final class EngagementReport
             'hosts' => $hosts,
         ];
         if ($original !== null) {
-            $complete = [];
-            foreach ($hosts as $h) {
-                $complete[$h['ip']] = ($complete[$h['ip']] ?? false) || $h['complete'];
+            $ran = [];
+            foreach ($results as $r) {
+                foreach (EngagementFindings::testsRan($r, $engagement['tests_list']) as $t => $yes) {
+                    $ran[(string) $r['ip']][$t] = ($ran[(string) $r['ip']][$t] ?? false) || $yes;
+                }
             }
-            $snapshot['retest'] = self::compare((array) ($original['findings'] ?? []), $findings, $complete, $engagement['tests_list'],
+            $snapshot['retest'] = self::compare((array) ($original['findings'] ?? []), $findings, $ran, $engagement['tests_list'],
                 (array) ($original['engagement']['test_keys'] ?? []))
                 + ['original_engagement' => (string) ($original['engagement']['name'] ?? ''), 'original_date' => (string) ($original['generated_at'] ?? '')];
         }
@@ -154,17 +156,18 @@ final class EngagementReport
 
     /**
      * Compare an earlier report's Fails and Warnings with the retest's findings. "Fixed" only when the finding is gone,
-     * its host was tested to the end in the retest, AND the retest ran the test that finds it (an open port: all ports
-     * again, or the same port list as before); otherwise "not retested".
+     * and the retest really ran the test that finds it on that host, to the end (1.85.2: from what each host's result holds,
+     * not from the list of chosen tests; an open port: all ports again, or the same port list as before); otherwise "not
+     * retested".
      *
      * @param list<array<string,mixed>> $before
      * @param list<array<string,mixed>> $after
-     * @param array<string,bool> $completeHosts address => tested to the end in the retest
+     * @param array<string,array<string,bool>> $ran address => test ('' = port scan) => ran to the end there (EngagementFindings::testsRan)
      * @param list<string> $retestTests the retest's test keys
      * @param list<string> $originalTests the earlier engagement's test keys
      * @return array{items:list<array<string,string>>, fixed:int, open:int, not_retested:int}
      */
-    public static function compare(array $before, array $after, array $completeHosts, array $retestTests, array $originalTests = []): array
+    public static function compare(array $before, array $after, array $ran, array $retestTests, array $originalTests = []): array
     {
         $now = [];
         foreach ($after as $f) {
@@ -179,9 +182,9 @@ final class EngagementReport
             $host = (string) ($f['host'] ?? '');
             $test = (string) ($f['test'] ?? EngagementFindings::testFor((string) $f['key']));
             // Open ports: the retest scanned all ports, or the same list as the first test (neither used all ports).
-            $covered = $test !== '' ? in_array($test, $retestTests, true)
-                : (in_array('tcp_full', $retestTests, true) || !in_array('tcp_full', $originalTests, true));
-            $status = isset($now[$f['key'] . '|' . $f['target']]) ? 'open' : (($completeHosts[$host] ?? false) && $covered ? 'fixed' : 'not_retested');
+            $covered = ($ran[$host][$test] ?? false) && ($test !== ''
+                || in_array('tcp_full', $retestTests, true) || !in_array('tcp_full', $originalTests, true));
+            $status = isset($now[$f['key'] . '|' . $f['target']]) ? 'open' : ($covered ? 'fixed' : 'not_retested');
             $n[$status]++;
             $items[] = ['severity' => (string) $f['severity'], 'title' => (string) $f['title'], 'target' => (string) $f['target'], 'status' => $status];
         }

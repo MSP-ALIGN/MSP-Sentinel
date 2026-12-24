@@ -48,7 +48,13 @@ use Sentinel\Core\Response;
 final class AgentKernel
 {
     /** Largest results body (bytes) and JSON depth. */
-    private const MAX_RESULTS = 8388608;
+    private const MAX_RESULTS = 16777216;
+
+    /** Whether the last body() was refused for its size (one request per process). */
+    private static bool $tooLarge = false;
+
+    /** Update files one agent may fetch per minute: several whole releases, so a slow or repeated update never runs into it. */
+    private const UPDATE_FILES_PER_MINUTE = 3000;
     private const MAX_DEPTH = 12;
     public const POLL_SECONDS = 60;
     /** An update request is handed out at most this often, this many minutes apart (scans go on in between). */
@@ -72,11 +78,15 @@ final class AgentKernel
             if ($agent === null) {
                 return ApiKernel::error(401, 'Unknown or revoked agent token.')->header('WWW-Authenticate', 'Bearer');
             }
+            // An update asks for each of its files (over 500) in its own request, so those have their own, larger allowance
+            // (1.85.2): with the ordinary one every update was refused partway. Only files of a signed release are served.
             $limiter = App::limiter();
-            if ($limiter->tooMany('agent:' . (int) $agent['id'], 120, 60)) {
+            $files = $request->path === '/agent/v1/update/file';
+            $bucket = ($files ? 'agent-files:' : 'agent:') . (int) $agent['id'];
+            if ($limiter->tooMany($bucket, $files ? self::UPDATE_FILES_PER_MINUTE : 120, 60)) {
                 return ApiKernel::error(429, 'Too many requests.')->header('Retry-After', '60');
             }
-            $limiter->hit('agent:' . (int) $agent['id']);
+            $limiter->hit($bucket);
             if ($request->path === '/agent/v1/poll') {
                 return self::poll($request, $agent);
             }
@@ -169,8 +179,10 @@ final class AgentKernel
         $jobs = [];
         foreach ($running as $id) {
             $job = App::agents()->job((int) $agent['id'], $id);
-            // Kill switch, or a scheduled scan whose window closed: stop (it resumes in the next window).
-            if ($paused || $job === null || !AgentService::inWindow($job, $agent)) {
+            // Kill switch, a scheduled scan whose window closed (it resumes in the next window), or an authorization that
+            // ended or was revoked since the scan started (1.85.2): stop.
+            if ($paused || $job === null || !AgentService::inWindow($job, $agent)
+                || !App::agents()->authorisationCurrent((int) $job['authorisation_id'], \Sentinel\Scope\ScopeService::today((string) $agent['timezone']))) {
                 $stop[] = $id;
             }
         }
@@ -314,9 +326,10 @@ final class AgentKernel
         if ($job === null) {
             return ApiKernel::error(404, 'Not found.');
         }
-        $body = self::body(self::MAX_RESULTS);
+        // Compressed when they were too large for the web server (1.85.2); the unpacked size is limited just the same.
+        $body = self::body(self::MAX_RESULTS, strtolower((string) $request->header('Content-Encoding')) === 'gzip');
         if ($body === null) {
-            return ApiKernel::error(400, 'Send the results as a JSON object (at most 8 MB).');
+            return self::$tooLarge ? ApiKernel::error(413, 'The results are larger than 16 MB.') : ApiKernel::error(400, 'Send the results as a JSON object (at most 16 MB).');
         }
         // Claim the job first: a second upload of the same results (a retry) is answered 409 and not processed twice.
         if (!App::agents()->claimIngest($jobId)) {
@@ -447,9 +460,16 @@ final class AgentKernel
      *
      * @return array<string,mixed>|null
      */
-    private static function body(int $max): ?array
+    private static function body(int $max, bool $gzip = false): ?array
     {
         $raw = (string) file_get_contents('php://input', false, null, 0, $max + 1);
+        if ($gzip && strlen($raw) <= $max) {
+            // At most $max + 1 bytes are ever unpacked, so a small body can't expand into all of the memory.
+            $plain = @gzdecode($raw, $max + 1);
+            self::$tooLarge = $plain === false && str_starts_with($raw, "\x1f\x8b"); // more than that, or a damaged stream
+            $raw = (string) $plain;
+        }
+        self::$tooLarge = self::$tooLarge || strlen($raw) > $max;
         if ($raw === '' || strlen($raw) > $max) {
             return null;
         }

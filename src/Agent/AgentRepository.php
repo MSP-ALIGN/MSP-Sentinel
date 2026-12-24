@@ -94,6 +94,17 @@ final class AgentRepository
         return null;
     }
 
+    /**
+     * Whether an internal authorisation covers $today (the client's date, 'Y-m-d') and isn't revoked (1.85.2). Asked at every
+     * check-in of a running job; the signed payload was checked when the job was handed out.
+     */
+    public function authorisationCurrent(int $id, string $today): bool
+    {
+        $stmt = $this->db->prepare('SELECT COUNT(*) FROM internal_authorisations WHERE id = :id AND revoked_at IS NULL AND valid_from <= :t AND valid_until >= :t2');
+        $stmt->execute(['id' => $id, 't' => $today, 't2' => $today]);
+        return (int) $stmt->fetchColumn() === 1;
+    }
+
     /** Revoke an authorisation (no new jobs use it; queued jobs for it are cancelled). */
     public function revokeAuthorisation(int $id, int $userId, string $reason): void
     {

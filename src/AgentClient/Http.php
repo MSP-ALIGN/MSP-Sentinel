@@ -35,18 +35,24 @@ final class Http
      * POST JSON and decode the JSON answer.
      *
      * @param array<string,mixed> $body
+     * @param bool $gzip Send the body compressed (1.85.2: large scan results; Sentinel 1.85.2 and later).
      * @return array{status:int, data:array<string,mixed>}
      * @throws \RuntimeException When Sentinel can't be reached.
      */
-    public function post(string $path, array $body, int $timeout = 30): array
+    public function post(string $path, array $body, int $timeout = 30, bool $gzip = false): array
     {
         $ch = curl_init(rtrim($this->server, '/') . $path);
         $headers = ['Content-Type: application/json', 'Accept: application/json'];
         if ($this->token !== null) {
             $headers[] = 'Authorization: Bearer ' . $this->token;
         }
+        $json = (string) json_encode($body, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+        if ($gzip) {
+            $headers[] = 'Content-Encoding: gzip';
+            $json = (string) gzencode($json, 6);
+        }
         curl_setopt_array($ch, [
-            CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($body, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE), CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_POST => true, CURLOPT_POSTFIELDS => $json, CURLOPT_HTTPHEADER => $headers,
             CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => $timeout, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | ($this->testMode ? CURLPROTO_HTTP : 0),
             CURLOPT_USERAGENT => 'MSP-Sentinel-Agent', CURLOPT_MAXFILESIZE => 16 * 1024 * 1024,
