@@ -4,3 +4,4 @@
  */
 .tab-content > .tab-pane { display: block !important; opacity: 1 !important; margin-bottom: 1rem; }
 [data-hash-tabs] { display: none !important; }
+#more-filters { display: block !important; } /* Findings (1.86): all filters */

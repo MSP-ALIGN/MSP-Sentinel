@@ -6,7 +6,7 @@
  */
 use Sentinel\Core\Csrf;
 ?>
-            <form method="post" action="<?= e(url('/findings/' . (int) $finding['id'] . '/triage')) ?>" novalidate>
+            <form method="post" action="<?= e(url('/findings/' . (int) $finding['id'] . '/triage')) ?>">
             <div class="card-body">
                 <?= Csrf::field() ?><?= $returnField ?>
                 <fieldset class="mb-3">
@@ -14,7 +14,7 @@ use Sentinel\Core\Csrf;
                     <?php foreach (['accepted' => __('Accept the risk (the client knows and accepts it)'), 'false_positive' => __('False positive (this is not really a problem; reopens if the evidence changes)'), 'open' => __('Reopen (undo an earlier decision)')] as $v => $l): ?>
                     <?php if ($v === $finding['status']) { continue; } ?>
                     <div class="form-check">
-                        <input class="form-check-input" type="radio" name="status" id="st-<?= e($v) ?>" value="<?= e($v) ?>" <?= $values['status'] === $v ? 'checked' : '' ?>>
+                        <input class="form-check-input" type="radio" name="status" id="st-<?= e($v) ?>" value="<?= e($v) ?>" required <?= $values['status'] === $v ? 'checked' : '' ?>>
                         <label class="form-check-label" for="st-<?= e($v) ?>"><?= e($l) ?></label>
                     </div>
                     <?php endforeach; ?>

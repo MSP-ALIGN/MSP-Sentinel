@@ -607,3 +607,5 @@ tr.is-peek > td:first-child { box-shadow: inset 3px 0 0 var(--st-ember); }
   .agents-table td:first-child, .agents-table td:last-child { display: block; }
   .agents-table td .justify-content-end { justify-content: flex-start !important; }
 }
+@media (min-width: 992px) { .dash-grid > .hud-certs .cert-line { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.5rem; } }
+@media (max-width: 575.98px) { .table td .badge.text-wrap { min-width: 7.5rem; } }

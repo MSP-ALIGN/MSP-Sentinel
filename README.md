@@ -18,7 +18,7 @@ inside and outside the network, and get it fixed on time.
 
 </div>
 
-<p align="center"><img src="docs/images/dashboard.webp" alt="The MSP Sentinel dashboard: threat level, open findings, client risk grid, top exposures and live activity" width="900"></p>
+<p align="center"><img src="docs/images/dashboard.webp" alt="The MSP Sentinel dashboard: totals, what to fix first, threat level and client risk grid" width="900"></p>
 
 ## What it is
 

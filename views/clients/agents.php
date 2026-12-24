@@ -240,8 +240,8 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
             </details>
             <?php // 1.71: network devices over SNMP (settings and where the credentials are; never the secrets).
             $snmp = $s['snmp']; ?>
-            <details class="setup-block" id="snmp-<?= $sid ?>"<?= false ? ' open' : '' ?>>
-                <summary><i class="bi bi-hdd-network" aria-hidden="true"></i><?= e(__('Network devices (SNMP)')) ?> <span class="setup-state"><?= e($snmp === null ? __('not set up') : __('on')) ?></span></summary>
+            <details class="setup-block" id="snmp-<?= $sid ?>"<?= ($snmp['cred_state'] ?? '') === 'failed' ? ' open' : '' ?>>
+                <summary><i class="bi bi-hdd-network" aria-hidden="true"></i><?= e(__('Network devices (SNMP)')) ?> <span class="setup-state"><?= e($snmp === null ? __('not set up') : ($snmp['cred_state'] === 'failed' ? __('has a problem') : __('on'))) ?></span></summary>
                 <p class="small text-body-secondary mb-2"><?= e(__('With read-only SNMP credentials, the agent reads each device\'s model, firmware and uptime during full scans (one read-only request per device), so firewalls, switches and access points show up with their firmware, and Sentinel flags SNMPv2c in use and devices not restarted for over a year. Nothing is changed on any device.')) ?></p>
                 <?php if ($snmp !== null): ?>
                 <ul class="list-unstyled small mb-2">
@@ -312,8 +312,8 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
             $sshTargets = $s['ssh_targets'];
             $sshKey = (string) ($siteAgent['ssh_public_key'] ?? '');
             ?>
-            <details class="setup-block" id="ssh-<?= $sid ?>"<?= array_filter($sshTargets, static fn (array $t): bool => !in_array((string) $t['status'], ['ok', 'new'], true)) !== [] ? ' open' : '' ?>>
-                <summary><i class="bi bi-terminal" aria-hidden="true"></i><?= e(__('Linux servers (signed in over SSH)')) ?> <span class="setup-state"><?= e($sshTargets === [] ? __('not set up') : __('{n} server(s)', ['n' => count($sshTargets)])) ?></span></summary>
+            <details class="setup-block" id="ssh-<?= $sid ?>"<?= ($sshPw['cred_state'] ?? '') === 'failed' || array_filter($sshTargets, static fn (array $t): bool => !in_array((string) $t['status'], ['ok', 'new'], true)) !== [] ? ' open' : '' ?>>
+                <summary><i class="bi bi-terminal" aria-hidden="true"></i><?= e(__('Linux servers (signed in over SSH)')) ?> <span class="setup-state"><?= e(($sshPw['cred_state'] ?? '') === 'failed' ? __('has a problem') : ($sshTargets === [] ? __('not set up') : __('{n} server(s)', ['n' => count($sshTargets)]))) ?></span></summary>
                 <p class="small text-body-secondary mb-2"><?= e(__('The agent signs in to the servers you list, runs one fixed read-only command (the OS release and the installed packages) and matches the packages against the distribution\'s security data. Nothing is changed on the servers, and the package lists never leave Sentinel.')) ?></p>
                 <?php if ($sshTargets !== []): ?>
                 <div class="table-responsive"><table class="table table-sm small align-middle mb-2">
@@ -421,8 +421,8 @@ $jobLabel = static fn (array $j): string => match ($j['status']) {
             $winAcct = $s['winrm'];
             $winTargets = $s['winrm_targets'];
             ?>
-            <details class="setup-block" id="winrm-<?= $sid ?>"<?= array_filter($winTargets, static fn (array $t): bool => !in_array((string) $t['status'], ['ok', 'new'], true)) !== [] ? ' open' : '' ?>>
-                <summary><i class="bi bi-windows" aria-hidden="true"></i><?= e(__('Windows servers (signed in over WinRM)')) ?> <span class="setup-state"><?= e($winTargets === [] ? __('not set up') : __('{n} server(s)', ['n' => count($winTargets)])) ?></span></summary>
+            <details class="setup-block" id="winrm-<?= $sid ?>"<?= ($winAcct['cred_state'] ?? '') === 'failed' || array_filter($winTargets, static fn (array $t): bool => !in_array((string) $t['status'], ['ok', 'new'], true)) !== [] ? ' open' : '' ?>>
+                <summary><i class="bi bi-windows" aria-hidden="true"></i><?= e(__('Windows servers (signed in over WinRM)')) ?> <span class="setup-state"><?= e(($winAcct['cred_state'] ?? '') === 'failed' ? __('has a problem') : ($winTargets === [] ? __('not set up') : __('{n} server(s)', ['n' => count($winTargets)]))) ?></span></summary>
                 <p class="small text-body-secondary mb-2"><?= e(__('The agent signs in over HTTPS to the servers you list, runs one fixed read-only PowerShell script (the Windows version and build, installed programs and updates) and compares the build with Microsoft\'s security updates. Nothing is changed on the servers, and the account needs no admin rights.')) ?></p>
                 <?php if ($winTargets !== []): ?>
                 <div class="table-responsive"><table class="table table-sm small align-middle mb-2">

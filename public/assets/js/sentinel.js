@@ -89,6 +89,7 @@
                     if (!busy() && !paused) {
                         box.innerHTML = html;
                         box.setAttribute('data-refreshed', '1');
+                        document.dispatchEvent(new CustomEvent('sn:refreshed'));
                         // 1.57.1: new panels restart their CSS animations (the dashboard sonar's sweep would jump back
                         // to the top every minute): put them back in step with the page's own clock.
                         if (typeof box.getAnimations === 'function') {
@@ -353,8 +354,20 @@
 
     // 1.86: filter forms marked data-autosubmit apply as soon as a choice is made (text on Enter, as always).
     document.querySelectorAll('form[data-autosubmit]').forEach(function (form) {
+        // By keyboard each arrow key is a change: wait for Enter or the Filter button, so every choice can be reached.
+        var keys = false;
+        var waiting = false;
+        var send = function () { form.requestSubmit ? form.requestSubmit() : form.submit(); };
+        form.addEventListener('pointerdown', function () { keys = false; });
+        form.addEventListener('keydown', function (event) {
+            keys = true;
+            if (event.key === 'Enter' && waiting && event.target.tagName === 'SELECT') { event.preventDefault(); send(); }
+        });
         form.addEventListener('change', function (event) {
-            if (event.target.tagName === 'SELECT') { form.requestSubmit ? form.requestSubmit() : form.submit(); }
+            if (event.target.tagName !== 'SELECT') { return; }
+            if (!keys) { send(); return; }
+            waiting = true;
+            form.querySelectorAll('.js-hide').forEach(function (b) { b.classList.remove('js-hide'); });
         });
         // Empty fields stay out of the address, so it is short enough to share.
         form.addEventListener('submit', function () {
@@ -393,6 +406,7 @@
         var recall = function (key) { try { return sessionStorage.getItem(key); } catch (e) { return null; } };
 
         function build() {
+            var modal = window.innerWidth < 1200; // no room beside the list: cover it
             var el = document.createElement('div');
             el.className = 'offcanvas offcanvas-end sn-panel';
             el.tabIndex = -1;
@@ -411,20 +425,49 @@
                 button.title = label(b[1], b[1]) + ' (' + b[2] + ')';
                 button.addEventListener('click', function () { go(Number(b[0])); });
             });
+            el.addEventListener('shown.bs.offcanvas', function () {
+                if (!modal) { el.removeAttribute('aria-modal'); } // the list beside it stays usable
+                el.focus(); // Bootstrap only does this with a backdrop; keyboard users continue in the panel
+            });
+            // Something typed and not saved: ask before it is thrown away.
+            el.addEventListener('hide.bs.offcanvas', function (event) {
+                if (!dirty()) { return; }
+                event.preventDefault();
+                discard(function () { ui.canvas.hide(); });
+            });
             el.addEventListener('hidden.bs.offcanvas', function () {
+                var link = links().find(function (a) { return a.getAttribute('data-peek') === current; });
+                if (link) { link.focus({ preventScroll: true }); }
                 mark(null);
                 current = null;
                 if (/^#finding-/.test(window.location.hash)) { window.history.replaceState(null, '', window.location.pathname + window.location.search); }
             });
-            ui = { el: el, body: el.querySelector('.offcanvas-body'), canvas: new window.bootstrap.Offcanvas(el, { backdrop: window.innerWidth < 1200, scroll: true }) };
+            ui = { el: el, body: el.querySelector('.offcanvas-body'), canvas: new window.bootstrap.Offcanvas(el, { backdrop: modal, scroll: true }) };
         }
-        function mark(link) {
+        /** Whether a field in the panel was changed and not saved. */
+        function dirty() {
+            return ui !== null && Array.prototype.some.call(ui.body.querySelectorAll('textarea, select, input:not([type=hidden])'), function (f) {
+                if (f.tagName === 'SELECT') {
+                    // Changed when the choice isn't the one the page came with (the first option when none was marked).
+                    var from = Array.prototype.findIndex.call(f.options, function (o) { return o.defaultSelected; });
+                    return f.selectedIndex !== Math.max(0, from);
+                }
+                return f.type === 'checkbox' || f.type === 'radio' ? f.checked !== f.defaultChecked : f.value !== f.defaultValue;
+            });
+        }
+        function discard(then) {
+            askConfirm(label('discard', 'Discard what you entered for this finding?'), function () { ui.body.textContent = ''; then(); }, { danger: true, label: label('discard-yes', 'Discard') });
+        }
+        function mark(link, quiet) {
             document.querySelectorAll('.is-peek').forEach(function (r) { r.classList.remove('is-peek'); });
             var row = link ? link.closest('tr, li') : null;
-            if (row) { row.classList.add('is-peek'); row.scrollIntoView({ block: 'nearest' }); }
+            // A target of a grouped row sits in a folded part: unfold it, so the highlighted row can be seen.
+            if (link && link.closest('details')) { link.closest('details').open = true; }
+            if (row) { row.classList.add('is-peek'); if (!quiet) { row.scrollIntoView({ block: 'nearest' }); } }
         }
         function open(id) {
             if (!ui) { build(); }
+            if (dirty()) { discard(function () { open(id); }); return; }
             var list = links();
             var at = list.findIndex(function (a) { return a.getAttribute('data-peek') === id; });
             current = id;
@@ -437,6 +480,7 @@
             var base = root.getAttribute('data-base') || '';
             ui.el.querySelector('[data-full]').href = base + '/findings/' + id;
             ui.body.textContent = label('loading', 'Loading…');
+            if (document.activeElement === document.body) { ui.el.focus(); } // what had the focus was just replaced
             ui.body.scrollTop = 0;
             ui.canvas.show();
             window.history.replaceState(null, '', window.location.pathname + window.location.search + '#finding-' + id);
@@ -477,6 +521,8 @@
             open(link.getAttribute('data-peek'));
         });
         document.addEventListener('keydown', function (event) {
+            // Escape closes it from the list too (inside the panel Bootstrap does), unless a dialog or a field has it.
+            if (event.key === 'Escape' && current !== null && !ui.el.contains(event.target) && !typing(event.target) && !event.target.closest('.modal, .dropdown')) { ui.canvas.hide(); return; }
             if (current === null || typing(event.target) || event.ctrlKey || event.metaKey || event.altKey || document.querySelector('.modal.show')) { return; }
             if (event.key === 'j' || event.key === 'J') { go(1); } else if (event.key === 'k' || event.key === 'K') { go(-1); }
         });
@@ -485,6 +531,10 @@
                 store('sn-panel-place', String(place));
                 store('sn-panel-scroll', String(window.scrollY));
             }
+        });
+        // The live panels were replaced (every minute): highlight the open finding's row again.
+        document.addEventListener('sn:refreshed', function () {
+            if (current !== null) { mark(links().find(function (a) { return a.getAttribute('data-peek') === current; }) || null, true); }
         });
         var wanted = /^#finding-([0-9]{1,18})$/.exec(window.location.hash);
         if (wanted) {

@@ -110,21 +110,29 @@ final class FindingController extends Controller
      */
     private static function after(Request $request, int $id): string
     {
+        $list = self::listReturn($request);
+        return $list !== '' ? $list . '#finding-' . $id : '/findings/' . $id;
+    }
+
+    /** The checked "return" field (see after()), or '' when it is missing or not one of the accepted pages. */
+    private static function listReturn(Request $request): string
+    {
         $raw = $request->input('return');
-        return strlen($raw) <= 600 && preg_match('#^/(findings|search|clients/[0-9]{1,10}(/[a-z]{1,20}(/[0-9]{1,18})?)?)?(\?[A-Za-z0-9_=&%.+\-]*)?$#D', $raw) === 1 ? $raw . '#finding-' . $id : '/findings/' . $id;
+        return strlen($raw) <= 600 && preg_match('#^/(findings|search|clients/[0-9]{1,10}(/[a-z]{1,20}(/[0-9]{1,18})?)?)?(\?[A-Za-z0-9_=&%.+\-]*)?$#D', $raw) === 1 ? $raw : '';
     }
 
     /**
-     * The finding page with its data (also used to show form errors).
+     * The finding page with its data (also used to show form errors; $returnTo, already checked, then leads back to the list
+     * the panel was opened from once the form is corrected).
      *
      * @param array<string,mixed> $finding
      * @param array<string,string> $errors
      * @param array<string,string> $values
      */
-    private function showPage(array $finding, array $errors, array $values = [], int $status = 200, string $act = ''): Response
+    private function showPage(array $finding, array $errors, array $values = [], int $status = 200, string $act = '', string $returnTo = ''): Response
     {
         // 1.80: the heading names the problem, not the number (the number is in the card header).
-        return $this->page('findings/show', (string) $finding['title'], $this->pageData($finding, $errors, $values, $act), $status);
+        return $this->page('findings/show', (string) $finding['title'], ['returnTo' => $returnTo] + $this->pageData($finding, $errors, $values, $act), $status);
     }
 
     /**
@@ -213,16 +221,16 @@ final class FindingController extends Controller
         $assignee = $raw === 'me' ? $me : ($raw === '' ? null : (ctype_digit($raw) && strlen($raw) < 10 ? (int) $raw : -1));
         $note = $request->input('note');
         if ((int) $finding['client_archived'] === 1) {
-            return $this->showPage($finding, ['assign' => __('This client is archived. Restore it before changing its findings.')], [], 422);
+            return $this->showPage($finding, ['assign' => __('This client is archived. Restore it before changing its findings.')], [], 422, '', self::listReturn($request));
         }
         if ($finding['status'] === 'resolved') {
-            return $this->showPage($finding, ['assign' => __('This finding is resolved: there is nothing to fix.')], [], 422);
+            return $this->showPage($finding, ['assign' => __('This finding is resolved: there is nothing to fix.')], [], 422, '', self::listReturn($request));
         }
         if ($assignee !== null && ($assignee < 1 || !App::fixWorkflow()->isAssignable($assignee, (int) $finding['client_id']))) {
-            return $this->showPage($finding, ['assign' => __('Choose an active user who can work on this client\'s findings.')], [], 422);
+            return $this->showPage($finding, ['assign' => __('Choose an active user who can work on this client\'s findings.')], [], 422, '', self::listReturn($request));
         }
         if (mb_strlen($note) > 500) {
-            return $this->showPage($finding, ['assign' => __('The note can be up to 500 characters.')], [], 422);
+            return $this->showPage($finding, ['assign' => __('The note can be up to 500 characters.')], [], 422, '', self::listReturn($request));
         }
         $change = App::fixWorkflow()->assign($id, $assignee, $me, $note);
         if ($change === null) {
@@ -258,7 +266,7 @@ final class FindingController extends Controller
             $errors['due'] = __('A reason is required (up to 500 characters).');
         }
         if ($errors !== []) {
-            return $this->showPage($finding, $errors, [], 422);
+            return $this->showPage($finding, $errors, [], 422, '', self::listReturn($request));
         }
         App::fixWorkflow()->setDue($id, $reset ? null : $date, (int) $this->user()['id'], $note);
         $this->audit($request, 'finding.due_changed', 'finding', $id, ['client_id' => (int) $finding['client_id'], 'from' => $finding['due_at'], 'to' => $reset ? 'policy' : $date, 'note' => mb_substr($note, 0, 300)]);
@@ -372,7 +380,7 @@ final class FindingController extends Controller
             $errors['status'] = __('This client is archived. Restore it before changing its findings.');
         }
         if ($errors !== []) {
-            return $this->showPage($finding, $errors, ['status' => $status, 'note' => $note], 422);
+            return $this->showPage($finding, $errors, ['status' => $status, 'note' => $note], 422, '', self::listReturn($request));
         }
         $previous = App::findings()->triage($id, $status, $note, (int) $this->user()['id']);
         if ($previous === null) {

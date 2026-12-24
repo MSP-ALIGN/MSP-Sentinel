@@ -57,7 +57,7 @@ try {
 }
 ?>
 <!doctype html>
-<html lang="en" data-bs-theme="<?= ($currentUser['ui_theme'] ?? 'dark') === 'light' ? 'light' : 'dark' ?>" data-base="<?= e($base) ?>" data-panel-loading="<?= e(__('Loading…')) ?>" data-panel-close="<?= e(__('Close')) ?>" data-panel-prev="<?= e(__('Previous')) ?>" data-panel-next="<?= e(__('Next')) ?>" data-panel-full="<?= e(__('Open full page')) ?>" data-panel-title="<?= e(__('Finding')) ?>" data-confirm-title="<?= e(__('Are you sure?')) ?>" data-confirm-yes="<?= e(__('Yes, continue')) ?>" data-confirm-no="<?= e(__('Cancel')) ?>">
+<html lang="en" data-bs-theme="<?= ($currentUser['ui_theme'] ?? 'dark') === 'light' ? 'light' : 'dark' ?>" data-base="<?= e($base) ?>" data-panel-loading="<?= e(__('Loading…')) ?>" data-panel-close="<?= e(__('Close')) ?>" data-panel-prev="<?= e(__('Previous')) ?>" data-panel-next="<?= e(__('Next')) ?>" data-panel-full="<?= e(__('Open full page')) ?>" data-panel-discard="<?= e(__('Discard what you entered for this finding?')) ?>" data-panel-discard-yes="<?= e(__('Discard')) ?>" data-panel-title="<?= e(__('Finding')) ?>" data-confirm-title="<?= e(__('Are you sure?')) ?>" data-confirm-yes="<?= e(__('Yes, continue')) ?>" data-confirm-no="<?= e(__('Cancel')) ?>">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">

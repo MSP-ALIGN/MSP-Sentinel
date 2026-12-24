@@ -74,7 +74,14 @@ return [
         $u = $tech($ctx);
         $csrf = $u->get('/findings')->csrf();
         $me = (int) $ctx->db->query("SELECT id FROM users WHERE username = 'panltech'")->fetchColumn();
-        $assign = static fn (string $return) => $u->post("/findings/{$fa}/assign", ['_csrf' => $csrf, 'assigned_to' => (string) $me, 'return' => $return]);
+        // Each call really changes the owner (them, then nobody), so the redirect after a saved change is what is checked.
+        $to = '';
+        $assign = static function (string $return) use ($ctx, $u, $csrf, $fa, $me, &$to) {
+            $to = $to === '' ? (string) $me : '';
+            $res = $u->post("/findings/{$fa}/assign", ['_csrf' => $csrf, 'assignee' => $to, 'return' => $return]);
+            Assert::same($to, (string) $ctx->db->query("SELECT assigned_to FROM findings WHERE id = {$fa}")->fetchColumn(), 'owner saved');
+            return $res;
+        };
         foreach (['/findings?severity=fail&q=a+b%20c&page=2', '/', '/findings', '/clients/' . $a, '/clients/' . $a . '/findings', '/clients/' . $a . '/devices/12'] as $ok) {
             Assert::redirect($ok . '#finding-' . $fa, $assign($ok));
         }
@@ -84,6 +91,11 @@ return [
         $res = $u->post("/findings/{$fa}/triage", ['_csrf' => $csrf, 'status' => 'accepted', 'note' => 'Known and accepted for the test.', 'return' => '/findings?status=open']);
         Assert::redirect('/findings?status=open#finding-' . $fa, $res);
         Assert::same('accepted', $ctx->db->query("SELECT status FROM findings WHERE id = {$fa}")->fetchColumn());
+        // A decision without a note: the page shows the error and still leads back to the list once corrected.
+        $err = $u->post("/findings/{$fa}/triage", ['_csrf' => $csrf, 'status' => 'open', 'note' => '', 'return' => '/findings?status=open&q=a']);
+        Assert::status(422, $err);
+        Assert::contains('name="return" value="/findings?status=open&amp;q=a"', $err->body);
+        Assert::notContains('evil.example', $u->post("/findings/{$fa}/triage", ['_csrf' => $csrf, 'status' => 'open', 'note' => '', 'return' => '//evil.example'])->body);
         Assert::status(400, $u->post("/findings/{$fa}/triage", ['status' => 'open', 'note' => 'x', 'return' => '/findings']), 'CSRF still checked');
         $ctx->db->exec("UPDATE findings SET status = 'open' WHERE id = {$fa}");
     },

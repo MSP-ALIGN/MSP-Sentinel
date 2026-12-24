@@ -10,7 +10,7 @@ require __DIR__ . '/../partials/finding_badges.php';
 require __DIR__ . '/parts/setup.php';
 $act = $act ?? '';
 $panel = false;
-$returnField = '';
+$returnField = ($returnTo ?? '') !== '' ? '<input type="hidden" name="return" value="' . e($returnTo) . '">' : ''; // after a form error from the panel
 ?>
 <?php // 1.84: opened from an alert's button: say what to do next (the form below is ready; nothing changed yet). ?>
 <?php $actEditable = (int) $finding['client_archived'] !== 1; ?>
