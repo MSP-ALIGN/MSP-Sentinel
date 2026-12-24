@@ -121,6 +121,8 @@ final class FindingsEngine
                         opened_at = IF(:reopen = 1, UTC_TIMESTAMP(), opened_at), due_custom = IF(:reopen2 = 1, 0, due_custom)
                  WHERE id = :id'
             );
+            $firstRun = \Sentinel\Vulns\CveFirstRun::active($this->db);
+            $ordinary = [];
             foreach ($current as $key => $issue) {
                 $row = $existing[$key] ?? null;
                 if ($row === null) {
@@ -137,6 +139,9 @@ final class FindingsEngine
                 // An accepted risk covers what was there when it was accepted, not a serious CVE that joined since. The same for
                 // a false positive on a server's missing updates, whose evidence (the build) doesn't change when CVEs are added.
                 $decision = $status === 'resolved' ? (string) ($row['resolved_from'] ?? '') : $status;
+                if (!$firstRun && (int) ($row['first_run'] ?? 0) === 1 && self::newSerious($key, $row, $issue) !== []) {
+                    $ordinary[] = $id; // a serious CVE joined after the first complete lookup: the normal rules again (1.85.4)
+                }
                 $serious = $decision === 'accepted' || ($decision === 'false_positive' && !self::isCveKey($key)) ? self::newSerious($key, $row, $issue) : [];
                 if ($status === 'resolved') {
                     // Seen again. If a decision was made before it resolved and the evidence is the same,
@@ -204,7 +209,9 @@ final class FindingsEngine
             }
             // 1.85.4: what the first complete CVE lookup brings isn't new: marked, so it doesn't flood people and tickets. A
             // finding that comes back later is an ordinary one again.
-            $firstRun = \Sentinel\Vulns\CveFirstRun::active($this->db);
+            if ($ordinary !== []) {
+                $this->db->exec('UPDATE findings SET first_run = 0 WHERE id IN (' . implode(',', array_map('intval', $ordinary)) . ')');
+            }
             $touched = array_merge($stats['opened_ids'], $stats['reopened_ids'], $stats['escalated_ids']);
             foreach (array_chunk($touched, 500) as $chunk) {
                 $this->db->exec('UPDATE findings SET first_run = ' . ($firstRun ? "(finding_key LIKE 'vuln:%' OR finding_key LIKE 'webvuln:%' OR finding_key LIKE 'devvuln:%')" : '0')

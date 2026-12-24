@@ -136,6 +136,8 @@ final class FeedParser
                         : UpstreamVersion::compare($full, $exact) === 0;
                     $verdict = $same ? 'in' : 'out';
                     $uncertain = $uncertain || (!$same && UpstreamVersion::uncertain($full, $exact));
+                } elseif ($critVersion === '-' && $bounds === []) {
+                    continue; // "version not stated": counts only when the CVE says nothing better (the end result, 1.85.4)
                 } elseif ($bounds === []) {
                     $verdict = 'unbounded';
                 } else {

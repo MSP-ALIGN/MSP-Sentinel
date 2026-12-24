@@ -681,21 +681,24 @@ final class InventoryRepository
     }
 
     /**
-     * Vulnerabilities in installed software of a client's current devices (one row per device, product and CVE).
+     * Vulnerabilities in installed software of a client's current devices (one row per device, product and CVE), handed
+     * over one by one: a large client has over 100,000 (1.85.4).
      *
-     * @return list<array<string,mixed>>
+     * @return iterable<array<string,mixed>>
      */
-    public function softwareVulns(int $clientId): array
+    public function softwareVulns(int $clientId): iterable
     {
         $stmt = $this->db->prepare(
             'SELECT d.id AS device_id, d.source, d.source_id, d.name AS device_name, s.product, s.version, sv.cve_id, sv.confidence,
-                    c.cvss_score, c.cvss_severity, c.summary, (k.cve_id IS NOT NULL) AS in_kev
+                    c.cvss_score, c.cvss_severity, (k.cve_id IS NOT NULL) AS in_kev
              FROM software_vulns sv JOIN device_software s ON s.id = sv.software_id JOIN devices d ON d.id = s.device_id
              JOIN cves c ON c.cve_id = sv.cve_id LEFT JOIN kev_catalog k ON k.cve_id = sv.cve_id
              WHERE d.client_id = :c AND d.removed_at IS NULL'
         );
         $stmt->execute(['c' => $clientId]);
-        return $stmt->fetchAll();
+        while (($row = $stmt->fetch()) !== false) {
+            yield $row;
+        }
     }
 
     /**

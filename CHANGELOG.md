@@ -13,9 +13,9 @@ found none of 16 for 7-Zip 23.01 (one of them known to be exploited), 2 of 73 fo
   every version of that product.
 - **Expect many findings after the update.** They are real, but most are not new. The first complete lookup starts by
   itself at the next vulnerability data run and can take an hour or more without an NVD API key.
-- **No flood.** From that first lookup, only known-exploited findings alert people and open ITFlow tickets. The others
+- **No flood.** From that first lookup, only known-exploited findings alert people and open or reopen ITFlow tickets. The others
   show in Sentinel; start with **Fix first**. One message tells the team when it is done. "Open tickets for existing
-  Fails" on the ITFlow page still opens tickets for them if you want that.
+  Fails" on the ITFlow page still opens tickets for them if you want that. Outbound event webhooks do report them all.
 - **One ITFlow ticket per product and client.** CVEs of the same product share a ticket that lists them with the affected
   addresses, because one update usually fixes them all. Open tickets stay as they are.
 - **Earlier decisions** on a program reopen when it turns out to have CVEs the decision didn't cover (a false positive), or

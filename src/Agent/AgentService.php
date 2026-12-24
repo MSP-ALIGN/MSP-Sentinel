@@ -386,7 +386,11 @@ final class AgentService
         $this->agents->finishJob((int) $job['id'], $status, $summary);
         if ($full && $this->matcher !== null) {
             try {
-                $this->matcher->matchSoftware($this->inventory, $clientId, 3);
+                // No NVD lookups while an agent waits for its answer (one product can take a minute, 1.85.4): the feeds job does
+                // them, asked to start within minutes, at most once an hour.
+                if ($this->matcher->matchSoftware($this->inventory, $clientId, 0)['pending'] > 0) {
+                    (new \Sentinel\Vulns\FeedSchedule(\Sentinel\Core\App::settings()))->requestIfIdle();
+                }
             } catch (\Throwable $ex) {
                 error_log('[msp-sentinel] agent software matching failed: ' . $ex->getMessage());
             }

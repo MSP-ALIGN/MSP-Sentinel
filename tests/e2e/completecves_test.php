@@ -79,13 +79,15 @@ return [
             $ctx->db->prepare('UPDATE cpe_queries SET complete = 1 WHERE query = :q')->execute(['q' => $k]);
         }
         Assert::same(null, CveFirstRun::finish($ctx->db, App::settings()), 'one answer is still the old one');
+        $ctx->db->exec("UPDATE cpe_queries SET fail_count = 9, failed_at = UTC_TIMESTAMP() WHERE query = '{$q}'");
+        Assert::same(null, CveFirstRun::finish($ctx->db, App::settings()), 'an NVD outage does not end it');
         $ctx->db->exec("UPDATE cpe_queries SET complete = 1 WHERE query = '{$q}'");
         Assert::true(CveFirstRun::finish($ctx->db, App::settings()) !== null && !CveFirstRun::active($ctx->db), 'over');
-        // Never longer than a week, and a finished one stays finished when the migration runs again.
+        // Never longer than two weeks, and a finished one stays finished when the migration runs again.
         $up($ctx->db, $m);
         Assert::true(!CveFirstRun::active($ctx->db), 'stays over');
-        App::settings()->set('cve_first_run_since', gmdate('Y-m-d H:i:s', time() - 8 * 86400));
-        Assert::true(!CveFirstRun::active($ctx->db), 'over after a week');
+        App::settings()->set('cve_first_run_since', gmdate('Y-m-d H:i:s', time() - 15 * 86400));
+        Assert::true(!CveFirstRun::active($ctx->db), 'over after two weeks');
         App::settings()->set('cve_first_run_since', '');
         $ctx->db->exec("DELETE FROM cpe_queries WHERE query = '{$q}'");
     },
@@ -154,21 +156,62 @@ return [
             $refresh();
             $run();
             Assert::same('open', $sent()['tickets'][0]['status'], 'the second address is still affected');
+            $last = (string) json_encode(array_slice($sent()['replies'], -1));
+            Assert::same(2, count($sent()['replies']), 'one note for the three that were fixed');
+            foreach (['Verified fixed by Sentinel', 'CVE-2097-1002', 'CVE-2097-1003', '4 finding(s) of this ticket are still open'] as $text) {
+                Assert::contains($text, $last);
+            }
+            // A CVE of the ticket (not the leading one) becomes known exploited: said once, by name.
+            $ctx->db->exec("REPLACE INTO kev_catalog (cve_id, vendor, product, name, date_added, due_date, required_action) VALUES ('CVE-2097-1010', 'Example', 'FWOS', 'Test entry', '2026-01-01', '2026-01-22', 'Update.')");
+            $run();
+            $run();
+            Assert::same(3, count($sent()['replies']), 'one note');
+            Assert::contains('CVE-2097-1010 is now known to be exploited', (string) json_encode($sent()['replies']));
             $ctx->db->exec("DELETE sv FROM service_vulns sv JOIN services s ON s.id = sv.service_id WHERE s.asset_id = {$b}");
             $refresh();
             $run();
             Assert::same('resolved', $sent()['tickets'][0]['status'], 'all fixed');
+            // Seen again by a first complete lookup: the resolved ticket stays resolved.
+            $s->set('cve_first_run_since', gmdate('Y-m-d H:i:s'));
+            $service($ctx, $a, $firewall, ['CVE-2097-1003' => 9.4]);
+            $refresh();
+            $run();
+            Assert::same(['resolved', 1], [$sent()['tickets'][0]['status'], count($sent()['tickets'])], 'not known exploited: no reopening');
+            $s->set('cve_first_run_since', '');
             // It comes back after a while: an ordinary finding now.
             $service($ctx, $a, $firewall, ['CVE-2097-1002' => 9.6]);
             $refresh();
             Assert::same(0, (int) $one($ctx, "SELECT first_run FROM findings WHERE client_id = {$cid} AND cve_id = 'CVE-2097-1002'"), 'no longer marked');
+            // ITFlow refuses the ticket for a while, with more findings of one product than go into one step: still one ticket.
+            $ctx->db->exec("DELETE FROM itflow_tickets WHERE client_id = {$cid}");
+            @unlink($dir . '/itflow-tickets.json');
+            $ctx->db->exec("UPDATE findings SET status = 'resolved', resolved_at = UTC_TIMESTAMP() WHERE client_id = {$cid}");
+            $add = $ctx->db->prepare("INSERT INTO findings (client_id, finding_key, finding_type, severity, title, detail, target, evidence, cve_id, status, first_seen, last_seen, opened_at)
+                VALUES (:c, :k, 'vuln', 'fail', 'Example Browser: 1 known CVE(s)', '', :t, 'confirmed|Example Browser 130.0', 'CVE-2097-1001', 'open', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP())");
+            for ($i = 1; $i <= 230; $i++) {
+                $add->execute(['c' => $cid, 'k' => 'devvuln:ninjaone:many-' . $i . ':Example Browser', 't' => 'pc-' . $i]);
+            }
+            file_put_contents($dir . '/itflow-fail.json', json_encode(['refuse_clients' => [951]]));
+            for ($i = 0; $i < 3; $i++) {
+                $run();
+            }
+            Assert::same(1, (int) $one($ctx, "SELECT COUNT(*) FROM itflow_tickets WHERE client_id = {$cid} AND kind = 'finding'"), 'the others wait for the first one');
+            @unlink($dir . '/itflow-fail.json');
+            $ctx->db->exec("UPDATE itflow_tickets SET retry_at = UTC_TIMESTAMP() - INTERVAL 1 MINUTE WHERE client_id = {$cid}");
+            for ($i = 0; $i < 3; $i++) {
+                Assert::notContains('Stopped', $run());
+            }
+            Assert::same([1, 230], [count($sent()['tickets']), (int) $one($ctx, "SELECT COUNT(*) FROM itflow_tickets WHERE client_id = {$cid} AND state = 'open'")], 'one ticket for all 230');
+            $ctx->db->exec("DELETE FROM itflow_tickets WHERE client_id = {$cid}");
+            $ctx->db->exec("DELETE e FROM finding_events e JOIN findings f ON f.id = e.finding_id WHERE f.client_id = {$cid} AND f.finding_key LIKE 'devvuln:ninjaone:many-%'");
+            $ctx->db->exec("DELETE FROM findings WHERE client_id = {$cid} AND finding_key LIKE 'devvuln:ninjaone:many-%'");
         } finally {
             $ctx->db->exec('UPDATE clients SET itflow_sync_off = 0 WHERE id IN (0' . implode('', array_map(static fn ($i): string => ',' . (int) $i, $others)) . ')');
             foreach ($keep as $k => $v) {
                 $s->set($k, $v);
             }
             $s->set('cve_first_run_since', '');
-            $ctx->db->exec("DELETE FROM kev_catalog WHERE cve_id = 'CVE-2097-1009'");
+            $ctx->db->exec("DELETE FROM kev_catalog WHERE cve_id IN ('CVE-2097-1009', 'CVE-2097-1010')");
             $ctx->db->exec("DELETE FROM cpe_queries WHERE query = 'cpe:2.3:o:example:fwos:7.2.5'");
         }
     },
@@ -184,7 +227,13 @@ return [
         Assert::same($p('vuln:203.0.113.1:443:CVE-2097-1', 'confirmed|cpe:2.3:o:example:fwos:7.2.5'), $p('vuln:203.0.113.2:443:CVE-2097-2', 'distro|cpe:/o:example:fwos:7.4.1'));
         Assert::true($p('vuln:203.0.113.1:22:CVE-2097-1', 'confirmed|cpe:2.3:a:example:ssh:9.3') !== $p('vuln:203.0.113.1:443:CVE-2097-1', 'confirmed|cpe:2.3:o:example:fwos:7.2.5'), 'another product');
         Assert::same($p('devvuln:ninjaone:1:Example Browser', 'confirmed|Example Browser 130.0.1'), $p('devvuln:ninjaone:2:Example Browser', 'unverified|Example Browser 131.0.0.2'));
+        Assert::same($p('devvuln:agent:1:OpenSSH (port 22)', 'distro|OpenSSH (port 22) 9.6p1 Ubuntu 3'), $p('devvuln:agent:2:OpenSSH (port 2222)', 'confirmed|OpenSSH (port 2222) 9.3'), 'whatever the port');
         Assert::same([null, null], [$p('port:203.0.113.1:3389', '3389|ms-wbt-server'), $p('vuln:203.0.113.1:443:CVE-2097-1', 'confirmed|')]);
+    },
+    'a CVE that also lists "version not stated" is judged by its range' => function (TestContext $ctx): void {
+        $m = static fn (string $v, array $b = []): array => ['vulnerable' => true, 'criteria' => "cpe:2.3:a:example:tool:{$v}:*:*:*:*:*:*:*"] + $b;
+        $range = static fn (array ...$c): string => \Sentinel\Vulns\FeedParser::rangeFor([['nodes' => [['cpeMatch' => $c]]]], 'cpe:2.3:a:example:tool:', '9.9');
+        Assert::same(['out', 'in', 'unbounded', 'unbounded'], [$range($m('-'), $m('*', ['versionEndExcluding' => '7.0'])), $range($m('-'), $m('*', ['versionEndExcluding' => '10.0'])), $range($m('-')), $range($m('*'))]);
     },
     'the dry run lists what would open, and writes nothing' => function (TestContext $ctx) use ($client, $one): void {
         [$cid, $a] = $client($ctx);
