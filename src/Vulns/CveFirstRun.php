@@ -40,8 +40,10 @@ final class CveFirstRun
         if ($settings->fresh('cve_first_run_since') === '') {
             return null;
         }
-        // Failing ones count too: ended during an outage, everything they bring later would alert and open tickets.
-        $left = (int) $db->query('SELECT COUNT(*) FROM cpe_queries WHERE complete = 0 AND fetched_at IS NOT NULL AND last_needed > UTC_TIMESTAMP() - INTERVAL 30 DAY')->fetchColumn();
+        // Failing ones count too: ended during an outage, everything they bring later would alert and open tickets. Except a
+        // product that failed five times while NVD worked for others: that one alone must not keep everything quiet.
+        $left = (int) $db->query('SELECT COUNT(*) FROM cpe_queries WHERE complete = 0 AND fetched_at IS NOT NULL
+            AND NOT (fail_count >= 5 AND failed_at <= COALESCE((SELECT last_success FROM feed_status WHERE name = \'nvd\'), \'2000-01-01\')) AND last_needed > UTC_TIMESTAMP() - INTERVAL 30 DAY')->fetchColumn();
         if ($left > 0 && self::active($db)) {
             return null;
         }

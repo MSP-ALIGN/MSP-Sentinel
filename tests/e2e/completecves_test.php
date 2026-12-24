@@ -79,10 +79,19 @@ return [
             $ctx->db->prepare('UPDATE cpe_queries SET complete = 1 WHERE query = :q')->execute(['q' => $k]);
         }
         Assert::same(null, CveFirstRun::finish($ctx->db, App::settings()), 'one answer is still the old one');
+        $nvd = $ctx->db->query("SELECT last_success FROM feed_status WHERE name = 'nvd'")->fetchColumn();
+        $ctx->db->exec("REPLACE INTO feed_status (name, last_attempt, last_success, message, item_count) VALUES ('nvd', UTC_TIMESTAMP(), UTC_TIMESTAMP() - INTERVAL 1 DAY, '', 0)");
         $ctx->db->exec("UPDATE cpe_queries SET fail_count = 9, failed_at = UTC_TIMESTAMP() WHERE query = '{$q}'");
         Assert::same(null, CveFirstRun::finish($ctx->db, App::settings()), 'an NVD outage does not end it');
-        $ctx->db->exec("UPDATE cpe_queries SET complete = 1 WHERE query = '{$q}'");
+        $ctx->db->exec("UPDATE feed_status SET last_success = UTC_TIMESTAMP() + INTERVAL 1 MINUTE WHERE name = 'nvd'");
+        Assert::true(CveFirstRun::finish($ctx->db, App::settings()) !== null && !CveFirstRun::active($ctx->db), 'one product that keeps failing while NVD works does not hold it');
+        App::settings()->set('cve_first_run_since', $since);
+        $ctx->db->exec("UPDATE cpe_queries SET fail_count = 0, complete = 1 WHERE query = '{$q}'");
         Assert::true(CveFirstRun::finish($ctx->db, App::settings()) !== null && !CveFirstRun::active($ctx->db), 'over');
+        $ctx->db->exec("DELETE FROM feed_status WHERE name = 'nvd'");
+        if (is_string($nvd)) {
+            $ctx->db->exec("INSERT INTO feed_status (name, last_attempt, last_success, message, item_count) VALUES ('nvd', UTC_TIMESTAMP(), '{$nvd}', '', 0)");
+        }
         // Never longer than two weeks, and a finished one stays finished when the migration runs again.
         $up($ctx->db, $m);
         Assert::true(!CveFirstRun::active($ctx->db), 'stays over');
@@ -202,6 +211,11 @@ return [
                 Assert::notContains('Stopped', $run());
             }
             Assert::same([1, 230], [count($sent()['tickets']), (int) $one($ctx, "SELECT COUNT(*) FROM itflow_tickets WHERE client_id = {$cid} AND state = 'open'")], 'one ticket for all 230');
+            // Deleted in ITFlow: the finding that led it, alone of its product by now, gets a new ticket.
+            $ctx->db->exec("UPDATE findings SET status = 'resolved', resolved_at = UTC_TIMESTAMP() WHERE client_id = {$cid} AND id NOT IN (SELECT finding_id FROM itflow_tickets WHERE client_id = {$cid} AND kind = 'finding')");
+            $ctx->db->exec("UPDATE itflow_tickets SET state = 'gone' WHERE client_id = {$cid}");
+            Assert::notContains('Stopped', $run());
+            Assert::same(2, count($sent()['tickets']), 'a new ticket');
             $ctx->db->exec("DELETE FROM itflow_tickets WHERE client_id = {$cid}");
             $ctx->db->exec("DELETE e FROM finding_events e JOIN findings f ON f.id = e.finding_id WHERE f.client_id = {$cid} AND f.finding_key LIKE 'devvuln:ninjaone:many-%'");
             $ctx->db->exec("DELETE FROM findings WHERE client_id = {$cid} AND finding_key LIKE 'devvuln:ninjaone:many-%'");

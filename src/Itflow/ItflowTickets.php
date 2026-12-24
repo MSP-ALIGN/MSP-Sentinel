@@ -497,7 +497,10 @@ final class ItflowTickets
             default:
                 // sentinel_resolved (or done with a target open again): the problem came back.
                 if (!$fixedInSentinel && array_filter($open, static fn (array $g): bool => (int) $g['f_quiet'] === 0) === []) {
-                    return; // back only through the first complete CVE lookup, and not known exploited: stays quiet (1.85.4)
+                    // Back only through the first complete CVE lookup, and not known exploited: stays quiet (1.85.4). Behind the
+                    // other tickets for a day, so many of these don't use up the status reads of a run.
+                    $this->setRow($rowId, ['status_checked_at' => gmdate('Y-m-d H:i:s', strtotime($now . ' UTC') + 86400)]);
+                    return;
                 }
                 if (!$fixedInSentinel) {
                     // A ticket left open after a non-fix (1.49.1) was never resolved: say "seen again", not "came back after resolved".
@@ -743,7 +746,8 @@ final class ItflowTickets
     /** Findings as a list of names and addresses (at most 100; escaped). @param list<array<string,mixed>> $list */
     private static function namesHtml(array $list): string
     {
-        return '<ul>' . implode('', array_map(static fn (array $g): string => '<li>' . (self::ticketProduct($g) !== null ? self::h($g['title']) . ' on ' : '') . self::h($g['target']) . '</li>', array_slice($list, 0, 100)))
+        return '<ul>' . implode('', array_map(static fn (array $g): string => '<li>' . (self::ticketProduct($g) !== null ? self::h($g['title']) . ' on ' : '') . self::h($g['target'])
+            . (in_array($g['f_status'], ['accepted', 'false_positive'], true) && (string) ($g['triage_note'] ?? '') !== '' ? ' (reason: ' . self::h($g['triage_note']) . ')' : '') . '</li>', array_slice($list, 0, 100)))
             . (count($list) > 100 ? '<li>and ' . (count($list) - 100) . ' more</li>' : '') . '</ul>';
     }
 
@@ -1205,7 +1209,7 @@ final class ItflowTickets
             $with = [];
             if ($rowId === null) {
                 $product = self::ticketProduct($row);
-                $ids = $product === null ? [] : array_slice($byProduct[(int) $row['client_id'] . '|' . $product], 0, self::MAX_PER_TICKET_STEP);
+                $ids = $product === null ? [] : array_slice($byProduct[(int) $row['client_id'] . '|' . $product] ?? [], 0, /* none waiting: the old ticket was gone */ self::MAX_PER_TICKET_STEP);
                 if ($product !== null) {
                     if (isset($started[(int) $row['client_id'] . '|' . $product])) {
                         continue; // over MAX_PER_TICKET_STEP findings: the rest follows at the next run
