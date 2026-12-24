@@ -112,7 +112,7 @@ final class HealthCheck
         // Feeds
         $safe('feeds', __('Threat feeds'), function () use ($add): void {
         // KEV, EPSS and NVD are always used; the others only once something needs them (then they have a row). Data over a week
-        // old no longer says what is exploited or newly found: a failure, so monitoring doctor.php's exit code sees it (1.85.3).
+        // old (NVD: 10 days, its answers are kept for a week) no longer says what is exploited or newly found: a failure, so monitoring doctor.php's exit code sees it (1.85.3).
         $feeds = $this->db->query('SELECT name, last_success FROM feed_status')->fetchAll(PDO::FETCH_KEY_PAIR);
         foreach (['kev' => 'CISA KEV', 'epss' => 'EPSS', 'nvd' => 'NVD', 'msrc' => __('Microsoft updates'), 'osv' => __('Linux distributions'), 'eol' => __('Firmware end of life')] as $feed => $name) {
             if (!array_key_exists($feed, $feeds) && !in_array($feed, ['kev', 'epss', 'nvd'], true)) {
@@ -120,7 +120,7 @@ final class HealthCheck
             }
             $last = $feeds[$feed] ?? null;
             $old = $last === null ? null : time() - (int) strtotime($last . ' UTC');
-            $add('feed_' . $feed, __('{feed} feed', ['feed' => $name]), $old === null || $old <= 7 * 86400 ? ($old !== null && $old <= 2 * 86400 ? 'ok' : 'warn') : 'fail',
+            $add('feed_' . $feed, __('{feed} feed', ['feed' => $name]), $old === null || $old <= ($feed === 'nvd' ? 10 : 7) * 86400 ? ($old !== null && $old <= 2 * 86400 ? 'ok' : 'warn') : 'fail',
                 $old === null ? __('Not downloaded yet. It starts automatically within a few minutes of installing (or use Refresh now under Administration → Settings → Vulnerability data). If it stays like this, check /var/log/msp-sentinel/feeds.log.') : __('Last refreshed {n} hour(s) ago.', ['n' => intdiv($old, 3600)]));
         }
         });

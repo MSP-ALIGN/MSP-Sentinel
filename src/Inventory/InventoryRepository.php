@@ -493,7 +493,8 @@ final class InventoryRepository
                 $agentSitesAt[$ip][(int) $a['site_id']] = true;
             }
         }
-        // When the client's RMM last answered (a failed sync says nothing).
+        // When the client's RMM last answered (a failed sync says nothing). During a sync this is still the previous one, so a
+        // merge is undone one sync later at most.
         $stmt = $this->db->prepare("SELECT COALESCE(MAX(IF(last_sync_status IN ('ok', 'partial'), UNIX_TIMESTAMP(last_sync_at), 0)), UNIX_TIMESTAMP()) FROM source_links WHERE client_id = :c");
         $stmt->execute(['c' => $clientId]);
         $synced = (int) $stmt->fetchColumn();

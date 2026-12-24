@@ -102,6 +102,9 @@ final class DefaultCredentials
             }
             $login = !in_array($kind, ['redis', 'mongodb', 'elasticsearch', 'memcached'], true);
             if ($kind !== 'http_basic' && $kind !== 'elasticsearch' && str_starts_with(strtolower((string) ($p['service'] ?? '')), 'ssl/')) {
+                if ($login && $only !== null && !isset($only[$kind . ':' . $port])) {
+                    continue; // a retest looks only at what worked before
+                }
                 // These checks speak plain connections only: undecided, never "tested and fine".
                 $out[] = ['port' => $port, 'service' => $kind, 'result' => 'error', 'user' => '', 'masked' => '', 'tried' => 0];
                 continue;

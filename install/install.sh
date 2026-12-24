@@ -217,7 +217,9 @@ if [ "$mode" = upgrade ]; then
   marker=/etc/msp-sentinel/upgrade.incomplete   # exists from replacing the code until the migrations ran: the old version
   if [ -f "$marker" ]; then
     old_version="$(tr -cd '0-9A-Za-z.-' < "$marker" | head -c 40)"
-    echo "  An earlier upgrade from $old_version did not finish: continuing it. The jobs are paused already."
+    echo "  An earlier upgrade from $old_version did not finish: continuing it."
+    # Someone may have put the jobs back by hand meanwhile.
+    [ ! -f /etc/cron.d/msp-sentinel ] || run mv -f /etc/cron.d/msp-sentinel "$held"
   elif [ -f /etc/cron.d/msp-sentinel ] || [ ! -f /etc/msp-sentinel/cron.paused ]; then
     run mv -f /etc/cron.d/msp-sentinel /etc/msp-sentinel/cron.paused
   fi

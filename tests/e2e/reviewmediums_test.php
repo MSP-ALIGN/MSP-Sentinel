@@ -278,6 +278,9 @@ return [
         Assert::contains('stay PAUSED', $second);
         Assert::contains('To go back to 9.9.8', $second);
         Assert::true(!$active() && is_file($dir . '/cron.held'), 'a second try that stops early leaves them paused');
+        rename($dir . '/cron.held', $dir . '/active'); // put back by hand
+        $upgrade('9.9.9', false);
+        Assert::true(!$active() && is_file($dir . '/cron.held'), 'paused again before anything else');
     },
     'devices: "localhost" is never a name; any address counts as no name' => function (TestContext $ctx) use ($client, $device, $one): void {
         [$cid, $site] = $client($ctx);
@@ -333,11 +336,12 @@ return [
             $ctx->db->exec("REPLACE INTO feed_status (name, last_attempt, last_success, message, item_count) VALUES ('nvd', UTC_TIMESTAMP(), '2000-01-01', '', 0)");
             $due(1);
             Assert::same(0, App::feedUpdater()->refreshNvd(10)['failed'], 'one refused product');
-            Assert::same(1, $ok(), 'the feed works');
-            $ctx->db->exec("UPDATE feed_status SET last_success = '2000-01-01' WHERE name = 'nvd'");
+            Assert::same(0, $ok(), 'nothing worked: not called fresh');
             $due(3);
-            Assert::same(3, App::feedUpdater()->refreshNvd(10)['failed'], 'everything refused: the API key, or an outage');
-            Assert::same(0, $ok(), 'not refreshed');
+            Assert::true(App::feedUpdater()->refreshNvd(10)['down'], 'all refused and nothing worked for long: the API key?');
+            $ctx->db->exec("UPDATE feed_status SET last_success = UTC_TIMESTAMP() - INTERVAL 3 DAY WHERE name = 'nvd'");
+            $due(3);
+            Assert::true(!App::feedUpdater()->refreshNvd(10)['down'], 'a quiet week with only refused products is no outage');
         } finally {
             $due(0);
             $ctx->db->exec('UPDATE cpe_queries SET last_needed = last_needed + INTERVAL 400 DAY');
@@ -352,9 +356,11 @@ return [
         Assert::same(0, (int) $one($ctx, "SELECT COUNT(*) FROM feed_status WHERE name = 'msrc'"), 'forgotten when not needed');
         $holds = static fn (string $key, string $was, string $now): bool => \Sentinel\Findings\FindingsEngine::decisionHolds($key, ['evidence' => $was], ['evidence' => $now]);
         Assert::same([true, true, true, false], [$holds('port:203.0.113.240:902', '902|vmware-auth', '902|ssl/vmware-auth'), $holds('port:203.0.113.240:5986', '5986|http', '5986|https'),
-            $holds('port:203.0.113.240:21', '21|ftp', '21|ftp'), $holds('port:203.0.113.240:21', '21|ftp', '21|ssh')]);
+            $holds('pentest:exposed_902:203.0.113.240', 'vmware-auth', 'ssl/vmware-auth'), $holds('port:203.0.113.240:21', '21|ftp', '21|ssh')]);
         $r = (new DefaultCredentials(\Sentinel\Scanning\Connector::fromConfig(App::config()), 0.0))->check('203.0.113.72', [['port' => 6379, 'service' => 'ssl/redis', 'product' => '']], static fn (): bool => false);
         Assert::same(['redis', 'error'], [$r[0]['service'] ?? null, $r[0]['result'] ?? null], 'behind TLS: undecided, not fine');
+        $pg = [['port' => 5432, 'service' => 'ssl/postgresql', 'product' => '']];
+        Assert::same([], (new DefaultCredentials(\Sentinel\Scanning\Connector::fromConfig(App::config()), 0.0))->check('203.0.113.73', $pg, static fn (): bool => false, []), 'a retest skips what never worked');
     },
     'findings: breached addresses in notes are masked for people who may not see them' => function (TestContext $ctx) use ($client): void {
         [$cid] = $client($ctx);

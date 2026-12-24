@@ -146,7 +146,7 @@ final class FeedUpdater
      * Fetch due NVD queries (pending, failed, or older than 7 days, and still needed).
      * Stops at the first rate-limit answer.
      *
-     * @return array{ok:int, failed:int, blocked:bool}
+     * @return array{ok:int, failed:int, blocked:bool, down?:bool} failed: without the lookups NVD refused; down: admins should know
      */
     public function refreshNvd(int $limit): array
     {
@@ -169,15 +169,15 @@ final class FeedUpdater
             $this->repo->feedStatus('nvd', false, "Fetched {$ok}, then NVD asked us to wait: " . $ex->getMessage());
             return ['ok' => $ok, 'failed' => $failed + 1, 'blocked' => true];
         }
-        // NVD also answers 404 for an API key it doesn't accept: then every lookup fails, not just the one or two it refuses
-        // each time (good answers are kept for a week, so a run can consist of only those).
-        if ($ok === 0 && ($refused >= 3 || ($this->repo->feedStatuses()['nvd']['last_success'] ?? null) === null)) {
-            $refused = 0;
-        }
-        // The feed works when most lookups did: one product that keeps failing doesn't make all data "old".
+        // The feed works when most lookups did: one product that keeps failing doesn't make all data "old". A run of only refused
+        // lookups shows nothing (good answers are kept for a week, so it is normal; but NVD also answers 404 for an API key it
+        // doesn't accept): the time of the last success stays as it was.
         $real = $failed - $refused;
-        $this->repo->feedStatus('nvd', $real === 0 || $real * 2 <= $ok, $failed === 0 ? "Fetched {$ok} product queries." : "Fetched {$ok}, {$failed} failed.", $ok);
-        return ['ok' => $ok, 'failed' => $failed - $refused, 'blocked' => false];
+        $this->repo->feedStatus('nvd', $ok > 0 ? $real * 2 <= $ok : $failed === 0, $failed === 0 ? "Fetched {$ok} product queries." : "Fetched {$ok}, {$failed} failed.", $ok);
+        $last = $this->repo->feedStatuses()['nvd']['last_success'] ?? null;
+        // Worth an alert: most lookups failed, or all were refused and nothing has worked for longer than answers are kept.
+        $down = ($real >= 3 && $real > $ok) || ($ok === 0 && $refused > 0 && ($refused >= 10 || $last === null || strtotime($last . ' UTC') < time() - 8 * 86400));
+        return ['ok' => $ok, 'failed' => $real, 'blocked' => false, 'down' => $down];
     }
 
     /** Download the KEV catalog and replace the local copy. Returns the number of entries, or throws. */
