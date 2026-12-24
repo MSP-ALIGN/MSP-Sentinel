@@ -150,6 +150,10 @@ try {
         });
         fwrite(STDOUT, 'Findings: refreshed for ' . $n . " client(s)\n");
         (new \Sentinel\Reports\StatsRecorder(App::db()))->recordToday(true); // daily counts for report trends
+        if (($first = \Sentinel\Vulns\CveFirstRun::finish(App::db(), App::settings())) !== null) {
+            fwrite(STDOUT, "First complete CVE lookup done: {$first['findings']} open finding(s), {$first['exploited']} known exploited\n");
+            $alerts->cveFirstRunDone($first);
+        }
         $sent = App::outbox()->flush(200);
         fwrite(STDOUT, "Alerts: {$sent['sent']} sent, {$sent['failed']} failed\n");
     } catch (\Throwable $ex) {

@@ -411,7 +411,7 @@ return [
             'title' => 'ITFlow tickets in detail',
             'paragraphs' => [
                 'With ticketing on, each Fail and known-exploited finding opens an internal ITFlow ticket (High, or Urgent when exploited) with what was found, why it matters, how to fix it and a link back. Warnings go into one ticket per client a week when there are new ones; these are informational and not followed, and can be turned off with "Weekly Warnings ticket" (other Warnings then get no ticket and stay in Sentinel; turned back on, only Warnings found from then count as new). A finding never gets two tickets; the finding page shows its ticket number.',
-                'One ticket per issue: the same problem (the same CVE, or the same title) on another target of the same client joins the open ticket with an "also found on" note. A target fixed or decided while others are open gets a note; the ticket is resolved only when all of them are fixed or decided.',
+                'One ticket per product for vulnerabilities (1.85.4): CVEs of the same product at a client share one ticket that lists them and where they are, because one update usually fixes them. For everything else, one ticket per issue: the same problem (the same title) on another target of the same client joins the open ticket with an "also found on" note. A target fixed or decided while others are open gets a note; the ticket is resolved only when all of them are fixed or decided.',
                 'Sentinel to ITFlow: when Sentinel no longer sees the problem (or it is marked accepted risk or false positive), the ticket gets a note and is resolved.',
                 'Decisions from ITFlow (1.68, when set up under Integrations → ITFlow): a ticket moved to the status chosen for false positive or accept the risk, or resolved with a reply starting "False positive:" or "Accept risk:", marks every open finding on it, adds a note and resolves it, instead of a recheck.',
                 'ITFlow to Sentinel: when a ticket is resolved or closed in ITFlow while the problem is open, Sentinel checks again. A port or email problem gets a recheck (in the client\'s scan window, with the same limits as Verify fix); a device problem waits for the device\'s next data. Gone: the finding closes. Still there: a resolved ticket is reopened with what Sentinel sees; a closed one (ITFlow can\'t reopen those) is replaced by a new ticket naming the old one. Without a clear answer within 10 days, Sentinel stops waiting and says so on the finding.',
@@ -472,6 +472,17 @@ return [
         ],
     ],
     'releases' => [
+        [
+            'version' => '1.85.4',
+            'date' => '2026-12-24',
+            'items' => [
+                'Sentinel missed most known vulnerabilities (CVEs) that give their affected versions as a range. It now reads all CVEs of a product and compares the versions itself.',
+                'Expect many findings after the update: they are real, but most are not new. Start with "Fix first".',
+                'From that first complete lookup, only known-exploited findings alert people and open ITFlow tickets. One message tells the team when it is done.',
+                'One ITFlow ticket per product and client: CVEs of the same product share a ticket that lists them with the affected addresses.',
+                'bin/cve-recheck.php, the read-only dry run, now also lists what would open.',
+            ],
+        ],
         [
             'version' => '1.85.3',
             'date' => '2026-12-24',

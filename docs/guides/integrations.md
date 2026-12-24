@@ -68,7 +68,8 @@ What happens next:
   duplicated. A client you archived or restored yourself in Sentinel is left as you set it.
 - **Tickets**: Sentinel opens an internal ticket for each Fail and known-exploited finding (High, or Urgent when
   exploited), with what was found, why it matters, how to fix it and a link back. The same problem on other targets
-  of the client joins the open ticket. Warnings go into one ticket per client a week, when there are new ones. If the
+  of the client joins the open ticket, and known vulnerabilities of one product share one ticket that lists them all
+  (1.85.4). Warnings go into one ticket per client a week, when there are new ones. If the
   Fail tickets are enough, untick **Weekly Warnings ticket** (1.81): other Warnings then get no ticket
   (known-exploited ones still get their own) and stay in Sentinel's findings, dashboard and reports. Ticked again
   later, only Warnings found from then on count as new, so the next weekly ticket comes with the next new Warning; it

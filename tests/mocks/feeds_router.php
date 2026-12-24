@@ -47,7 +47,7 @@ if (str_starts_with($path, '/ninja/')) {
 if ($path === '/rest/json/cves/2.0') {
     $match = (string) ($_GET['virtualMatchString'] ?? '');
     $start = (int) ($_GET['startIndex'] ?? 0);
-    if ($match === 'cpe:2.3:a:example:bigproduct:1.0') {
+    if ($match === 'cpe:2.3:a:example:bigproduct') {
         $items = [];
         for ($i = $start; $i < min($start + 2000, 2500); $i++) {
             $items[] = ['cve' => ['id' => sprintf('CVE-2099-%05d', 10000 + $i), 'descriptions' => [['lang' => 'en', 'value' => 'Bulk test entry']], 'metrics' => [],
@@ -57,42 +57,39 @@ if ($path === '/rest/json/cves/2.0') {
         exit;
     }
     // 1.85.2: HTTP 200 without CVE data, and a list shorter than its own count: both are failures, never "no CVEs".
-    if ($match === 'cpe:2.3:a:example:brokenanswer:1.0') {
+    if ($match === 'cpe:2.3:a:example:brokenanswer') {
         echo '{"message":"temporarily unavailable"}';
         exit;
     }
-    if ($match === 'cpe:2.3:a:example:shortanswer:1.0') {
+    if ($match === 'cpe:2.3:a:example:shortanswer') {
         echo json_encode(['totalResults' => 5, 'startIndex' => 0, 'vulnerabilities' => [['cve' => ['id' => 'CVE-2097-0101', 'descriptions' => [], 'metrics' => [], 'configurations' => []]]]]);
         exit;
     }
-    if ($match === 'cpe:2.3:a:example:ratelimited:1.0') {
+    if ($match === 'cpe:2.3:a:example:ratelimited') {
         http_response_code(429);
         header('Retry-After: 120');
         echo '{"message":"slow down"}';
         exit;
     }
     // 1.85.3: products NVD doesn't accept.
-    if (preg_match('/^cpe:2\.3:a:example:refused\d:1\.0$/', $match) === 1) {
+    if (preg_match('/^cpe:2\.3:a:example:refused\d$/', $match) === 1) {
         http_response_code(404);
         exit;
     }
-    $map = ['cpe:2.3:a:openbsd:openssh:8.9p1' => 'nvd_openssh.json', 'cpe:2.3:a:openbsd:openssh:8' => 'nvd_openssh.json', 'cpe:2.3:a:openbsd:openssh:8.9:p1' => 'nvd_openssh_split.json',
-            'cpe:2.3:a:example:webserver' => 'nvd_webserver.json', 'cpe:2.3:a:jquery:jquery:1.12.4' => 'nvd_jquery.json',
-            'cpe:2.3:a:google:chrome:120.0.6099.130' => 'nvd_chrome.json',
-            'cpe:2.3:a:wordpress:wordpress:5.0.3' => 'nvd_wordpress.json', 'cpe:2.3:o:fortinet:fortios:7.2.5' => 'nvd_fortios.json',
-            'cpe:2.3:a:connectwise:screenconnect:23.9.7' => 'nvd_screenconnect.json'];
-    // 1.85.1: real NVD records (public data, trimmed) for the CVE range tests. NVD's search returns them for every
-    // version asked about, as the live service does; Sentinel must check each CVE's own range itself.
-    foreach (['mozilla:firefox' => ['nvd_range_firefox.json', ['162.0.1', '162.0.2', '3.6.10', '3.6.11', '3.6.12']],
-              'google:chrome' => ['nvd_range_chrome.json', ['159.0.8154.113', '159.0.8154.120', '2.0.172.37', '2.0.172.38']],
-              'git-scm:git' => ['nvd_range_git.json', ['2.47.3', '2.7.3', '2.7.4']],
-              'microsoft:edge_chromium' => ['nvd_range_edge.json', ['159.0.3400.60', '105.0.1343.25']],
-              'samba:samba' => ['nvd_range_samba.json', ['4', '4.6.3', '4.6.4', '4.22.6']]] as $product => [$file, $versions]) {
-        foreach ($versions as $v) {
-            $map['cpe:2.3:a:' . $product . ':' . $v] ??= $file;
+    // 1.85.4: Sentinel asks for ALL of a product's CVEs and compares versions itself. Asked for one exact version, the live
+    // service leaves out most CVEs that give a range; here it finds nothing, so a test that relied on it would fail.
+    // The nvd_range_* files are real NVD records (public data, trimmed) for the CVE range tests.
+    $map = ['a:openbsd:openssh' => ['nvd_openssh.json', 'nvd_openssh_split.json'], 'a:example:webserver' => ['nvd_webserver.json'], 'a:jquery:jquery' => ['nvd_jquery.json'],
+            'a:google:chrome' => ['nvd_chrome.json', 'nvd_range_chrome.json'], 'a:wordpress:wordpress' => ['nvd_wordpress.json'], 'o:fortinet:fortios' => ['nvd_fortios.json'],
+            'a:connectwise:screenconnect' => ['nvd_screenconnect.json'], 'a:mozilla:firefox' => ['nvd_range_firefox.json'], 'a:git-scm:git' => ['nvd_range_git.json'],
+            'a:microsoft:edge_chromium' => ['nvd_range_edge.json'], 'a:samba:samba' => ['nvd_range_samba.json']];
+    $all = [];
+    foreach ($map[substr($match, 8)] ?? [] as $file) {
+        foreach (json_decode((string) file_get_contents($fixtures . $file), true)['vulnerabilities'] as $v) {
+            $all[(string) ($v['cve']['id'] ?? 'malformed-' . count($all))] = $v;
         }
     }
-    echo isset($map[$match]) ? file_get_contents($fixtures . $map[$match]) : json_encode(['totalResults' => 0, 'vulnerabilities' => []]);
+    echo json_encode(['totalResults' => count($all), 'startIndex' => 0, 'vulnerabilities' => array_values($all)]);
     exit;
 }
 // Microsoft security update data (1.79): the document list and the monthly documents as XML, from tests/fixtures/msrc.

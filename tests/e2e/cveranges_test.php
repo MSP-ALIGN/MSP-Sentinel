@@ -215,10 +215,7 @@ return [
         $before = $state();
 
         $updater = App::feedUpdater();
-        $read = static function (string $q) use ($updater): array {
-            return array_column($updater->readQuery($q)['cves'], 'range', 'cve_id');
-        };
-        $result = (new \Sentinel\Vulns\CveRecheck($ctx->db, \Closure::fromCallable($read)))->run($cid);
+        $result = (new \Sentinel\Vulns\CveRecheck($ctx->db, $updater->readProduct(...)))->run($cid);
         $by = array_column($result['rows'], null, 'id');
         Assert::same('close', $by[$chrome]['outcome'], 'Chrome 159: CVE-2009-2935 is outside its range, so the finding would close');
         Assert::true($by[$chrome]['kev_closing'], 'and it is flagged as a known-exploited finding that would close');

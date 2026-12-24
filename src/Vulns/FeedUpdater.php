@@ -9,7 +9,7 @@ use Sentinel\Core\Config;
 /**
  * Refreshes the public threat feeds:
  * - NVD: answers to "which CVEs affect this product/version?" (CVE API 2.0,
- *   virtualMatchString), paginated, cached for 7 days. Requests are paced
+ *   virtualMatchString: all of a product's CVEs), paginated, cached for 7 days. Requests are paced
  *   ACROSS processes (the time of the last request is kept in the database,
  *   under a lock): about 6 s apart without an API key, under 1 s with one.
  *   A 403, 429 or 503 stops all NVD requests until Retry-After has passed.
@@ -24,7 +24,8 @@ use Sentinel\Core\Config;
 final class FeedUpdater
 {
     private const NVD_PAGE = 1000;
-    private const NVD_MAX_PAGES = 10;
+    /** Chrome alone has over 8,000 CVEs. */
+    private const NVD_MAX_PAGES = 30;
     private const EPSS_BATCH = 50;
 
     /** Use fromConfig() normally. */
@@ -44,7 +45,7 @@ final class FeedUpdater
      *
      * @param int $timeout Per-request timeout (the scan worker uses a short one).
      */
-    public static function fromConfig(Config $config, VulnRepository $repo, int $timeout = 60): self
+    public static function fromConfig(Config $config, VulnRepository $repo, int $timeout = 120): self
     {
         $base = rtrim((string) $config->get('nvd.base_url', 'https://services.nvd.nist.gov'), '/');
         $delay = $config->get('nvd.delay');
@@ -73,7 +74,7 @@ final class FeedUpdater
     }
 
     /**
-     * Fetch one CPE query from NVD and store the result.
+     * Fetch one CPE query from NVD and store the result, together with every other due query about the same product.
      *
      * @param string $query Match string built by Cpe (validated, escaped).
      * @return bool True on success (failures are recorded on the query).
@@ -81,59 +82,74 @@ final class FeedUpdater
      */
     public function fetchQuery(string $query): bool
     {
+        $prefix = Cpe::productPrefix($query);
+        $queries = array_values(array_unique(array_merge([$query], $this->repo->dueForProduct($prefix))));
         try {
-            $parsed = $this->readQuery($query);
-            $this->repo->storeQueryResult($query, $parsed['cves'], $parsed['note']);
+            foreach ($this->readProduct($prefix, $queries) as $q => $answer) {
+                $this->repo->storeQueryResult((string) $q, $answer['cves'], $answer['note']);
+            }
             return true;
         } catch (RateLimited $ex) {
             $this->repo->setNvdBlockedUntil(time() + $ex->retryAfterSeconds);
             $this->repo->markQueryError($query, $ex->getMessage());
             throw $ex;
         } catch (\RuntimeException $ex) {
-            $this->repo->markQueryError($query, $ex->getMessage());
+            foreach ($queries as $q) {
+                $this->repo->markQueryError($q, $ex->getMessage());
+            }
             return false;
         }
     }
 
     /**
-     * Read one NVD query without storing anything (1.85.1: also used by the read-only CVE range dry run, see
-     * Vulns\CveRecheck). Each CVE carries 'range' ('in' or 'unbounded') for the queried version; CVEs whose own
-     * ranges exclude it are left out (FeedParser::nvdPage). Untrusted: NVD's JSON, parsed by FeedParser.
+     * Read one product's CVEs from NVD and answer several version queries from them, without storing anything (also used
+     * by the read-only dry run, Vulns\CveRecheck). Each CVE carries 'range' ('in' or 'unbounded') for the queried version;
+     * CVEs whose own ranges exclude it are left out (FeedParser::nvdPage). Untrusted: NVD's JSON, parsed by FeedParser.
      *
-     * @return array{cves:list<array<string,mixed>>, note:string}
+     * 1.85.4: NVD is asked for ALL of the product's CVEs and Sentinel compares the versions itself. Asked for one exact
+     * version, NVD leaves out most CVEs that give a range (checked live on 2026-12-24: 0 of 16 for 7-Zip 23.01, 2 of 73 for
+     * Samba 4.6.3). One download now also serves every version of the product.
+     *
+     * @param string       $prefix  Cpe::productPrefix() of all the queries
+     * @param list<string> $queries
+     * @return array<string, array{cves:list<array<string,mixed>>, note:string}> by query
      * @throws RateLimited when NVD asks us to back off; \RuntimeException on other failures.
      */
-    public function readQuery(string $query): array
+    public function readProduct(string $prefix, array $queries): array
     {
-        $prefix = Cpe::productPrefix($query);
-        // 1.85.1: the version (and update) the query asks about, to check each CVE's own ranges (FeedParser::rangeFor).
-        $fields = preg_split('/(?<!\\\\):/', $query) ?: [];
-        $queryVersion = stripslashes((string) ($fields[5] ?? ''));
-        $queryUpdate = stripslashes((string) ($fields[6] ?? ''));
-        $cves = [];
+        $versions = [];
+        $found = [];
+        foreach ($queries as $q) {
+            $fields = preg_split('/(?<!\\\\):/', $q) ?: [];
+            $versions[$q] = [stripslashes((string) ($fields[5] ?? '')), stripslashes((string) ($fields[6] ?? ''))];
+            $found[$q] = [];
+        }
         $total = 0;
         for ($page = 0; $page < self::NVD_MAX_PAGES; $page++) {
             $this->nvdPace();
             $url = $this->nvdBase . '/rest/json/cves/2.0?' . http_build_query([
-                'virtualMatchString' => $query, 'startIndex' => $page * self::NVD_PAGE, 'resultsPerPage' => self::NVD_PAGE,
+                'virtualMatchString' => rtrim($prefix, ':'), 'startIndex' => $page * self::NVD_PAGE, 'resultsPerPage' => self::NVD_PAGE,
             ]);
             $answer = $this->http->getJson($url, $this->nvdKey !== null ? ['apiKey: ' . $this->nvdKey] : []);
-            $parsed = FeedParser::nvdPage($answer, $prefix, $queryVersion, $queryUpdate);
-            $total = $parsed['total'];
+            foreach ($versions as $q => [$version, $update]) {
+                $parsed = FeedParser::nvdPage($answer, $prefix, $version, $update);
+                $total = $parsed['total'];
+                foreach ($parsed['cves'] as $cve) {
+                    $found[$q][$cve['cve_id']] = $cve;
+                }
+            }
             // A page with fewer rows than NVD itself counts is cut short: a failure, never "the rest was fixed" (1.85.2).
             if (count($answer['vulnerabilities']) < min(self::NVD_PAGE, $total - $page * self::NVD_PAGE)) {
                 throw new \RuntimeException('NVD sent an incomplete answer; keeping the previous one.');
             }
-            foreach ($parsed['cves'] as $cve) {
-                $cves[$cve['cve_id']] = $cve;
-            }
+            unset($answer); // up to 15 MB of JSON: not two pages at once
             if (($page + 1) * self::NVD_PAGE >= $total) {
                 break;
             }
         }
         $note = $total > self::NVD_PAGE * self::NVD_MAX_PAGES
             ? sprintf('Only the first %d of %d NVD results were read.', self::NVD_PAGE * self::NVD_MAX_PAGES, $total) : '';
-        return ['cves' => array_values($cves), 'note' => $note];
+        return array_map(static fn (array $cves): array => ['cves' => array_values($cves), 'note' => $note], $found);
     }
 
     /** True while NVD has asked us to back off. */
@@ -156,7 +172,14 @@ final class FeedUpdater
             return ['ok' => 0, 'failed' => 0, 'blocked' => true];
         }
         try {
+            $asked = [];
             foreach ($this->repo->dueQueries($limit) as $query) {
+                // One download answers every due version of a product (1.85.4), so products are counted.
+                $prefix = Cpe::productPrefix($query);
+                if (isset($asked[$prefix])) {
+                    continue;
+                }
+                $asked[$prefix] = true;
                 if ($this->fetchQuery($query)) {
                     $ok++;
                 } else {

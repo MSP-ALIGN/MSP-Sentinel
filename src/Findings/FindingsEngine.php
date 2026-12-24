@@ -202,6 +202,14 @@ final class FindingsEngine
                     'reopen' => $reopen = (($newStatus === 'open' && $status !== 'open') || ($escalated && $newStatus === 'open')) ? 1 : 0, 'reopen2' => $reopen,
                 ]);
             }
+            // 1.85.4: what the first complete CVE lookup brings isn't new: marked, so it doesn't flood people and tickets. A
+            // finding that comes back later is an ordinary one again.
+            $firstRun = \Sentinel\Vulns\CveFirstRun::active($this->db);
+            $touched = array_merge($stats['opened_ids'], $stats['reopened_ids'], $stats['escalated_ids']);
+            foreach (array_chunk($touched, 500) as $chunk) {
+                $this->db->exec('UPDATE findings SET first_run = ' . ($firstRun ? "(finding_key LIKE 'vuln:%' OR finding_key LIKE 'webvuln:%' OR finding_key LIKE 'devvuln:%')" : '0')
+                    . ' WHERE id IN (' . implode(',', array_map('intval', $chunk)) . ')');
+            }
             $resolve = $this->db->prepare("UPDATE findings SET resolved_from = status, status = 'resolved', resolved_at = UTC_TIMESTAMP(), updated_at = UTC_TIMESTAMP(), resolved_reason = :why WHERE id = :id");
             // Devices their source no longer reports (1.49): their findings close, but that is not a fix.
             $goneStmt = $this->db->prepare('SELECT id FROM devices WHERE client_id = :c AND removed_at IS NOT NULL');

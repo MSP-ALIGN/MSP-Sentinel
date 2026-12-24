@@ -821,6 +821,7 @@ final class IntegrationsController extends Controller
         }
         if ($request->input('existing') === '1') {
             App::settings()->set('tickets_since', '2000-01-01 00:00:00');
+            App::db()->exec('UPDATE findings SET first_run = 0, updated_at = updated_at WHERE first_run = 1'); // 1.85.4: those too, on request
             $this->audit($request, 'itflow.tickets_for_existing');
         }
         @set_time_limit(120);

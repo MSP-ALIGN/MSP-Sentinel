@@ -36,6 +36,11 @@ use Sentinel\Reports\Guidance;
  * Tickets opened before 1.32 are leaders too, so new targets of their issue join them. Weekly Warnings tickets don't
  * change.
  *
+ * One ticket per product (1.85.4): CVE findings of the same product at one client share a ticket, whatever the CVE and the
+ * address (ticketProduct()), because one update fixes them. It lists them all; later ones are added with one note. What the
+ * first complete CVE lookup found (findings.first_run) opens no ticket unless it is known exploited, but does join the
+ * ticket of its product.
+ *
  * Two-way status (phase 3), for finding tickets, in twoWay():
  * - Fixed in Sentinel (a later check no longer sees it), or marked accepted risk / false positive there: an internal
  *   note saying so, and the ticket is resolved in ITFlow.
@@ -909,7 +914,9 @@ final class ItflowTickets
     {
         $id = (int) ($f['finding_id'] ?? $f['id']);
         $link = $this->publicUrl !== '' ? rtrim($this->publicUrl, '/') . '/findings/' . $id : '';
-        return '<p><strong>Also found on ' . self::h($f['target']) . '</strong> (the same problem on another target of this client).'
+        $also = self::ticketProduct($f) !== null ? 'Also found: ' . self::h($f['title']) . ' on ' . self::h($f['target']) . '</strong> (the same product at this client).'
+            : 'Also found on ' . self::h($f['target']) . '</strong> (the same problem on another target of this client).';
+        return '<p><strong>' . $also
             . ((string) ($f['evidence'] ?? '') !== '' ? '<br>Evidence: ' . self::h($f['evidence']) : '')
             . ($link !== '' ? '<br><a href="' . self::h($link) . '">' . self::h($link) . '</a>' : '') . '</p>';
     }
@@ -933,12 +940,22 @@ final class ItflowTickets
         return (int) $this->db->lastInsertId();
     }
 
-    /** @param array<string,mixed> $f */
-    private function subject(array $f): string
+    /**
+     * The ticket's subject; for a product with several findings: how many, and the first (most serious) one's name.
+     *
+     * @param array<string,mixed>       $f
+     * @param list<array<string,mixed>> $with the other findings the ticket covers
+     */
+    private function subject(array $f, array $with = []): string
     {
         $kev = (int) $f['in_kev'] === 1;
-        return '[Sentinel] ' . ($kev ? 'Known exploited: ' : ($f['severity'] === 'fail' ? 'Fail: ' : 'Warning: '))
-            . preg_replace('/^Known exploited: /', '', (string) $f['title']) . ' - ' . $f['target'];
+        $grade = '[Sentinel] ' . ($kev ? 'Known exploited: ' : ($f['severity'] === 'fail' ? 'Fail: ' : 'Warning: '));
+        $title = (string) preg_replace('/^Known exploited: /', '', (string) $f['title']);
+        if ($with === []) {
+            return $grade . $title . ' - ' . $f['target'];
+        }
+        $targets = count(array_unique(array_column([$f, ...$with], 'target')));
+        return $grade . $title . ' and ' . count($with) . ' more of the same product - ' . ($targets === 1 ? $f['target'] : $targets . ' places');
     }
 
     /** @param array<string,mixed> $f */
@@ -1077,22 +1094,36 @@ final class ItflowTickets
         }
         $since = $this->settings->fresh('tickets_since');
         $since = $since !== '' ? $since : gmdate('Y-m-d H:i:s');
+        $kevSql = "(k.cve_id IS NOT NULL AND f.evidence NOT LIKE 'unverified|%')";
         $stmt = $this->db->prepare(
-            "SELECT f.id, pl.external_id AS itflow_client_id, t.id AS row_id
+            "SELECT f.id, f.client_id, f.finding_key, f.evidence, pl.external_id AS itflow_client_id, t.id AS row_id, (t.id IS NULL AND f.first_run = 1 AND NOT {$kevSql}) AS held
              FROM findings f JOIN clients c ON c.id = f.client_id AND c.is_archived = 0 AND c.is_demo = 0 AND c.itflow_sync_off = 0
              JOIN psa_client_links pl ON pl.client_id = c.id AND pl.provider = 'itflow'
              LEFT JOIN kev_catalog k ON k.cve_id = f.cve_id
              LEFT JOIN itflow_tickets t ON t.kind IN ('finding', 'member') AND t.finding_id = f.id
              WHERE f.status = 'open' AND (t.id IS NULL OR t.state = 'gone' OR (t.state = 'failed' AND t.retry_at <= UTC_TIMESTAMP()))
-               AND (f.severity = 'fail' OR (k.cve_id IS NOT NULL AND f.evidence NOT LIKE 'unverified|%') OR t.state = 'failed')
+               AND (f.severity = 'fail' OR {$kevSql} OR t.state = 'failed')
                AND (t.id IS NOT NULL OR COALESCE(f.opened_at, f.first_seen) >= :since OR k.date_added >= DATE(:since2))
                AND (t.id IS NOT NULL OR c.itflow_resumed_at IS NULL OR COALESCE(f.opened_at, f.first_seen) >= c.itflow_resumed_at)
-             ORDER BY (k.cve_id IS NOT NULL AND f.evidence NOT LIKE 'unverified|%') DESC, f.id LIMIT " . $this->budget
+             ORDER BY held, {$kevSql} DESC, f.id LIMIT 5000"
         );
         $stmt->execute(['since' => $since, 'since2' => $since]);
-        foreach ($stmt->fetchAll() as $row) {
+        $rows = $stmt->fetchAll();
+        // CVE findings without a ticket yet, by client and product: the first one leads, the others go in with it.
+        $byProduct = [];
+        foreach ($rows as $row) {
+            $product = $row['row_id'] === null ? self::ticketProduct($row) : null;
+            if ($product !== null) {
+                $byProduct[(int) $row['client_id'] . '|' . $product][] = (int) $row['id'];
+            }
+        }
+        $done = [];
+        foreach ($rows as $row) {
             if ($this->budget <= 0) {
                 return;
+            }
+            if (isset($done[(int) $row['id']])) {
+                continue;
             }
             $f = $this->findingForTicket((int) $row['id']);
             if ($f === null) {
@@ -1105,28 +1136,70 @@ final class ItflowTickets
                 $this->db->prepare('UPDATE itflow_tickets SET history_finding_id = finding_id, finding_id = NULL WHERE id = :id')->execute(['id' => $rowId]);
                 $rowId = null;
             }
+            $with = [];
             if ($rowId === null) {
-                // The same issue already has an open ticket for this client: join it instead of opening another.
+                $product = self::ticketProduct($row);
+                $ids = array_slice($byProduct[(int) $row['client_id'] . '|' . $product] ?? [], 0, self::MAX_PER_TICKET_STEP);
+                $done += array_fill_keys($ids, true);
+                foreach (array_diff($ids, [(int) $f['id']]) as $id) {
+                    if (($m = $this->findingForTicket($id)) !== null) {
+                        $with[] = $m;
+                    }
+                }
+                // The same issue (or product) already has an open ticket for this client: join it instead of opening another.
                 $leader = $this->openLeader($f);
                 if ($leader !== null) {
                     if ($leader['state'] === 'open' && (int) $leader['itflow_ticket_id'] > 0) {
-                        $this->addMember($leader, $f, (string) $row['itflow_client_id']);
+                        $this->addMembers($leader, [$f, ...$with], (string) $row['itflow_client_id'], true);
                     }
                     continue; // its ticket is still being opened: joins next run
+                }
+                if ((int) $row['held'] === 1) {
+                    continue; // from the first complete CVE lookup and not known exploited: no ticket of its own
                 }
             }
             $rowId ??= $this->newRow((int) $f['client_id'], 'finding', (int) $f['id'], (string) $f['severity'], $kev);
             $this->setRow($rowId, ['kev_noted' => $kev ? 1 : 0, 'severity_at_open' => $f['severity']]);
             // A retried replacement ticket names the targets that moved to it.
             $also = implode('', array_map(fn (array $m): string => $this->alsoFoundHtml($m), array_slice($this->members($rowId), 0, 50)));
-            $ticket = $this->openTicket($rowId, (string) $row['itflow_client_id'], $this->subject($f), $this->findingHtml($f) . $also, $this->priority($f));
+            $ticket = $this->openTicket($rowId, (string) $row['itflow_client_id'], $this->subject($f, $with), $this->findingHtml($f) . $this->productHtml($f, $with) . $also, $this->priority($f));
             if ($ticket === null) {
                 continue;
             }
             $this->event((int) $f['id'], 'ITFlow ticket ' . ($ticket['reference'] !== '' ? $ticket['reference'] : '#' . $ticket['id']) . ' opened.');
-            $this->audit->log('itflow.ticket_opened', null, 'itflow-tickets', 'finding', (int) $f['id'], ['itflow_ticket_id' => $ticket['id'], 'reference' => $ticket['reference']]);
+            $this->audit->log('itflow.ticket_opened', null, 'itflow-tickets', 'finding', (int) $f['id'], ['itflow_ticket_id' => $ticket['id'], 'reference' => $ticket['reference'], 'findings' => 1 + count($with)]);
             $this->n['tickets']++;
+            if ($with !== []) {
+                // Named in the ticket already, so without a note. (Stopped before this: the next run adds them with one.)
+                $this->addMembers(['id' => $rowId, 'itflow_ticket_id' => $ticket['id'], 'reference' => $ticket['reference']], $with, (string) $row['itflow_client_id'], false);
+            }
         }
+    }
+
+    /** Findings that go into one ticket (or one note) at once; more follow at the next run. */
+    private const MAX_PER_TICKET_STEP = 200;
+
+    /**
+     * The product a CVE finding is about, as a key for one ticket per product and client (1.85.4), or null for any other
+     * finding. Read from the evidence ("confirmed|cpe:2.3:o:fortinet:fortios:7.2.5", "confirmed|Google Chrome 130.0"), which
+     * starts from scan and inventory data: untrusted, only compared as text here.
+     *
+     * @param array<string,mixed> $f
+     */
+    public static function ticketProduct(array $f): ?string
+    {
+        $what = strstr((string) $f['evidence'], '|');
+        $kind = strstr((string) $f['finding_key'], ':', true);
+        if ($what === false || !in_array($kind, ['vuln', 'webvuln', 'devvuln'], true)) {
+            return null;
+        }
+        $what = strtolower(trim(substr($what, 1)));
+        if ($kind === 'vuln') {
+            return preg_match('~^cpe:(?:2\\.3:|/)([aoh]):([^:]+):([^:]+)~', $what, $m) === 1 ? "vuln|{$m[1]}:{$m[2]}:{$m[3]}" : null;
+        }
+        // The version is the last word, when there is one.
+        $name = trim((string) preg_replace('/\\s+v?\\d\\S*$/', '', $what));
+        return $name !== '' ? $kind . '|' . $name : null;
     }
 
     /**
@@ -1137,6 +1210,17 @@ final class ItflowTickets
      */
     private function openLeader(array $f): ?array
     {
+        if (($product = self::ticketProduct($f)) !== null) {
+            $stmt = $this->db->prepare("SELECT t.id, t.state, t.itflow_ticket_id, t.reference, f.finding_key, f.evidence FROM itflow_tickets t JOIN findings f ON f.id = t.finding_id
+                WHERE t.kind = 'finding' AND t.client_id = :c AND t.state IN ('open', 'pending') AND t.finding_id <> :fid AND f.finding_type = 'vuln' ORDER BY t.id");
+            $stmt->execute(['c' => (int) $f['client_id'], 'fid' => (int) $f['id']]);
+            foreach ($stmt->fetchAll() as $row) {
+                if (self::ticketProduct($row) === $product) {
+                    return $row;
+                }
+            }
+            return null;
+        }
         $stmt = $this->db->prepare("SELECT t.id, t.state, t.itflow_ticket_id, t.reference FROM itflow_tickets t JOIN findings f ON f.id = t.finding_id
             WHERE t.kind = 'finding' AND t.client_id = :c AND t.state IN ('open', 'pending') AND t.finding_id <> :fid
               AND " . \Sentinel\Findings\FindingRepository::GROUP_KEY_SQL . " = :k ORDER BY t.id LIMIT 1");
@@ -1146,37 +1230,69 @@ final class ItflowTickets
     }
 
     /**
-     * Add a finding to an open ticket of the same issue: a member row, then the "also found on" note. A note ITFlow
-     * refuses removes the row again, so it is retried next run.
+     * Add findings to an open ticket of the same issue or product: a member row each, then one "also found" note ($note). A
+     * note ITFlow refuses removes the rows again, so they are retried next run.
      *
-     * @param array<string,mixed> $leader
-     * @param array<string,mixed> $f
+     * @param array<string,mixed>       $leader
+     * @param list<array<string,mixed>> $findings
      */
-    private function addMember(array $leader, array $f, int|string $itflowClient): void
+    private function addMembers(array $leader, array $findings, int|string $itflowClient, bool $note): void
     {
-        $this->db->prepare("INSERT INTO itflow_tickets (client_id, kind, finding_id, parent_id, provider, itflow_ticket_id, external_ticket_id, reference, severity_at_open, kev_noted, state, created_at)
-                            VALUES (:c, 'member', :f, :p, :pr, :t, :x, :r, :s, :kev, 'open', UTC_TIMESTAMP())")
-            ->execute(['c' => (int) $f['client_id'], 'f' => (int) $f['id'], 'p' => (int) $leader['id'], 'pr' => $this->psa->name(), 't' => (int) $leader['itflow_ticket_id'],
+        $insert = $this->db->prepare("INSERT INTO itflow_tickets (client_id, kind, finding_id, parent_id, provider, itflow_ticket_id, external_ticket_id, reference, severity_at_open, kev_noted, state, created_at)
+                            VALUES (:c, 'member', :f, :p, :pr, :t, :x, :r, :s, :kev, 'open', UTC_TIMESTAMP())");
+        $added = [];
+        foreach ($findings as $f) {
+            $insert->execute(['c' => (int) $f['client_id'], 'f' => (int) $f['id'], 'p' => (int) $leader['id'], 'pr' => $this->psa->name(), 't' => (int) $leader['itflow_ticket_id'],
                 'x' => self::textId($leader['itflow_ticket_id']), 'r' => (string) $leader['reference'],
                 's' => in_array($f['severity'], ['fail', 'warn'], true) ? $f['severity'] : null, 'kev' => (int) $f['in_kev'] === 1 ? 1 : 0]);
-        $memberRow = (int) $this->db->lastInsertId();
-        try {
-            $this->psa->addNote($itflowClient, (int) $leader['itflow_ticket_id'], $this->alsoFoundHtml($f));
-        } catch (\Sentinel\Psa\PsaException $ex) {
-            // Removed again so it is retried. (If ITFlow added the note but the answer was lost, the retry adds it a
-            // second time: a harmless duplicate note, never a missed target.)
-            $this->db->prepare('DELETE FROM itflow_tickets WHERE id = :id')->execute(['id' => $memberRow]);
-            if ($ex->stopsRun()) {
-                throw $ex;
-            }
-            $this->skip($ex);
-            return;
+            $added[] = (int) $this->db->lastInsertId();
         }
-        $this->budget--;
-        $this->n['notes']++;
+        if ($note) {
+            try {
+                $this->psa->addNote($itflowClient, (int) $leader['itflow_ticket_id'], count($findings) === 1 ? $this->alsoFoundHtml($findings[0])
+                    : '<p><strong>' . count($findings) . ' more vulnerabilities of the same product were found</strong> at this client:</p>' . $this->listHtml($findings));
+            } catch (\Sentinel\Psa\PsaException $ex) {
+                // Removed again so they are retried. (If ITFlow added the note but the answer was lost, the retry adds it a
+                // second time: a harmless duplicate note, never a missed target.)
+                $this->db->exec('DELETE FROM itflow_tickets WHERE id IN (' . implode(',', $added) . ')');
+                if ($ex->stopsRun()) {
+                    throw $ex;
+                }
+                $this->skip($ex);
+                return;
+            }
+            $this->budget--;
+            $this->n['notes']++;
+        }
         $ref = (string) $leader['reference'] !== '' ? (string) $leader['reference'] : '#' . (int) $leader['itflow_ticket_id'];
-        $this->event((int) $f['id'], 'Added to ITFlow ticket ' . $ref . ': the same problem is already ticketed for another target of this client.');
-        $this->audit->log('itflow.ticket_target_added', null, 'itflow-tickets', 'finding', (int) $f['id'], ['itflow_ticket_id' => (int) $leader['itflow_ticket_id']]);
+        foreach ($findings as $f) {
+            $this->event((int) $f['id'], self::ticketProduct($f) !== null ? 'Part of ITFlow ticket ' . $ref . ': one ticket covers this product at this client.'
+                : 'Added to ITFlow ticket ' . $ref . ': the same problem is already ticketed for another target of this client.');
+            $this->audit->log('itflow.ticket_target_added', null, 'itflow-tickets', 'finding', (int) $f['id'], ['itflow_ticket_id' => (int) $leader['itflow_ticket_id']]);
+        }
+    }
+
+    /**
+     * The other findings a product's new ticket covers, after the leading one's text; '' when there are none.
+     *
+     * @param array<string,mixed>       $f
+     * @param list<array<string,mixed>> $with
+     */
+    private function productHtml(array $f, array $with): string
+    {
+        return $with === [] ? '' : '<p><strong>This ticket covers ' . (1 + count($with)) . ' findings of the same product</strong>; one update usually fixes them all. '
+            . 'It is resolved when every one is fixed or decided.</p>' . $this->listHtml([$f, ...$with]);
+    }
+
+    /** Findings as a table: what, where, how serious (at most 100 rows; every value escaped). @param list<array<string,mixed>> $findings */
+    private function listHtml(array $findings): string
+    {
+        $html = '<table><tr><td><strong>Vulnerability</strong></td><td><strong>Where</strong></td><td><strong>Severity</strong></td></tr>';
+        foreach (array_slice($findings, 0, 100) as $f) {
+            $html .= '<tr><td>' . self::h($f['title']) . '</td><td>' . self::h($f['target']) . '</td><td>'
+                . ((int) ($f['in_kev'] ?? 0) === 1 ? 'Known exploited' : ($f['severity'] === 'fail' ? 'Fail' : 'Warning')) . '</td></tr>';
+        }
+        return $html . '</table>' . (count($findings) > 100 ? '<p>And ' . (count($findings) - 100) . ' more: see Sentinel.</p>' : '');
     }
 
     /**
@@ -1237,7 +1353,7 @@ final class ItflowTickets
                     (SELECT MAX(t.id) FROM itflow_tickets t WHERE t.client_id = c.id AND t.kind = 'weekly' AND t.state = 'failed' AND t.retry_at <= UTC_TIMESTAMP()) AS retry_row
              FROM clients c JOIN psa_client_links pl ON pl.client_id = c.id AND pl.provider = 'itflow'
              WHERE c.is_archived = 0 AND c.is_demo = 0 AND c.itflow_sync_off = 0
-               AND EXISTS (SELECT 1 FROM findings f WHERE f.client_id = c.id AND f.status = 'open' AND f.severity = 'warn')
+               AND EXISTS (SELECT 1 FROM findings f WHERE f.client_id = c.id AND f.status = 'open' AND f.severity = 'warn' AND f.first_run = 0)
                AND NOT EXISTS (SELECT 1 FROM itflow_tickets t WHERE t.client_id = c.id AND t.kind = 'weekly'
                                AND (t.state = 'pending' OR (t.state = 'failed' AND t.retry_at > UTC_TIMESTAMP())))
              ORDER BY c.id"
@@ -1258,7 +1374,7 @@ final class ItflowTickets
             }
             // The new ones first, so the list (at most 100) always holds them.
             $stmt = $this->db->prepare("SELECT f.* FROM findings f LEFT JOIN itflow_tickets t ON t.kind IN ('finding', 'member') AND t.finding_id = f.id
-                                        WHERE f.client_id = :c AND f.status = 'open' AND f.severity = 'warn' AND t.id IS NULL
+                                        WHERE f.client_id = :c AND f.status = 'open' AND f.severity = 'warn' AND t.id IS NULL AND f.first_run = 0
                                         ORDER BY COALESCE(f.opened_at, f.first_seen) >= :cut DESC, f.finding_type, f.id LIMIT 100");
             $stmt->execute(['c' => $c['id'], 'cut' => $cut]);
             $warnings = $stmt->fetchAll();

@@ -79,6 +79,7 @@ final class Settings
         // Written by the worker (not shown in forms).
         'worker_last_tick' => '',
         'worker_last_done' => '',
+        'cve_first_run_since' => '',
         'update_latest_version' => '',
         'update_checked_at' => '',
         // Why the last release check found no version (1.55.2): '' (it did), 'no_release' or 'unreachable'.

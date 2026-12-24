@@ -7,7 +7,7 @@
 **Self-hosted security monitoring for MSPs.** Find what attackers can see and reach, across every client,
 inside and outside the network, and get it fixed on time.
 
-![Version 1.85.3](https://img.shields.io/badge/version-1.85.3-ff5a1f?style=flat-square)
+![Version 1.85.4](https://img.shields.io/badge/version-1.85.4-ff5a1f?style=flat-square)
 ![License AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue?style=flat-square)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777bb4?style=flat-square&logo=php&logoColor=white)
 ![MariaDB](https://img.shields.io/badge/MariaDB-10.6%2B-003545?style=flat-square&logo=mariadb&logoColor=white)
@@ -139,6 +139,27 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 [docs/README.md](docs/README.md#reference). The same help is built into the app (**Help** in the menu).
 
 ## What's new
+
+### 1.85.4 (2026-12-24): Complete CVE lookups
+
+**Sentinel missed most known vulnerabilities (CVEs) of the products it found.** It asked the NVD for one exact version,
+and the NVD then leaves out most CVEs that give their affected versions as a range. Checked against the live NVD, it
+found none of 16 for 7-Zip 23.01 (one of them known to be exploited), 2 of 73 for Samba 4.6.3 and 24 of 100 for FortiOS
+7.2.5. This affected services on the internet, websites and installed programs; not Windows updates or Linux packages.
+
+- **The fix.** Sentinel now asks for all CVEs of a product and compares the versions itself. One download also serves
+  every version of that product.
+- **Expect many findings after the update.** They are real, but most are not new. The first complete lookup starts by
+  itself at the next vulnerability data run and can take an hour or more without an NVD API key.
+- **No flood.** From that first lookup, only known-exploited findings alert people and open ITFlow tickets. The others
+  show in Sentinel; start with **Fix first**. One message tells the team when it is done. "Open tickets for existing
+  Fails" on the ITFlow page still opens tickets for them if you want that.
+- **One ITFlow ticket per product and client.** CVEs of the same product share a ticket that lists them with the affected
+  addresses, because one update usually fixes them all. Open tickets stay as they are.
+- **Earlier decisions** on a program reopen when it turns out to have CVEs the decision didn't cover (a false positive), or
+  serious ones (an accepted risk), as since 1.85.1.
+- **Dry run first:** `php bin/cve-recheck.php [--client=ID] [--csv=FILE]` now also lists what would open. It changes
+  nothing.
 
 ### 1.85.3 (2026-12-24): One computer, one device, and honest counts
 
