@@ -46,6 +46,15 @@ final class FeedSchedule
         $this->settings->set('feeds_requested_at', gmdate('Y-m-d H:i:s'));
     }
 
+    /** Ask for a refresh because something new needs data, unless one started within the last hour. */
+    public function requestIfIdle(): void
+    {
+        $started = $this->time('feeds_run_started');
+        if ($started === null || $started < time() - 3600) {
+            $this->request();
+        }
+    }
+
     /** Called by bin/feeds.php when a run starts (this also answers any request made before now). */
     public function started(): void
     {

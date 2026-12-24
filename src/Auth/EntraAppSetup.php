@@ -145,6 +145,7 @@ final class EntraAppSetup
         return (int) App::db()->query("SELECT GET_LOCK('" . self::LOCK . "', " . max(0, $wait) . ')')->fetchColumn() === 1;
     }
 
+    /** Release the lock that keeps two setups from running at once. */
     private static function unlock(): void
     {
         App::db()->query("SELECT RELEASE_LOCK('" . self::LOCK . "')");

@@ -205,6 +205,10 @@ return [
         // Updates installed: the patch findings resolve.
         $data['snapshots']['org-101']['devices'][0]['patches'] = [];
         file_put_contents(dirname($ctx->configPath) . '/inventory.json', json_encode($data));
+        // 1.85.3: no missing update anywhere is believed only when a sync the next day says so too.
+        Assert::contains('no missing updates at all', App::inventorySync()->syncClient($cid, 'ninjaone')['message']);
+        Assert::same('open', $finding($ctx, $cid, 'dev:ninjaone:5001:patches_missing')['status'] ?? null, 'one empty patch report closes nothing');
+        $ctx->db->exec("UPDATE source_links SET patches_empty_since = UTC_TIMESTAMP() - INTERVAL 21 HOUR WHERE client_id = {$cid}");
         App::inventorySync()->syncClient($cid, 'ninjaone');
         Assert::same('resolved', $finding($ctx, $cid, 'dev:ninjaone:5001:patches_missing')['status'] ?? null);
         // An empty "complete" answer (lost access) removes nothing.

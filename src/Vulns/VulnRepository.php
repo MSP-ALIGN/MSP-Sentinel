@@ -14,6 +14,10 @@ use PDO;
 final class VulnRepository
 {
     public const QUERY_TTL_DAYS = 7;
+    /** Answers to fetch (again): new, failed, older than a week, or stored before lookups were complete (1.85.4). */
+    private const DUE_SQL = "(status = 'pending' OR (status = 'error' AND (fail_count < 5 OR failed_at IS NULL OR failed_at < UTC_TIMESTAMP() - INTERVAL 20 HOUR))
+                    OR (status = 'ok' AND fetched_at < UTC_TIMESTAMP() - INTERVAL " . self::QUERY_TTL_DAYS . " DAY)
+                    OR (status = 'ok' AND (ranges_checked = 0 OR complete = 0) AND (fail_count < 5 OR failed_at IS NULL OR failed_at < UTC_TIMESTAMP() - INTERVAL 20 HOUR)))";
 
     /** Works on the given connection. */
     public function __construct(private readonly PDO $db)
@@ -55,11 +59,9 @@ final class VulnRepository
         $stmt = $this->db->prepare(
             "SELECT query FROM cpe_queries
              WHERE last_needed > UTC_TIMESTAMP() - INTERVAL 30 DAY
-               AND (status = 'pending' OR (status = 'error' AND (fail_count < 5 OR failed_at IS NULL OR failed_at < UTC_TIMESTAMP() - INTERVAL 20 HOUR)) OR (status = 'ok' AND fetched_at < UTC_TIMESTAMP() - INTERVAL :ttl DAY)
-                    OR (status = 'ok' AND ranges_checked = 0))
-             ORDER BY status = 'pending' DESC, status = 'error' AND fail_count >= 5, (status = 'ok' AND ranges_checked = 0) DESC, fetched_at LIMIT :lim"
+               AND " . self::DUE_SQL . "
+             ORDER BY status = 'pending' DESC, status = 'error' AND fail_count >= 5, (status = 'ok' AND (ranges_checked = 0 OR complete = 0)) DESC, fetched_at LIMIT :lim"
         );
-        $stmt->bindValue('ttl', self::QUERY_TTL_DAYS, PDO::PARAM_INT);
         $stmt->bindValue('lim', $limit, PDO::PARAM_INT);
         $stmt->execute();
         $due = $stmt->fetchAll(PDO::FETCH_COLUMN);
@@ -101,13 +103,27 @@ final class VulnRepository
                 $link->execute(['q' => $query, 'id' => $c['cve_id'], 'p' => mb_substr(implode(',', (array) ($c['platforms'] ?? [])), 0, 200),
                                 'r' => ($c['range'] ?? 'unbounded') === 'in' ? 'in' : 'unbounded']);
             }
-            $this->db->prepare("UPDATE cpe_queries SET status = 'ok', result_count = :n, error = :note, fail_count = 0, fetched_at = UTC_TIMESTAMP(), platforms_checked = 1, ranges_checked = 1 WHERE query = :q")
+            $this->db->prepare("UPDATE cpe_queries SET status = 'ok', result_count = :n, error = :note, fail_count = 0, fetched_at = UTC_TIMESTAMP(), platforms_checked = 1, ranges_checked = 1, complete = 1 WHERE query = :q")
                 ->execute(['n' => count($cves), 'note' => mb_substr($note, 0, 300), 'q' => $query]);
             $this->db->commit();
         } catch (\Throwable $ex) {
             $this->db->rollBack();
             throw $ex;
         }
+    }
+
+    /**
+     * The due queries about one product (1.85.4): one download of the product's CVEs answers them all, whatever the version.
+     *
+     * @param string $prefix Cpe::productPrefix()
+     * @return list<string>
+     */
+    public function dueForProduct(string $prefix): array
+    {
+        // Compared as text, not LIKE: product names hold "_" and "\\".
+        $stmt = $this->db->prepare("SELECT query FROM cpe_queries WHERE LEFT(CONCAT(query, ':'), CHAR_LENGTH(:p)) = :p2 AND last_needed > UTC_TIMESTAMP() - INTERVAL 30 DAY AND " . self::DUE_SQL . ' LIMIT 500');
+        $stmt->execute(['p' => $prefix, 'p2' => $prefix]);
+        return $stmt->fetchAll(PDO::FETCH_COLUMN);
     }
 
     /** Record a failed fetch. Previously stored results stay usable. */
@@ -397,13 +413,19 @@ final class VulnRepository
     }
 
     /**
-     * CVEs matched to open services (for the EPSS refresh).
+     * Every CVE that matters somewhere (for EPSS scores): on open services, website components, installed programs, and the
+     * ones findings name, such as servers' missing updates (1.85.3: it was open services only, so Fix first could not see
+     * that a flaw in installed software is likely to be exploited).
      *
      * @return list<string>
      */
     public function matchedCveIds(): array
     {
-        return $this->db->query('SELECT DISTINCT sv.cve_id FROM service_vulns sv JOIN services s ON s.id = sv.service_id AND s.is_open = 1')->fetchAll(PDO::FETCH_COLUMN);
+        $ids = $this->db->query("SELECT sv.cve_id FROM service_vulns sv JOIN services s ON s.id = sv.service_id AND s.is_open = 1
+                                 UNION SELECT cve_id FROM component_vulns
+                                 UNION SELECT sv.cve_id FROM software_vulns sv JOIN device_software s ON s.id = sv.software_id JOIN devices d ON d.id = s.device_id AND d.removed_at IS NULL
+                                 UNION SELECT cve_id FROM findings WHERE status = 'open' AND cve_id IS NOT NULL AND cve_id <> ''")->fetchAll(PDO::FETCH_COLUMN);
+        return array_values(array_filter(array_map('strval', $ids), [Cpe::class, 'isCveId']));
     }
 
     /** Record the outcome of a feed refresh. */
@@ -413,6 +435,21 @@ final class VulnRepository
                             ON DUPLICATE KEY UPDATE last_attempt = UTC_TIMESTAMP(), last_success = IF(:ok2 = 1, UTC_TIMESTAMP(), last_success), message = VALUES(message),
                             item_count = IF(:ok3 = 1, VALUES(item_count), item_count)')
             ->execute(['n' => $name, 'ok' => $ok ? 1 : 0, 'ok2' => $ok ? 1 : 0, 'ok3' => $ok ? 1 : 0, 'm' => mb_substr($message, 0, 300), 'c' => $count]);
+    }
+
+    /**
+     * Record a refresh of data that only some installs need (Microsoft, Linux distributions; 1.85.3), so the health check
+     * sees when it gets old. Not needed (any more): forgotten, so it isn't reported as old for ever.
+     *
+     * @param list<string> $errors what failed (can hold text from the feed's server: untrusted, escaped where shown)
+     */
+    public function recordFeed(string $name, bool $needed, array $errors): void
+    {
+        if ($needed) {
+            $this->feedStatus($name, $errors === [], implode('; ', $errors));
+            return;
+        }
+        $this->db->prepare('DELETE FROM feed_status WHERE name = :n')->execute(['n' => $name]);
     }
 
     /**

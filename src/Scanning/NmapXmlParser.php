@@ -145,7 +145,7 @@ final class NmapXmlParser
                 $cpe = isset($svc->cpe) ? (string) $svc->cpe[0] : '';
                 $open[] = [
                     'port' => $num,
-                    'service' => self::clean((string) ($svc['name'] ?? ''), 100),
+                    'service' => self::service((string) ($svc['name'] ?? ''), (string) ($svc['tunnel'] ?? '')),
                     'product' => self::clean((string) ($svc['product'] ?? ''), 200),
                     'version' => self::clean((string) ($svc['version'] ?? ''), 100),
                     'extra' => self::clean((string) ($svc['extrainfo'] ?? ''), 200),
@@ -156,6 +156,20 @@ final class NmapXmlParser
         }
         return ['complete' => $runFinished && $hostComplete, 'open' => $open, 'hostscripts' => $hostScripts, 'silent' => $filtered !== [] && !$answered,
                 'no_route' => in_array('net-unreach', array_column($filtered, 2), true), 'filtered' => $filtered];
+    }
+
+    /**
+     * The service name with what nmap says about encryption (1.85.3): it reports HTTPS as name "http", tunnel "ssl". Kept in
+     * the name ("https", "ssl/imap") because everything that decides between http:// and https:// looks there: without it
+     * HTTPS on an unusual port (8006, 5001) was tested as plain HTTP. Untrusted: both come from the scanned host's answers.
+     */
+    private static function service(string $name, string $tunnel): string
+    {
+        $name = self::clean($name, 90);
+        if ($tunnel !== 'ssl' || preg_match('/https|ssl|tls/i', $name) === 1) {
+            return $name;
+        }
+        return preg_match('/^http(-alt|-proxy)?$/i', $name) === 1 ? 'https' . substr($name, 4) : 'ssl/' . $name;
     }
 
     /**

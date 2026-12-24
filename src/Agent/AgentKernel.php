@@ -164,7 +164,7 @@ final class AgentKernel
         if (is_string($body['box_public_key'] ?? null)
             && App::agents()->setBoxKey((int) $agent['id'], (string) $agent['box_public_key'], (string) $agent['box_key_pending'], $body['box_public_key']) === 'pending') {
             // Not used until an admin approves it on the Agents page (compare the fingerprint with the agent's status).
-            App::audit()->log('agent.key_change_pending', null, null, 'agent', (int) $agent['id'], ['client_id' => (int) $agent['client_id'],
+            self::auditLimited($agent, 'agent.key_change_pending', ['client_id' => (int) $agent['client_id'],
                 'fingerprint' => \Sentinel\AgentClient\AgentKey::fingerprint($body['box_public_key'])], $request->ip());
         }
         // 1.78: the agent's own SSH public key (ed25519), shown to admins to add to the servers' authorized_keys. Only the
@@ -172,6 +172,9 @@ final class AgentKernel
         if (is_string($body['ssh_public_key'] ?? null) && $body['ssh_public_key'] !== (string) ($agent['ssh_public_key'] ?? '')
             && preg_match('~^ssh-ed25519 [A-Za-z0-9+/]{60,100}={0,2}( [\w.@-]{1,64})?$~', $body['ssh_public_key']) === 1) {
             App::db()->prepare('UPDATE agents SET ssh_public_key = :k WHERE id = :id')->execute(['k' => $body['ssh_public_key'], 'id' => (int) $agent['id']]);
+            if ((string) ($agent['ssh_public_key'] ?? '') !== '') { // a different key than before: worth a look before it is copied to a server
+                self::auditLimited($agent, 'agent.ssh_key_changed', ['client_id' => (int) $agent['client_id']], $request->ip());
+            }
         }
         $paused = (int) $agent['is_archived'] === 1 || (int) $agent['client_paused'] === 1 || (int) $agent['site_paused'] === 1 || App::scope()->globallyPaused();
         $running = array_values(array_filter((array) ($body['running'] ?? []), static fn ($id): bool => is_int($id) && $id > 0));

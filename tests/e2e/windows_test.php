@@ -177,6 +177,7 @@ return [
         Assert::same('no_data', (string) $t['match_state'], 'nothing guessed before the data is downloaded');
         Assert::true(App::settings()->fresh('feeds_requested_at') !== null, 'feeds requested');
         [, $feeds] = $ctx->cli('bin/feeds.php');
+        Assert::true($ctx->db->query("SELECT last_success FROM feed_status WHERE name = 'msrc'")->fetchColumn() !== false, 'the health check can see it (1.85.3)');
         Assert::contains('Microsoft security updates: 2 document(s), 2 updated', $feeds);
         Assert::contains('Windows servers matched: 2', $feeds);
         Assert::same(0, (int) $ctx->db->query("SELECT COUNT(*) FROM msrc_documents WHERE doc_id LIKE '%evil%'")->fetchColumn(), 'a document ID that is not one is skipped');

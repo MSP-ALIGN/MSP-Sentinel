@@ -211,6 +211,7 @@ final class ScanWorker
                     error_log('[msp-sentinel] sending alerts failed: ' . $ex->getMessage());
                 }
             }
+            $this->housekeeping?->finished();
             return $result;
         } finally {
             $this->db->query("SELECT RELEASE_LOCK({$lock})");
@@ -245,6 +246,11 @@ final class ScanWorker
      */
     public function scheduleDue(): int
     {
+        // Without nmap every scan would fail at once, and be queued again every minute (1.85.3). The health check says so.
+        if (!$this->nmap->available()) {
+            ($this->log)('nmap was not found: no scans are scheduled. Install it, or set scanner.nmap_path.');
+            return 0;
+        }
         if ($this->scope->globallyPaused()) {
             return 0;
         }
@@ -565,8 +571,11 @@ final class ScanWorker
             }
         }
         if (!$isVerify) {
-            $this->checkEmail($clientId, $summary);
-            $this->checkDomains($clientId, $summary);
+            // Not after a cancel, the kill switch or the end of the scan window, and stopping as soon as one comes (1.85.3).
+            if (!$shouldStop()) {
+                $this->checkEmail($clientId, $summary, null, $shouldStop);
+                $this->checkDomains($clientId, $summary, $shouldStop);
+            }
         }
         $this->refreshFindings($clientId, $summary);
         if ($isVerify) {
@@ -763,8 +772,10 @@ final class ScanWorker
                     $checks['creds'] = $plan['done'][$ip]; // already tested in this engagement: never again
                     $checks['creds_complete'] = !isset($plan['incomplete'][$ip]);
                 } else {
+                    // Each account is written down before it is tried (1.85.3): if this run dies, the next one leaves it out.
                     $checks['creds'] = $this->creds->check($ip, $parsed['open'], fn (): bool => $shouldStop($ip) || !$allowed($ip, $names),
-                        $plan['retest'] === null ? null : ($plan['retest'][$ip] ?? []));
+                        $plan['retest'] === null ? null : ($plan['retest'][$ip] ?? []), skip: $plan['tried'][$ip] ?? [],
+                        before: fn (string $user) => $engagements->recordCredAttempt($eid, $ip, $user));
                     $checks['creds_complete'] = $this->creds->complete;
                 }
             }
@@ -907,8 +918,10 @@ final class ScanWorker
         if ($stopReason !== null) {
             $summary['messages'][] = $stopReason;
         }
-        $this->checkEmail($clientId, $summary);
-        $this->checkDomains($clientId, $summary);
+        if (!$shouldStop()) { // not after a stop (1.85.3), as in the port scan job
+            $this->checkEmail($clientId, $summary, null, $shouldStop);
+            $this->checkDomains($clientId, $summary, $shouldStop);
+        }
         $this->refreshFindings($clientId, $summary);
         $this->scans->finish($jobId, $status, $summary);
         $this->publishFinished($jobId, $clientId, 'tls', $status);
@@ -1234,7 +1247,7 @@ final class ScanWorker
      *
      * @param array<string,mixed> $summary
      */
-    private function checkDomains(int $clientId, array &$summary): void
+    private function checkDomains(int $clientId, array &$summary, callable $shouldStop): void
     {
         if ($this->domains === null || $this->websiteStore === null) {
             return;
@@ -1290,8 +1303,8 @@ final class ScanWorker
                     if (microtime(true) > $deadline) {
                         break; // the rest waits for the next job
                     }
-                    if (!$this->scope->isInScope($clientId, $n)) {
-                        break; // paused, archived or authorisation ended while checking: stop here
+                    if ($shouldStop() || !$this->scope->isInScope($clientId, $n)) {
+                        break; // canceled, window closed, paused, archived or authorisation ended while checking: stop here
                     }
                     if ($kind === 'zone') {
                         $r = $this->domains->zoneTransfer($n);
@@ -1319,7 +1332,7 @@ final class ScanWorker
      *
      * @param array<string,mixed> $summary
      */
-    private function checkEmail(int $clientId, array &$summary, ?string $force = null): void
+    private function checkEmail(int $clientId, array &$summary, ?string $force = null, ?callable $shouldStop = null): void
     {
         if ($this->email === null || $this->websiteStore === null) {
             return;
@@ -1350,6 +1363,9 @@ final class ScanWorker
             foreach ($inScope as $d) {
                 if ($force !== null ? $d !== $force : (isset($times[$d]) && strtotime($times[$d] . ' UTC') > time() - 20 * 3600)) {
                     continue; // checked recently (or a "verify fix" of another domain)
+                }
+                if ($shouldStop !== null && $shouldStop()) {
+                    break;
                 }
                 // Receivers fall back to the organisational domain's DMARC record; only looked up when that domain is in scope too.
                 $parent = substr($d, (int) strpos($d, '.') + 1);

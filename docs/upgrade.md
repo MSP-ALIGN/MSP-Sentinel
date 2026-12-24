@@ -90,14 +90,15 @@ The installer never downgrades, so a rollback is done by hand with the previous 
 made first (the newest file in `/var/backups/msp-sentinel/` from before the upgrade):
 
 ```sh
-sudo mv /etc/cron.d/msp-sentinel /etc/msp-sentinel/cron.paused          # stop the jobs
+sudo mv /etc/cron.d/msp-sentinel /etc/msp-sentinel/cron.held            # stop the jobs (skip this if a failed upgrade already paused them)
 tar xzf msp-sentinel-<old version>.tar.gz                               # the release you had before
 sudo rsync -a --delete --exclude '/config/config.php*' --exclude /storage/ msp-sentinel-<old version>/ /opt/msp-sentinel/
 sudo find /opt/msp-sentinel -path /opt/msp-sentinel/storage -prune -o -exec chown root:sentinel {} +
 sudo chmod o+x /opt/msp-sentinel /opt/msp-sentinel/public && sudo chmod -R o+rX /opt/msp-sentinel/public/assets
 sudo -u sentinel php8.4 /opt/msp-sentinel/bin/restore.php --file=/var/backups/msp-sentinel/<pre-upgrade backup> --yes
 sudo systemctl reload php8.4-fpm
-sudo mv /etc/msp-sentinel/cron.paused /etc/cron.d/msp-sentinel          # jobs back on
+sudo rm -f /etc/msp-sentinel/upgrade.incomplete
+sudo mv /etc/msp-sentinel/cron.held /etc/cron.d/msp-sentinel            # jobs back on
 ```
 
 The restore puts the database back as it was before the upgrade's migrations. See [backup.md](backup.md).

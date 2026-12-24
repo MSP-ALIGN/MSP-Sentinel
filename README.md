@@ -7,8 +7,8 @@
 **Self-hosted security monitoring for MSPs.** Find what attackers can see and reach, across every client,
 inside and outside the network, and get it fixed on time.
 
-![Version 1.75.1](https://img.shields.io/badge/version-1.75.1-ff5a1f?style=flat-square)
-![License AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue?style=flat-square)
+![Version 1.85.4](https://img.shields.io/badge/version-1.85.4-ff5a1f?style=flat-square)
+![License AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue?style=flat-square)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777bb4?style=flat-square&logo=php&logoColor=white)
 ![MariaDB](https://img.shields.io/badge/MariaDB-10.6%2B-003545?style=flat-square&logo=mariadb&logoColor=white)
 ![Self-hosted](https://img.shields.io/badge/self--hosted-your%20data%20stays%20yours-2ea44f?style=flat-square)
@@ -122,6 +122,7 @@ Requirements, a development server, unattended installs and signed release archi
 | [Your first client](docs/guides/first-client.md) | Add a client, record the authorization, run the first scan |
 | [Findings](docs/guides/findings.md) | Read, triage and fix findings; owners, due dates, verify fix |
 | [Search](docs/guides/search.md) | The top-bar search and the filters |
+| [Coverage and metrics](docs/guides/coverage-and-metrics.md) | What is not checked yet; time to fix and fixes on time |
 | [Reports](docs/guides/reports.md) | Executive and technical reports, monthly reports, PDF and CSV |
 | [Pen-test engagements](docs/guides/engagements.md) | Create, approve, run and report a deeper test |
 | [Changes](docs/guides/changes.md) | The change log: new admins, ports and email records |
@@ -138,6 +139,54 @@ Reference: [install](docs/install.md), [configuration](docs/configuration.md), [
 [docs/README.md](docs/README.md#reference). The same help is built into the app (**Help** in the menu).
 
 ## What's new
+
+### 1.85.4 (2026-12-24): Complete CVE lookups
+
+**Sentinel missed most known vulnerabilities (CVEs) of the products it found.** It asked the NVD for one exact version,
+and the NVD then leaves out most CVEs that give their affected versions as a range. Checked against the live NVD, it
+found none of 16 for 7-Zip 23.01 (one of them known to be exploited), 2 of 73 for Samba 4.6.3 and 24 of 100 for FortiOS
+7.2.5. This affected services on the internet, websites and installed programs; not Windows updates or Linux packages.
+
+- **The fix.** Sentinel now asks for all CVEs of a product and compares the versions itself. One download also serves
+  every version of that product.
+- **Expect many findings after the update.** They are real, but most are not new. The first complete lookup starts by
+  itself at the next vulnerability data run and can take an hour or more without an NVD API key.
+- **No flood.** From that first lookup, only known-exploited findings alert people and open or reopen ITFlow tickets. The others
+  show in Sentinel; start with **Fix first**. One message tells the team when it is done. "Open tickets for existing
+  Fails" on the ITFlow page still opens tickets for them if you want that. Outbound event webhooks do report them all.
+- **One ITFlow ticket per product and client.** CVEs of the same product share a ticket that lists them with the affected
+  addresses, because one update usually fixes them all. Open tickets stay as they are.
+- **Earlier decisions** on a program reopen when it turns out to have CVEs the decision didn't cover (a false positive), or
+  serious ones (an accepted risk), as since 1.85.1.
+- **Dry run first:** `php bin/cve-recheck.php [--client=ID] [--csv=FILE]` now also lists what would open. It changes
+  nothing.
+
+### 1.85.3 (2026-12-24): One computer, one device, and honest counts
+
+The remaining medium fixes from the full review of the program.
+
+- **Devices.** "localhost" is no longer used as a device's name: Sentinel takes its NinjaOne display name, DNS name or
+  address instead, also for devices stored before. A computer that is off for a few days stays one device (it came apart
+  into two, with a false "not managed" warning), and a device that got a new address no longer keeps the old one as its
+  name. If NinjaOne suddenly reports no missing updates at all for a client, the earlier ones are kept until a sync about
+  a day later says the same.
+- **Scanning.** HTTPS on unusual ports (8006, 5001) is tested as HTTPS. DNS and email checks don't run after a scan was
+  canceled or its window ended. Without nmap no scans are queued, instead of a failed one and an email every minute.
+- **Default-password tests** stop trying logins on a host at the first lockout or block, whatever the service. Each
+  account is written down before Sentinel tries it, so a run from Sentinel that dies halfway never leads to a second
+  try. (An agent that dies during an internal test doesn't remember this yet.)
+- **Reports** count only real fixes, like the Metrics page: not devices that are gone or an unlinked NinjaOne.
+- **Vulnerabilities.** Exploit likelihood (EPSS) is fetched for installed software and missing updates too, not only for
+  services on the internet.
+- **Users.** A password or two-factor reset no longer locks out someone who signs in only with Microsoft. Unlinking
+  someone's Microsoft account asks for your own password and says when it lifts a block. Breached addresses are masked in
+  a finding's notes and history as well. A role with only the "due dates" right sees that form.
+- **Running the server.** The System page and `bin/doctor.php` report a worker that starts but never finishes, and NVD,
+  Microsoft, Linux and end-of-life data that got old. Data older than a week, no backup two days after installing or an
+  almost full disk is now a failure. Failed NVD lookups and a feeds job that stopped alert admins. An upgrade that fails
+  after the code was replaced keeps the scheduled jobs paused and says what to do. Signed pen-test authorizations up to
+  10 MB can be uploaded (it was 3 MB); the upgrade raises Nginx's limit too.
+- **Agents** get one job at a time, and a revoked agent also deletes its SSH key. Update the agents for the second part.
 
 ### 1.85.2 (2026-12-22): Missing evidence is never a fix
 

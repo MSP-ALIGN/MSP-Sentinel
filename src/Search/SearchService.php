@@ -8,8 +8,9 @@ use PDO;
 
 /**
  * The top bar's search (1.34): one query across clients, findings (title, target, CVE), external hosts (address,
- * names), internal devices (name, DNS name, addresses), engagements and help topics. Every signed-in user can see all
- * of these anyway (roles limit actions, not visibility), so results need no per-row checks; breach findings are
+ * names), internal devices (name, DNS name, addresses), engagements and help topics. Since 1.41 a user may
+ * be limited to some clients: every group is filtered to $clientIds (null: all of them), which the caller takes from the
+ * signed-in user. Breach findings are
  * matched and shown by their masked title and target only (the full address stays in the finding's details).
  *
  * Untrusted: the query text. It is trimmed, limited to 100 characters, and used only as a bound LIKE parameter with

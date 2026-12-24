@@ -44,6 +44,13 @@ final class SshInventory
     {
     }
 
+    /** Delete the agent's SSH key pair (a revoked agent): the private half can sign in to every server that lists the key. */
+    public function forgetKey(): void
+    {
+        @unlink($this->keyFile());
+        @unlink($this->keyFile() . '.pub');
+    }
+
     /** Where the private key lives (the public key is next to it, ".pub"). */
     private function keyFile(): string
     {

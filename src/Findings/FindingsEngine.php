@@ -121,6 +121,8 @@ final class FindingsEngine
                         opened_at = IF(:reopen = 1, UTC_TIMESTAMP(), opened_at), due_custom = IF(:reopen2 = 1, 0, due_custom)
                  WHERE id = :id'
             );
+            $firstRun = \Sentinel\Vulns\CveFirstRun::active($this->db);
+            $ordinary = [];
             foreach ($current as $key => $issue) {
                 $row = $existing[$key] ?? null;
                 if ($row === null) {
@@ -137,6 +139,9 @@ final class FindingsEngine
                 // An accepted risk covers what was there when it was accepted, not a serious CVE that joined since. The same for
                 // a false positive on a server's missing updates, whose evidence (the build) doesn't change when CVEs are added.
                 $decision = $status === 'resolved' ? (string) ($row['resolved_from'] ?? '') : $status;
+                if (!$firstRun && (int) ($row['first_run'] ?? 0) === 1 && self::newSerious($key, $row, $issue) !== []) {
+                    $ordinary[] = $id; // a serious CVE joined after the first complete lookup: the normal rules again (1.85.4)
+                }
                 $serious = $decision === 'accepted' || ($decision === 'false_positive' && !self::isCveKey($key)) ? self::newSerious($key, $row, $issue) : [];
                 if ($status === 'resolved') {
                     // Seen again. If a decision was made before it resolved and the evidence is the same,
@@ -201,6 +206,16 @@ final class FindingsEngine
                     // ITFlow tickets on clients linked after the Warning first appeared.
                     'reopen' => $reopen = (($newStatus === 'open' && $status !== 'open') || ($escalated && $newStatus === 'open')) ? 1 : 0, 'reopen2' => $reopen,
                 ]);
+            }
+            // 1.85.4: what the first complete CVE lookup brings isn't new: marked, so it doesn't flood people and tickets. A
+            // finding that comes back later is an ordinary one again.
+            if ($ordinary !== []) {
+                $this->db->exec('UPDATE findings SET first_run = 0 WHERE id IN (' . implode(',', array_map('intval', $ordinary)) . ')');
+            }
+            $touched = array_merge($stats['opened_ids'], $stats['reopened_ids'], $stats['escalated_ids']);
+            foreach (array_chunk($touched, 500) as $chunk) {
+                $this->db->exec('UPDATE findings SET first_run = ' . ($firstRun ? "(finding_key LIKE 'vuln:%' OR finding_key LIKE 'webvuln:%' OR finding_key LIKE 'devvuln:%')" : '0')
+                    . ' WHERE id IN (' . implode(',', array_map('intval', $chunk)) . ')');
             }
             $resolve = $this->db->prepare("UPDATE findings SET resolved_from = status, status = 'resolved', resolved_at = UTC_TIMESTAMP(), updated_at = UTC_TIMESTAMP(), resolved_reason = :why WHERE id = :id");
             // Devices their source no longer reports (1.49): their findings close, but that is not a fix.
@@ -986,7 +1001,10 @@ final class FindingsEngine
     public static function decisionHolds(string $key, array $row, array $issue): bool
     {
         if (!self::isCveKey($key)) {
-            return (string) $row['evidence'] === (string) $issue['evidence'];
+            // Since 1.85.3 a port's service name also says whether it is encrypted ("ssl/...", "https"). That alone is the same
+            // open port: it must not reopen what was decided before.
+            $plain = static fn (string $e): string => preg_match('/^(port:|pentest:(exposed_|telnet|vnc))/', $key) === 1 ? str_replace(['|ssl/', '|https'], ['|', '|http'], str_starts_with($e, 'ssl/') ? substr($e, 4) : $e) : $e;
+            return $plain((string) $row['evidence']) === $plain((string) $issue['evidence']);
         }
         // A CVE finding: even with the same evidence (same version), newer data can add a CVE or make one's match stronger.
         $old = self::storedCves($key, $row);

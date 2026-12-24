@@ -43,6 +43,12 @@ final class VulnMatcher
     {
     }
 
+    /** Whether a service's banner (untrusted text) shows a Linux distribution's build, whose fixes are often backported. */
+    public static function isDistroBuild(string $banner): bool
+    {
+        return preg_match(self::DISTRO_MARKERS, $banner) === 1;
+    }
+
     /**
      * Match the open services of one client (or all clients when $clientId is null).
      *
@@ -70,8 +76,8 @@ final class VulnMatcher
             }
             $queries = Cpe::matchStrings($cpe);
             $fetched = [];
+            array_map([$this->repo, 'ensureQuery'], $queries); // all first: one download answers them together (1.85.4)
             foreach ($queries as $query) {
-                $this->repo->ensureQuery($query);
                 $status = $this->repo->query($query);
                 $withinTime = $timeBudget === null || microtime(true) - $started < $timeBudget;
                 if (($status['fetched_at'] ?? null) === null && $mayFetch && $fetchBudget > 0 && $withinTime) {
@@ -105,7 +111,7 @@ final class VulnMatcher
             $cves = array_keys($cves);
             $matches = [];
             if (Cpe::preciseVersion($cpe)) {
-                $distro = preg_match(self::DISTRO_MARKERS, $svc['product'] . ' ' . $svc['version'] . ' ' . $svc['extra_info']) === 1;
+                $distro = self::isDistroBuild($svc['product'] . ' ' . $svc['version'] . ' ' . $svc['extra_info']);
                 foreach ($cves as $id) {
                     // 1.85.1: no usable range for this version: unverified. Limited to some platforms (1.49): the
                     // service's OS isn't known, so never confirmed.
@@ -198,8 +204,8 @@ final class VulnMatcher
         }
         $queries = Cpe::matchStrings($cpe);
         $fetched = [];
+        array_map([$this->repo, 'ensureQuery'], $queries);
         foreach ($queries as $query) {
-            $this->repo->ensureQuery($query);
             $status = $this->repo->query($query);
             if (($status['fetched_at'] ?? null) === null && $mayFetch && $fetchBudget > 0) {
                 $fetchBudget--;

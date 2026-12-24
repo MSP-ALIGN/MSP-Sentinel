@@ -386,7 +386,11 @@ final class AgentService
         $this->agents->finishJob((int) $job['id'], $status, $summary);
         if ($full && $this->matcher !== null) {
             try {
-                $this->matcher->matchSoftware($this->inventory, $clientId, 3);
+                // No NVD lookups while an agent waits for its answer (one product can take a minute, 1.85.4): the feeds job does
+                // them, asked to start within minutes, at most once an hour.
+                if ($this->matcher->matchSoftware($this->inventory, $clientId, 0)['pending'] > 0) {
+                    (new \Sentinel\Vulns\FeedSchedule(\Sentinel\Core\App::settings()))->requestIfIdle();
+                }
             } catch (\Throwable $ex) {
                 error_log('[msp-sentinel] agent software matching failed: ' . $ex->getMessage());
             }
@@ -671,7 +675,9 @@ final class AgentService
             }
         }
         if ($existing !== null) {
-            $this->db->prepare("UPDATE devices SET client_id = :c, site_id = :site, ip_addresses = :ip, name = IF(:dns <> '', :n, IF(name = '' OR name = ip_addresses OR name REGEXP '" . self::LOOPBACK_SQL . "', :ip2, name)),
+            // A device without a name is stored under its address: any address counts as "no name" (1.85.3). After it moved, the
+            // old address stayed as its name, and it was never recognized as the computer the RMM knows.
+            $this->db->prepare("UPDATE devices SET client_id = :c, site_id = :site, name = IF(:dns <> '', :n, IF(name = '' OR IS_IPV4(name) OR IS_IPV6(name) OR name REGEXP '" . self::LOOPBACK_SQL . "', :ip2, name)), ip_addresses = :ip,
                                 dns_name = IF(:dns2 <> '', :dns3, IF(dns_name REGEXP '" . self::LOOPBACK_SQL . "', '', dns_name)), mac = IF(:mac <> '', :mac2, mac), last_contact = UTC_TIMESTAMP(), last_seen = UTC_TIMESTAMP(),
                                 last_full_seen = IF(:full = 1, UTC_TIMESTAMP(), last_full_seen), removed_at = NULL WHERE id = :id")
                 ->execute(['c' => $clientId, 'site' => $siteId, 'ip' => $ip, 'dns' => $hostname, 'n' => $hostname, 'ip2' => $ip, 'dns2' => $hostname, 'dns3' => $hostname,
@@ -932,7 +938,7 @@ final class AgentService
         if ($nb !== '' || $dns !== '') {
             // The agent stores the address as the name when it had no host name: that counts as empty (1.39), and so
             // does a loopback name stored before 1.57.2.
-            $this->db->prepare("UPDATE devices SET name = IF(name = '' OR FIND_IN_SET(name, REPLACE(ip_addresses, ' ', '')) > 0 OR name REGEXP '" . self::LOOPBACK_SQL . "', :n, name),
+            $this->db->prepare("UPDATE devices SET name = IF(name = '' OR IS_IPV4(name) OR IS_IPV6(name) OR name REGEXP '" . self::LOOPBACK_SQL . "', :n, name),
                                 dns_name = IF(dns_name = '' OR dns_name REGEXP '" . self::LOOPBACK_SQL . "', :d, dns_name) WHERE id = :id")
                 ->execute(['n' => $nb !== '' ? $nb : $dns, 'd' => strtolower($dns), 'id' => $deviceId]);
         }

@@ -44,7 +44,7 @@ final class InventoryRepository
      */
     public function saveSnapshot(int $clientId, string $source, array $snapshot): array
     {
-        $stats = ['devices' => 0, 'removed' => 0, 'software' => 0, 'patches' => 0, 'complete' => false, 'warning' => '', 'linked' => true];
+        $stats = ['devices' => 0, 'removed' => 0, 'software' => 0, 'patches' => 0, 'complete' => false, 'warning' => '', 'note' => '', 'linked' => true];
         $devices = array_slice(array_values(array_filter((array) $snapshot['devices'], 'is_array')), 0, self::MAX_DEVICES);
         $complete = ($snapshot['complete'] ?? false) === true && count((array) $snapshot['devices']) <= self::MAX_DEVICES;
         $this->db->beginTransaction();
@@ -83,6 +83,10 @@ final class InventoryRepository
             // programs in this snapshot keeps its previous list below. Otherwise its findings would resolve and then
             // reopen, with a new due date, alert and ticket, when the data comes back.
             $find = $this->db->prepare('SELECT id FROM devices WHERE source = :s AND source_id = :sid');
+            $keepPatches = $this->patchGap($clientId, $source, $devices);
+            if ($keepPatches) {
+                $stats['note'] = __('The source reported no missing updates at all; the earlier ones are kept until the next sync confirms it.');
+            }
             $seen = [];
             foreach ($devices as $d) {
                 $sid = self::clean(($d['source_id'] ?? ''), 64);
@@ -101,7 +105,7 @@ final class InventoryRepository
                     }
                 }
                 $upDevice->execute([
-                    'c' => $clientId, 's' => $source, 'sid' => $sid, 'n' => self::clean(($d['name'] ?? ''), 255), 'dns' => self::clean(($d['dns_name'] ?? ''), 255),
+                    'c' => $clientId, 's' => $source, 'sid' => $sid, 'n' => self::deviceName($d, $ips, $sid), 'dns' => \Sentinel\Agent\AgentService::hostname($d['dns_name'] ?? ''),
                     'cls' => in_array($d['device_class'] ?? '', ['workstation', 'server'], true) ? $d['device_class'] : 'other',
                     'os' => self::clean(($d['os_name'] ?? ''), 255), 'b' => self::clean(($d['os_build'] ?? ''), 64), 'r' => self::clean(($d['os_release'] ?? ''), 64),
                     'ip' => implode(',', $ips), 'lc' => $lc,
@@ -123,7 +127,9 @@ final class InventoryRepository
                     $softwareLeft -= $saved;
                     $stats['software'] += $saved;
                 }
-                $stats['patches'] += $this->savePatches($deviceId, (array) ($d['patches'] ?? []));
+                if (!$keepPatches) {
+                    $stats['patches'] += $this->savePatches($deviceId, (array) ($d['patches'] ?? []));
+                }
             }
             // Gone from a complete snapshot: removed (kept for history; their findings resolve).
             if ($complete) {
@@ -217,6 +223,56 @@ final class InventoryRepository
             throw $ex;
         }
         return $n;
+    }
+
+    /**
+     * What to call a device (1.85.3): the source's name, unless it is a loopback name (some Linux systems and NAS boxes report
+     * "localhost"), then its DNS name's first part, its address, or its ID at the source. Untrusted: all from the source.
+     *
+     * @param array<string,mixed> $d   device from the source
+     * @param list<string>        $ips its checked addresses
+     */
+    private static function deviceName(array $d, array $ips, string $sourceId): string
+    {
+        $name = \Sentinel\Agent\AgentService::hostname($d['name'] ?? '');
+        if ($name !== '' || self::clean($d['name'] ?? '', 255) === '') {
+            return $name;
+        }
+        $dns = \Sentinel\Agent\AgentService::hostname($d['dns_name'] ?? '');
+        return $dns !== '' ? explode('.', $dns)[0] : ($ips[0] ?? __('Device {id}', ['id' => $sourceId]));
+    }
+
+    /** Hours between two syncs without any missing update before that is believed. */
+    private const EMPTY_PATCH_HOURS = 20;
+
+    /**
+     * Whether a snapshot without a single missing update, for a client that had some, is held back for now (1.85.3). Usually
+     * that is a report the source couldn't make, and saving it would close every missing-update finding as fixed. When a sync
+     * EMPTY_PATCH_HOURS later still says so, it is true and saved.
+     *
+     * @param list<array<string,mixed>> $devices
+     */
+    private function patchGap(int $clientId, string $source, array $devices): bool
+    {
+        if ($devices === []) {
+            return false; // no devices at all says nothing about updates (nor starts the clock)
+        }
+        $set = $this->db->prepare('UPDATE source_links SET patches_empty_since = IF(:empty = 1, COALESCE(patches_empty_since, UTC_TIMESTAMP()), NULL) WHERE client_id = :c AND source = :s');
+        foreach ($devices as $d) {
+            if ((array) ($d['patches'] ?? []) !== []) {
+                $set->execute(['empty' => 0, 'c' => $clientId, 's' => $source]);
+                return false;
+            }
+        }
+        $had = $this->db->prepare('SELECT EXISTS (SELECT 1 FROM device_patches p JOIN devices d ON d.id = p.device_id WHERE d.client_id = :c AND d.source = :s AND d.removed_at IS NULL)');
+        $had->execute(['c' => $clientId, 's' => $source]);
+        if ((int) $had->fetchColumn() === 0) {
+            return false;
+        }
+        $since = $this->db->prepare('SELECT patches_empty_since IS NOT NULL AND patches_empty_since <= UTC_TIMESTAMP() - INTERVAL ' . self::EMPTY_PATCH_HOURS . ' HOUR FROM source_links WHERE client_id = :c AND source = :s');
+        $since->execute(['c' => $clientId, 's' => $source]);
+        $set->execute(['empty' => 1, 'c' => $clientId, 's' => $source]);
+        return (int) $since->fetchColumn() !== 1;
     }
 
     /**
@@ -367,7 +423,7 @@ final class InventoryRepository
                                         WHERE a.client_id = :c AND a.merged_into IS NOT NULL
                                           AND (t.id IS NULL OR t.removed_at IS NOT NULL OR t.client_id <> a.client_id OR t.source = 'agent' OR t.merged_into IS NOT NULL)");
         $released->execute(['c' => $clientId]);
-        $others = $this->db->prepare("SELECT id, name, dns_name, ip_addresses, mac_addresses, (last_contact IS NULL OR last_contact > UTC_TIMESTAMP() - INTERVAL 1 DAY) AS fresh
+        $others = $this->db->prepare("SELECT id, name, dns_name, ip_addresses, mac_addresses, UNIX_TIMESTAMP(last_contact) AS contact, (last_contact IS NULL OR last_contact > UTC_TIMESTAMP() - INTERVAL 1 DAY) AS fresh
                                       FROM devices WHERE client_id = :c AND source <> 'agent' AND removed_at IS NULL AND merged_into IS NULL");
         $others->execute(['c' => $clientId]);
         $byIp = [];
@@ -376,9 +432,11 @@ final class InventoryRepository
         $names = [];
         $macsOf = [];
         $fresh = [];
+        $contact = [];
         foreach ($others->fetchAll() as $o) {
             $id = (int) $o['id'];
             $fresh[$id] = (int) $o['fresh'] === 1;
+            $contact[$id] = $o['contact'] !== null ? (int) $o['contact'] : null;
             $names[$id] = array_filter([$short((string) $o['name']), $short((string) $o['dns_name'])]);
             foreach (array_unique($names[$id]) as $n) {
                 $byName[$n][$id] = true;
@@ -420,7 +478,7 @@ final class InventoryRepository
             }
             return $n;
         };
-        $agents = $this->db->prepare("SELECT id, name, dns_name, ip_addresses, mac, site_id, merged_into, merge_state FROM devices WHERE client_id = :c AND source = 'agent' AND removed_at IS NULL");
+        $agents = $this->db->prepare("SELECT id, name, dns_name, ip_addresses, mac, site_id, merged_into, merge_state, UNIX_TIMESTAMP(last_seen) AS seen FROM devices WHERE client_id = :c AND source = 'agent' AND removed_at IS NULL");
         $agents->execute(['c' => $clientId]);
         $agentRows = $agents->fetchAll();
         // 1.50.1: a MAC on several agent devices (a router or VPN server answering for others) identifies none of them;
@@ -435,6 +493,11 @@ final class InventoryRepository
                 $agentSitesAt[$ip][(int) $a['site_id']] = true;
             }
         }
+        // When the client's RMM last answered (a failed sync says nothing). During a sync this is still the previous one, so a
+        // merge is undone one sync later at most.
+        $stmt = $this->db->prepare("SELECT COALESCE(MAX(IF(last_sync_status IN ('ok', 'partial'), UNIX_TIMESTAMP(last_sync_at), 0)), UNIX_TIMESTAMP()) FROM source_links WHERE client_id = :c");
+        $stmt->execute(['c' => $clientId]);
+        $synced = (int) $stmt->fetchColumn();
         $set = $this->db->prepare('UPDATE devices SET merged_into = :t, merge_state = :s WHERE id = :id');
         $changed = 0;
         foreach ($agentRows as $a) {
@@ -444,7 +507,7 @@ final class InventoryRepository
             // The agent stores the address as the name when a device has no host name: that is no name (1.39).
             $ips = array_values(array_filter(array_map('trim', explode(',', (string) $a['ip_addresses']))));
             $ownName = (string) $a['name'];
-            if ($ownName !== '' && in_array($ownName, $ips, true)) {
+            if (filter_var($ownName, FILTER_VALIDATE_IP) !== false) { // any address, also an earlier one (1.85.3)
                 $ownName = '';
             }
             $own = array_values(array_unique(array_filter([$short($ownName), $short((string) $a['dns_name'])])));
@@ -484,7 +547,16 @@ final class InventoryRepository
                     $target = $id;
                 }
             }
-            if ($target !== ($a['merged_into'] !== null ? (int) $a['merged_into'] : null)) {
+            // 4. Already merged, and the RMM lost contact with that computer: still the same one while the agent hasn't seen the
+            // address answer for more than a day after that either (1.85.3: a PC that was off for a weekend came apart into two
+            // records, and a false "not managed" warning). When it answers again, the RMM gets the chance to say so first: only
+            // after a later good sync that still has no contact may it be another machine.
+            $was = $a['merged_into'] !== null ? (int) $a['merged_into'] : null;
+            if ($target === null && $was !== null && ($contact[$was] ?? null) !== null && !$fresh[$was] && ((int) $a['seen'] <= $contact[$was] + 86400 || (int) $a['seen'] > $synced)
+                && !$contradicts($was) && ($own === [] || array_intersect($own, $names[$was]) !== [])) {
+                $target = $was;
+            }
+            if ($target !== $was) {
                 $set->execute(['t' => $target, 's' => $target !== null ? 'auto' : null, 'id' => (int) $a['id']]);
                 $changed++;
             }
@@ -609,21 +681,24 @@ final class InventoryRepository
     }
 
     /**
-     * Vulnerabilities in installed software of a client's current devices (one row per device, product and CVE).
+     * Vulnerabilities in installed software of a client's current devices (one row per device, product and CVE), handed
+     * over one by one: a large client has over 100,000 (1.85.4).
      *
-     * @return list<array<string,mixed>>
+     * @return iterable<array<string,mixed>>
      */
-    public function softwareVulns(int $clientId): array
+    public function softwareVulns(int $clientId): iterable
     {
         $stmt = $this->db->prepare(
             'SELECT d.id AS device_id, d.source, d.source_id, d.name AS device_name, s.product, s.version, sv.cve_id, sv.confidence,
-                    c.cvss_score, c.cvss_severity, c.summary, (k.cve_id IS NOT NULL) AS in_kev
+                    c.cvss_score, c.cvss_severity, (k.cve_id IS NOT NULL) AS in_kev
              FROM software_vulns sv JOIN device_software s ON s.id = sv.software_id JOIN devices d ON d.id = s.device_id
              JOIN cves c ON c.cve_id = sv.cve_id LEFT JOIN kev_catalog k ON k.cve_id = sv.cve_id
              WHERE d.client_id = :c AND d.removed_at IS NULL'
         );
         $stmt->execute(['c' => $clientId]);
-        return $stmt->fetchAll();
+        while (($row = $stmt->fetch()) !== false) {
+            yield $row;
+        }
     }
 
     /**

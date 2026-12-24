@@ -83,6 +83,11 @@ final class AlertService
         $fails = array_merge(array_values(array_filter($new, static fn (array $f): bool => $f['severity'] === 'fail' && $f['status'] === 'open')), $escalated);
         $warns = array_values(array_filter($new, static fn (array $f): bool => $f['severity'] === 'warn' && $f['status'] === 'open'));
         $resolved = $this->findings($result['resolved_ids']);
+        // 1.85.4: from the first complete CVE lookup, only known-exploited ones alert (bin/feeds.php sends one summary).
+        $exploited = array_fill_keys($this->exploitedIds(array_merge($newIds, $result['escalated_ids'] ?? [])), true);
+        $quiet = static fn (array $f): bool => (int) ($f['first_run'] ?? 0) === 1 && !isset($exploited[(int) $f['id']]);
+        $fails = array_values(array_filter($fails, static fn (array $f): bool => !$quiet($f)));
+        $warns = array_values(array_filter($warns, static fn (array $f): bool => !$quiet($f)));
 
         // Immediate alerts for new Fail findings (summarised if there are very many), skipping
         // findings that already alerted in the last 24 hours (flapping), within a limit per run across clients.
@@ -148,6 +153,12 @@ final class AlertService
         if ($this->isDemo($clientId)) {
             return; // demo clients never alert anyone
         }
+        // The same failure for the same client at most once a day (1.85.3): a broken server must not send one per attempt.
+        $seen = $this->db->prepare("SELECT COUNT(*) FROM notifications WHERE kind = 'scan_failed' AND link = :l AND body = :b AND created_at > UTC_TIMESTAMP() - INTERVAL 20 HOUR");
+        $seen->execute(['l' => '/clients/' . $clientId . '/scans', 'b' => mb_substr($message, 0, 2000)]);
+        if ((int) $seen->fetchColumn() > 0) {
+            return;
+        }
         $client = (string) $this->db->query('SELECT name FROM clients WHERE id = ' . (int) $clientId)->fetchColumn();
         $title = __('Scan #{id} for {client} failed', ['id' => $jobId, 'client' => $client]);
         $this->notifyUsers('scan_failed', 'warn', $title, $message, '/clients/' . $clientId . '/scans', 'system.manage', $clientId);
@@ -194,6 +205,7 @@ final class AlertService
             'oui' => __('The network-card maker list (IEEE) could not be refreshed'),
             'eol' => __('The firmware end-of-life feed could not be refreshed'),
             'osv' => __('The Linux distribution security data could not be refreshed'),
+            'job' => __('The vulnerability data job is not running'),
             'msrc' => __('Microsoft\'s security update data could not be refreshed'),
             default => __('The {feed} vulnerability feed could not be refreshed', ['feed' => strtoupper($feed)]),
         };
@@ -473,6 +485,35 @@ final class AlertService
     private function teamAddresses(): array
     {
         return array_values(array_filter(array_map('trim', explode(',', $this->settings->get('team_addresses'))), [SmtpMailer::class, 'validAddress']));
+    }
+
+    /**
+     * Which of these findings are about a known-exploited CVE (and not unverified).
+     *
+     * @param array<int> $ids
+     * @return list<int>
+     */
+    private function exploitedIds(array $ids): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        return $ids === [] ? [] : array_map('intval', $this->db->query('SELECT f.id FROM findings f JOIN kev_catalog k ON k.cve_id = f.cve_id WHERE '
+            . \Sentinel\Findings\Confidence::kevSql() . ' AND f.id IN (' . implode(',', $ids) . ')')->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /**
+     * The first complete CVE lookup is done (1.85.4): one message to the team instead of one per finding.
+     *
+     * @param array{findings:int, exploited:int} $n
+     */
+    public function cveFirstRunDone(array $n): void
+    {
+        if ($n['findings'] === 0) {
+            return;
+        }
+        $title = __('The first complete CVE lookup found {n} finding(s)', ['n' => $n['findings']]);
+        $body = __('Earlier versions of Sentinel missed most CVEs that give their affected versions as a range. These findings are real, but most are not new. {k} of them are known to be exploited: those alerted and opened tickets as usual. The others have no ticket: start with "Fix first" on the Findings page.', ['k' => $n['exploited']]);
+        $this->notifyUsers('finding_fail', 'warn', $title, $body, '/findings?fix=first', null);
+        $this->queueEmail($this->teamAddresses(), '[Sentinel] ' . $title, $title . "\n\n" . $body . "\n\n" . $this->absolute('/findings?fix=first'));
     }
 
     /**

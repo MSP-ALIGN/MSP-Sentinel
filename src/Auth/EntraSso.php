@@ -26,7 +26,7 @@ final class EntraSso
     /** Microsoft's MFA counts for skipping Sentinel's code only when the sign-in is at most this old (seconds). */
     public const MFA_MAX_AGE = 3600;
     private const MAX_BYTES = 1_000_000;
-    private const GUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
+    private const GUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D';
 
     /**
      * @param string $tenantId  the directory (tenant) ID, a GUID (a domain name can't be checked against tid)
@@ -190,11 +190,13 @@ final class EntraSso
         return chr(0x80 | strlen($b)) . $b;
     }
 
+    /** Decode base64url (tokens and keys from Microsoft: untrusted); '' when it isn't valid. */
     private static function b64(string $s): string
     {
         return (string) base64_decode(strtr($s, '-_', '+/') . str_repeat('=', (4 - strlen($s) % 4) % 4), true);
     }
 
+    /** The tenant's address at Microsoft; the tenant ID was checked to be a GUID when it was saved. */
     private function base(): string
     {
         return rtrim($this->authority, '/') . '/' . rawurlencode($this->tenantId);

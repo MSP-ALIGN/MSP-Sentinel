@@ -101,18 +101,21 @@ final class FindingController extends Controller
      */
     private function showPage(array $finding, array $errors, array $values = [], int $status = 200, string $act = ''): Response
     {
+        $events = App::findings()->events((int) $finding['id']);
         // A breached address is shown in full only with 'breach.addresses' (1.40.1); others see it masked, as on the
         // client's Website & email page. The detail starts with the address (FindingsEngine).
         if ((string) $finding['finding_type'] === 'breach' && !App::auth()->can('breach.addresses')) {
-            $finding['detail'] = (string) preg_replace_callback('/[^\s:;,]+@[^\s:;,]+/u',
-                static fn (array $m): string => \Sentinel\Breach\BreachMonitor::masked($m[0]), (string) $finding['detail']);
+            $mask = static fn (mixed $v): mixed => is_string($v) ? \Sentinel\Breach\BreachMonitor::maskAll($v) : $v;
+            $finding['detail'] = $mask($finding['detail']);
+            $finding['triage_note'] = $mask($finding['triage_note'] ?? null); // notes can name the address too (1.85.3)
+            $events = array_map(static fn (array $ev): array => ['note' => $mask($ev['note'] ?? null)] + $ev, $events);
         }
         // 1.80: the heading names the problem, not the number (the number is in the card header).
         return $this->page('findings/show', (string) $finding['title'], [
             'titleClass' => 'is-long',
             'finding' => $finding,
             'act' => $act, // 1.84: 'assign' or 'accept' when opened from an alert's button
-            'events' => App::findings()->events((int) $finding['id']),
+            'events' => $events,
             'errors' => $errors,
             'values' => $values + ['status' => '', 'note' => ''],
             'assignable' => App::fixWorkflow()->assignableUsers((int) $finding['client_id']),

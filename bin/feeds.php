@@ -69,6 +69,9 @@ try {
     $exit = $nvd['failed'] > 0 ? 1 : $exit;
     if ($nvd['blocked']) {
         $alerts->feedFailed('nvd', 'NVD asked Sentinel to slow down; the remaining lookups will run later.');
+    } elseif ($nvd['down'] ?? false) {
+        // 1.85.3: an outage or a refused API key used to show only in the log.
+        $alerts->feedFailed('nvd', 'Most or all NVD lookups fail. New CVEs may be missing until it works again. If you set an NVD API key, check that it is still valid.');
     }
     $m = App::vulnMatcher()->matchClient(null, 0);
     fwrite(STDOUT, "Matching: {$m['services']} services, {$m['matches']} matches, {$m['pending']} waiting for data\n");
@@ -95,12 +98,14 @@ try {
         $d = $distro->refresh();
         fwrite(STDOUT, "Linux distribution data: {$d['releases']} release(s), {$d['updated']} updated, {$d['unchanged']} unchanged\n");
         fwrite(STDOUT, 'Linux servers matched: ' . $distro->matchAll() . "\n");
+        App::vulns()->recordFeed('osv', $d['releases'] > 0, $d['errors']);
         if ($d['errors'] !== []) {
             $alerts->feedFailed('osv', implode('; ', $d['errors']));
             $exit = 1;
         }
     } catch (\Throwable $ex) {
         fwrite(STDOUT, 'Linux distribution data failed: ' . $ex->getMessage() . "\n");
+        App::vulns()->recordFeed('osv', true, [$ex->getMessage()]); // a first download that never works is seen too
         $alerts->feedFailed('osv', $ex->getMessage());
         $exit = 1;
     }
@@ -110,12 +115,14 @@ try {
         $w = $msrc->refresh();
         fwrite(STDOUT, "Microsoft security updates: {$w['documents']} document(s), {$w['updated']} updated, {$w['unchanged']} unchanged\n");
         fwrite(STDOUT, 'Windows servers matched: ' . $msrc->matchAll() . "\n");
+        App::vulns()->recordFeed('msrc', $msrc->needed(), $w['errors']);
         if ($w['errors'] !== []) {
             $alerts->feedFailed('msrc', implode('; ', $w['errors']));
             $exit = 1;
         }
     } catch (\Throwable $ex) {
         fwrite(STDOUT, 'Microsoft security updates failed: ' . $ex->getMessage() . "\n");
+        App::vulns()->recordFeed('msrc', true, [$ex->getMessage()]); // a first download that never works is seen too
         $alerts->feedFailed('msrc', $ex->getMessage());
         $exit = 1;
     }
@@ -143,6 +150,10 @@ try {
         });
         fwrite(STDOUT, 'Findings: refreshed for ' . $n . " client(s)\n");
         (new \Sentinel\Reports\StatsRecorder(App::db()))->recordToday(true); // daily counts for report trends
+        if (($first = \Sentinel\Vulns\CveFirstRun::finish(App::db(), App::settings())) !== null) {
+            fwrite(STDOUT, "First complete CVE lookup done: {$first['findings']} open finding(s), {$first['exploited']} known exploited\n");
+            $alerts->cveFirstRunDone($first);
+        }
         $sent = App::outbox()->flush(200);
         fwrite(STDOUT, "Alerts: {$sent['sent']} sent, {$sent['failed']} failed\n");
     } catch (\Throwable $ex) {

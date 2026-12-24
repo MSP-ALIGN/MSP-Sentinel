@@ -58,7 +58,7 @@ final class EngagementFindings
                 } elseif ($port === 21 || $svc === 'ftp') {
                     $add('warn', 'ftp', __('FTP is open (unencrypted file transfer)'), $target, $origin, trim((string) ($p['product'] ?? '') . ' ' . (string) ($p['version'] ?? '')),
                         __('Replace FTP with SFTP or FTPS, or turn it off.'));
-                } elseif ($port === 5900 || str_starts_with($svc, 'vnc')) {
+                } elseif ($port === 5900 || preg_match('#^(ssl/)?vnc#', $svc) === 1) {
                     $add('warn', 'vnc', __('VNC remote control is open'), $target, $origin, $svc, __('Allow remote control only through your remote-support tool or a VPN, with strong authentication.'));
                 } else {
                     $add('info', 'open_' . $port, __('{svc} service on port {p}', ['svc' => $svc !== '' ? $svc : __('Unknown'), 'p' => $port]), $target, $origin,
